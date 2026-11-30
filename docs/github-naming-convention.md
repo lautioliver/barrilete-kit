@@ -86,16 +86,16 @@ Rules of the spec:
 
 ### Worktrees
 
-Agents work in worktrees inside `<repo>-wt/`, with fixed names (ADR-008, `decisions/kit/ADR-008-worktrees-per-epic-develop-and-test.md`):
+Target model, proposed in ADR-008: it applies once `prepare.sh`, `cleanup.sh` and `reviewer.md` adopt it (#376–#378); until then, the worktrees above (`<repo>-wt/<n>`, `<n>-<description>`) still apply. Agents work in worktrees inside `<repo>-wt/`, with fixed names (ADR-008, `decisions/kit/ADR-008-worktrees-per-epic-develop-and-test.md`):
 
 | Folder | For | Removed |
 |---|---|---|
-| `develop/` | Standalone issues and hotfixes, one at a time; the PR goes to the base branch | Never |
+| `develop/` | Standalone issues and hotfixes, one at a time; the PR goes to the base branch (a hotfix, to `main`) | Never |
 | `<N>/` | Epic #N, its sub-issues worked serially | When the epic closes |
 | `<N>-test/` | The full suite of epic #N | When the epic closes |
-| `review-<pr>/` | Reviewing a PR | When the review ends (the reviewer) |
+| `review-<pr>-<suffix>/` | Reviewing a PR | When the review ends (the reviewer) |
 
-Anything else in `<repo>-wt/` is loose and gets cleaned up. Disposable files go in `$TMPDIR`.
+Anything else in `<repo>-wt/` will be loose and cleaned up. Disposable files go in `$TMPDIR`.
 
 ---
 
