@@ -1,13 +1,19 @@
 #!/usr/bin/env bash
-# Cleans up what an orchestrate run leaves behind, for the already closed issues:
-# - the worktrees ../<repo>-wt/<n> and ../<repo>-wt/<n>-<desc> (the prepare.sh --worktree ones; the second, with
-#   --name): the worktree is removed, unless its branch has an open PR;
+# Cleans up what agents leave behind in ../<repo>-wt/ (ADR-008) and lists the branches of closed issues:
+# - develop/ is never removed;
+# - <n>/, <N>-test/ and <n>-<desc>/ (prepare.sh --worktree, --test, --name) go when issue/epic #n closes, unless their
+#   branch has an open PR (some projects close the issue when opening it);
+# - review-<pr>-<suffix>/ goes when PR #pr closes;
+# - any other registered worktree is loose: it goes unless its branch has an open PR;
+# - what is not a registered worktree (copies, drafts) is listed as loose and never removed.
+# A worktree with uncommitted changes, with commits that are not on origin, or whose lock (worktree-lock.sh) a live agent
+# holds is only listed, never removed.
 # - the claude/<n>-… and claude/<type>/<n>-… branches (local or remote) whose PR was closed without merging: they are only listed, with
 #   the command to delete them (git push origin --delete; gh pr close --delete-branch fails from a
 #   detached HEAD). Deleting a branch can lose work, so the person decides. It is decided
 #   by the state of the PR on GitHub, not by ancestry (works with squash and rebase).
-# Without --delete it only lists; --delete only removes worktrees. It never removes one with uncommitted changes,
-# nor any if unsaved retros remain in <common .git>/pending-retros/ (or in retros-pendientes/, the 0.9 name): the run is not
+# Without --delete it only lists; --delete only removes worktrees. It never removes
+# any if unsaved retros remain in <common .git>/pending-retros/ (or in retros-pendientes/, the 0.9 name): the run is not
 # considered closed until they are saved with retro.sh.
 # Usage: cleanup.sh [--delete]
 set -euo pipefail
@@ -49,14 +55,49 @@ pr_abierto() {
   [ "${estados:-0}" != 0 ]
 }
 
-cerrados=(); sucios=()
+# ../<repo>-wt next to the main worktree, as prepare.sh builds it.
+RAIZ_PRINCIPAL=$(git worktree list --porcelain | awk '/^worktree /{print substr($0, 10); exit}')
+RAIZ_PRINCIPAL=$(cd "$RAIZ_PRINCIPAL" && pwd -P)
+WTR="$(dirname "$RAIZ_PRINCIPAL")/$(basename "$RAIZ_PRINCIPAL")-wt"
+LOCK="$(cd "$(dirname "$0")/../../.." && pwd)/scripts/agents/worktree-lock.sh"
+
+# Why a worktree that could go must stay (empty: it can be removed). It runs in $( ), so it cannot set errores.
+retenido() {
+  local estado
+  if [ -n "$(git -C "$1" status --porcelain 2>/dev/null)" ]; then echo "with uncommitted changes"; return; fi
+  if [ -n "$(git -C "$1" rev-list HEAD --not --remotes=origin 2>/dev/null | head -1)" ]; then echo "with commits not on origin"; return; fi
+  if ! estado=$("$LOCK" status "$1" 2>/dev/null); then echo "could not read its lock"; return; fi
+  case "$estado" in held*) echo "held by a live agent" ;; esac
+}
+
+cerrados=(); retenidos=(); sueltos=()
+REGISTRADOS=$(git worktree list --porcelain | sed -n 's/^worktree //p')
 while read -r ruta; do
-  n="${ruta##*/}"; n="${n%%-*}"   # ../<repo>-wt/<n> or ../<repo>-wt/<n>-<desc>
-  cerrado "$n" "$ruta" || continue
-  pr_abierto "$(git -C "$ruta" branch --show-current 2>/dev/null)" && continue
-  if [ -n "$(git -C "$ruta" status --porcelain 2>/dev/null)" ]; then sucios+=("$ruta")
-  else cerrados+=("$ruta"); fi
-done < <(git worktree list --porcelain | sed -n 's/^worktree //p' | grep -E -- '-wt/[0-9]+(-[a-z0-9-]+)?$' || true)
+  [ -n "$ruta" ] || continue
+  nombre="${ruta##*/}"; rama=$(git -C "$ruta" branch --show-current 2>/dev/null || true)
+  if [ "$nombre" = develop ]; then continue
+  elif [[ "$nombre" =~ ^([0-9]+)(-[a-z0-9-]+)?$ ]]; then   # <n>, <N>-test, <n>-<desc>
+    cerrado "${BASH_REMATCH[1]}" "$ruta" || continue
+    pr_abierto "$rama" && continue
+    motivo="issue #${BASH_REMATCH[1]} closed"
+  elif [[ "$nombre" =~ ^review-([0-9]+)-.+$ ]]; then
+    cerrado "${BASH_REMATCH[1]}" "$ruta" || continue    # a PR is an issue in the GitHub API
+    motivo="loose: PR #${BASH_REMATCH[1]} closed"
+  else
+    if pr_abierto "$rama"; then retenidos+=("$ruta (loose, its branch has an open PR: not removed)"); continue; fi
+    motivo="loose"
+  fi
+  por=$(retenido "$ruta")
+  [ "$por" = "could not read its lock" ] && errores=1
+  if [ -n "$por" ]; then retenidos+=("$ruta ($motivo, $por: not removed)")
+  else cerrados+=("$ruta|$motivo"); fi
+done < <(awk -v p="$WTR/" 'index($0, p) == 1 && index(substr($0, length(p) + 1), "/") == 0' <<<"$REGISTRADOS")
+
+# What is in ../<repo>-wt and is not a registered worktree: listed, never removed.
+for e in "$WTR"/*; do
+  [ -e "$e" ] || continue
+  grep -qxF -- "$e" <<<"$REGISTRADOS" || sueltos+=("$e")
+done
 
 # Branches of closed issues (local or remote, no fetch: listing changes nothing), by the state of their PR.
 ramas=(); avisos=()
@@ -78,12 +119,13 @@ while read -r rama; do
 done < <({ git for-each-ref --format='%(refname:short)' refs/heads/claude/
            git for-each-ref --format='%(refname:lstrip=3)' refs/remotes/origin/claude/; } | sort -u)
 
-if [ $((${#cerrados[@]} + ${#sucios[@]} + ${#ramas[@]} + ${#avisos[@]})) -eq 0 ]; then
-  [ "$errores" = 0 ] && echo "Nothing to clean up from closed issues."
+if [ $((${#cerrados[@]} + ${#retenidos[@]} + ${#sueltos[@]} + ${#ramas[@]} + ${#avisos[@]})) -eq 0 ]; then
+  [ "$errores" = 0 ] && echo "Nothing to clean up."
   exit "$errores"
 fi
-for r in ${cerrados[@]+"${cerrados[@]}"}; do echo "- worktree $r (issue closed)"; done
-for r in ${sucios[@]+"${sucios[@]}"}; do echo "- worktree $r (issue closed, with uncommitted changes: not removed)"; done
+for r in ${cerrados[@]+"${cerrados[@]}"}; do echo "- worktree ${r%%|*} (${r#*|})"; done
+for r in ${retenidos[@]+"${retenidos[@]}"}; do echo "- worktree $r"; done
+for r in ${sueltos[@]+"${sueltos[@]}"}; do echo "- $r (loose, not a registered worktree: not removed)"; done
 # Branches that are still in a worktree: git branch -D fails until it is removed.
 EN_WT=$(git worktree list --porcelain | sed -n 's|^branch refs/heads/||p')
 for r in ${ramas[@]+"${ramas[@]}"}; do
@@ -122,6 +164,7 @@ for dir in "$PENDIENTES" "$PENDIENTES_VIEJO"; do
   fi
 done
 for r in ${cerrados[@]+"${cerrados[@]}"}; do
+  r=${r%%|*}
   if git worktree remove "$r" 2>/dev/null; then echo "Removed: $r"
   else echo "cleanup.sh: could not remove $r (locked with git worktree lock?)." >&2; errores=1; fi
 done
