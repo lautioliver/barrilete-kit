@@ -637,10 +637,26 @@ fi
 
 # 8. El modelo de worktrees de ADR-008 (#378): el reviewer crea su worktree en <repo>-wt/review-<pr>-<sufijo> y lo borra con
 # `git worktree remove`; ningún skill, agente ni script del kit crea un worktree fuera de <repo>-wt (develop, <N>, <N>-test, review-*).
-# fuera_del_modelo <raiz>: deja en $out las líneas `archivo:línea: texto` con el comando `worktree add <algo>` que no va a <repo>-wt/ ni a $WT/$TEST
-# (las variables de prepare.sh); una mención en prosa, como "`worktree add`" de una regla, no es un comando. Salta los test-*: crean worktrees sueltos de prueba. find -exec y awk terminan siempre con 0 (con LC_ALL=C: el corpus de red.sh trae bytes que no son UTF-8).
+# fuera_del_modelo <raiz>: deja en $out las líneas `archivo:línea: texto` con el comando `worktree add <destino>` cuyo destino no es
+# <repo>-wt/... ni la variable $WT o $TEST de prepare.sh. Une las líneas que terminan en \ y salta las banderas (-q, --detach, -b <rama>);
+# mira el destino, no la línea entera (un `# ver -wt/` al final o un "$WT" de segundo argumento no lo salvan). Una mención en prosa
+# ("`worktree add`" de una regla) no es un comando. Recorre todo el repo menos .git, docs/decisions (historia) y los test-* / test_*
+# (crean worktrees sueltos de prueba). find -exec y awk terminan siempre con 0 (con LC_ALL=C: el corpus de red.sh trae bytes que no son UTF-8).
+AWK_MODELO='
+function mira(l, n,   r) {
+  if (l !~ /worktree add +[^ `]/) return
+  r = l; sub(/^.*worktree add/, "", r)
+  while (match(r, /^ +(-b +[^ ]+|--?[A-Za-z][A-Za-z-]*)/)) r = substr(r, RLENGTH + 1)
+  if (r ~ /^ *"?\$(WT|TEST)"?( |$)/ || r ~ /^ *"?[^" ]*-wt\// || r ~ /^ *"\$\(dirname "\$[a-z]+"\)\/\$\(basename "\$[a-z]+"\)-wt\//) return
+  print FILENAME ":" n ": " l
+}
+FNR == 1 { acum = ""; ini = 1 }
+{ if (acum == "") ini = FNR; acum = acum $0
+  if (acum ~ /\\$/) { sub(/\\$/, " ", acum); next }
+  mira(acum, ini); acum = "" }
+END { if (acum != "") mira(acum, ini) }'
 fuera_del_modelo() {
-  out=$(find "$1" -type f \( -path '*/.claude/*' -o -path '*/scripts/*' -o -path '*/docs/agents/*' \) ! -name 'test-*' ! -name '*.pyc' -exec env LC_ALL=C awk '/worktree add +[^ `]/ && !/-wt\// && !/"\$WT"/ && !/"\$TEST"/ {print FILENAME ":" FNR ": " $0}' {} +)
+  out=$(find "$1" \( -name .git -o -path '*/docs/decisions' \) -prune -o -type f ! -name 'test-*' ! -name 'test_*' ! -name '*.pyc' -exec env LC_ALL=C awk "$AWK_MODELO" {} +)
 }
 if [ "$CHICO" = 1 ]; then
   for c in "reviewer: el worktree de revisión va en <repo>-wt/review-<pr>-<sufijo>" "reviewer: borra su worktree de revisión con git worktree remove" "reviewer (es): el worktree de revisión va en <repo>-wt/review-<pr>-<sufijo>" "reviewer (es): borra su worktree de revisión con git worktree remove"; do
