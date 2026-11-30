@@ -369,7 +369,7 @@ for f in .claude/skills/implement-issue/SKILL.md .gitignore profiles/small/DELET
   tap_check $? "la verificación orchestrate del mapa corre cuando cambia <f>" "la verificación orchestrate del mapa corre cuando cambia $f"
 done
 R="$RAIZ/.claude/agents/reviewer.md"
-grep -Eq 'refs/(revision/<pr>-<sufijo>|review/<pr>-<suffix>)' "$R" && grep -Eq -- '-(revision-<pr>-<sufijo>|review-<pr>-<suffix>)' "$R"; tap_check $? "revisor: ref y worktree con sufijo único (dos revisiones del mismo PR no chocan)"
+grep -Eq 'refs/(revision/<pr>-<sufijo>|review/<pr>-<suffix>)' "$R" && grep -Eq -- '-wt/(review-<pr>-<sufijo>|review-<pr>-<suffix>)' "$R"; tap_check $? "revisor: ref y worktree con sufijo único (dos revisiones del mismo PR no chocan)"
 ! grep -Eq 'retro[^.]*(desde el checkout principal|from the main checkout)' "$R" "$RAIZ/docs/agents/subagent-contract.md"; tap_check $? "la retro del revisor no depende del checkout principal del repo (podía estar en una rama vieja)"
 grep -Eq "checkout del orquestador.*retro.sh|orchestrator's checkout.*retro.sh" "$R" && ! grep -Eq 'worktree de revisión.*retro.sh|review worktree.*retro.sh' "$R"; tap_check $? "revisor: corre el retro.sh del checkout del orquestador, no el del PR (no revisado)"
 grep -q 'skill_sha' "$R" && grep -q 'skill_sha' "$AQUI/SKILL.md"; tap_check $? "orquestar le pasa skill_sha al revisor (la versión de review-pr que corrió)"

@@ -670,6 +670,6 @@ printf 'el lock de `.git/config` en `worktree add` o en un `git worktree`\n' >"$
 fuera_del_modelo "$TMP/falso"
 grep -qF -- "al-lado.md" <<<"$out"; tap_check $? "escáner: un worktree al lado del repo es del modelo afuera"
 grep -qF -- "tmp.sh" <<<"$out"; tap_check $? "escáner: un worktree en TMPDIR es del modelo afuera"
-! grep -qE -- "prepare.sh|bien.md|test-algo.sh" <<<"$out"; tap_check $? "escáner: lo que va a <repo>-wt, a \$WT/\$TEST o está en un test no es del modelo afuera"
+! grep -qE -- "prepare.sh|bien.md|test-algo.sh" <<<"$out"; tap_check $? "escáner: lo que va a <repo>-wt, a las variables de prepare.sh o está en un test no es del modelo afuera"
 ! grep -qF -- "prosa.md" <<<"$out"; tap_check $? "escáner: una mención en prosa de worktree add no es un comando"
 tap_done
