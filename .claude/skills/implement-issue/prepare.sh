@@ -34,9 +34,9 @@ verb (except in bugs and audits) and filler words, in 30 characters at most with
              Picks the description (e.g. for the second PR of an issue): creates that branch
              (or resumes it if it exists and its PR is not merged or closed; if it is, it fails:
              pick another name) even if the issue already has another one. With
-             --worktree, it goes in ../<repo>-wt/<n>-<desc> (loose under ADR-008 D6), unless the
-             branch is already in a worktree; --worktree --name test is refused (<n>-test is
-             the name of an epic's test worktree).
+             --worktree, it goes in ../<repo>-wt/<n>-<desc> (cleanup.sh removes it when the
+             issue closes, ADR-008 amended), unless the branch is already in a worktree;
+             --worktree --name test is refused (<n>-test is the name of an epic's test worktree).
   --worktree  The same, but in a worktree next to the main checkout, without touching it
               (ADR-008, docs/decisions/kit/ADR-008-worktrees-per-epic-develop-and-test.md):
               - ../<repo>-wt/develop for a standalone issue or a hotfix, ../<repo>-wt/<N> for a
