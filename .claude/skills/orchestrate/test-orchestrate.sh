@@ -326,6 +326,25 @@ es -d "$WT/45"; tap_check $? "code-review: --delete no borra el worktree con com
 es ! -d "$WT/review-52-ef"; tap_check $? "code-review: --delete borra la revisión de un PR cerrado sobre refs/review"
 es -d "$WT/carrera"; tap_check $? "code-review: --delete no borra un worktree en el que entró un agente mientras corría"
 es -d "$WT/.oculta"; tap_check $? "code-review: --delete no borra una carpeta oculta"
+# Una carpeta de worktree borrada a mano: se lista con el aviso de git worktree prune, sin error.
+git -C "$P" worktree add -q --detach "$WT/borrada" main
+rm -rf "$WT/borrada"
+pushd "$P" >/dev/null || exit 2
+tap_run cr 0 "$AQUI/cleanup.sh"
+grep -q "$WT/borrada .*git worktree prune" <<<"$cr"; tap_check $? "code-review: avisa de un worktree cuya carpeta se borró a mano"
+popd >/dev/null || exit 2
+git -C "$P" worktree prune
+# Si no puede leer los PRs de un suelto, lo dice (no "PR abierto"); el estado de una revisión se pide como PR.
+git -C "$P" worktree add -q -b claude/sinleer "$WT/sinleer" main
+echo roto >"$TMP/issues/pr-claude_sinleer.json"
+git -C "$P" worktree add -q --detach "$WT/review-53-gh" main
+pushd "$P" >/dev/null || exit 2
+tap_run cr 1 "$AQUI/cleanup.sh"
+grep -q "$WT/sinleer .*could not read its PRs" <<<"$cr"; tap_check $? "code-review: si no puede leer los PRs de un suelto, lo dice"
+! grep -q "$WT/sinleer .*open PR" <<<"$cr"; tap_check $? "code-review: si no puede leer los PRs de un suelto, no dice que tiene uno abierto"
+grep -q "state of PR #53" <<<"$cr"; tap_check $? "code-review: el estado de una revisión que no puede leer lo nombra como PR"
+popd >/dev/null || exit 2
+git -C "$P" worktree remove "$WT/sinleer"; git -C "$P" worktree remove "$WT/review-53-gh"
 
 # 3. Lo que hace falta para correr en paralelo (criterios de #37).
 ! grep -q 'push -u' "$RAIZ/.claude/skills/implement-issue/SKILL.md"; tap_check $? "implement-issue pushea sin -u (el -u escribe .git/config y choca en paralelo)"

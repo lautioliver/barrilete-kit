@@ -6,8 +6,10 @@
 # - review-<pr>-<suffix>/ goes when PR #pr closes;
 # - any other registered worktree is loose: it goes unless its branch has an open PR;
 # - what is not a registered worktree (copies, drafts) is listed as loose and never removed.
-# A worktree with uncommitted changes, with commits that are not on origin, or whose lock (worktree-lock.sh) a live agent
-# holds is only listed, never removed.
+# A worktree with uncommitted changes, with commits that are not on origin (nor the head of one of its closed or merged PRs:
+# a squash merge with the branch deleted, a review on refs/review), or whose lock (worktree-lock.sh) a live agent holds is
+# only listed, never removed; --delete checks that again right before removing it. One whose folder was deleted by
+# hand is listed with the hint to run git worktree prune.
 # - the claude/<n>-… and claude/<type>/<n>-… branches (local or remote) whose PR was closed without merging: they are only listed, with
 #   the command to delete them (git push origin --delete; gh pr close --delete-branch fails from a
 #   detached HEAD). Deleting a branch can lose work, so the person decides. It is decided
@@ -28,7 +30,7 @@ PENDIENTES="$(git rev-parse --path-format=absolute --git-common-dir)/pending-ret
 PENDIENTES_VIEJO="$(git rev-parse --path-format=absolute --git-common-dir)/retros-pendientes"  # 0.9
 errores=0
 
-# Is the issue closed? If it cannot be read, it says so and counts it as an error (and it is not touched).
+# Is the issue (or the PR: $3) closed? If it cannot be read, it says so and counts it as an error (and it is not touched).
 # The state of each issue is requested only once (bash 3.2: no associative arrays).
 ESTADOS=$'\n'
 cerrado() {
@@ -36,7 +38,7 @@ cerrado() {
   estado=$(sed -n "s/^$1=//p" <<<"$ESTADOS")
   if [ -z "$estado" ]; then
     if ! estado=$(gh api "repos/$REPO/issues/$1" 2>/dev/null | jq -er .state 2>/dev/null); then
-      echo "Could not read the state of issue #$1 ($2): is gh authenticated? Not touching it." >&2
+      echo "Could not read the state of ${3:-issue} #$1 ($2): is gh authenticated? Not touching it." >&2
       estado=error; errores=1
     fi
     ESTADOS+="$1=$estado"$'\n'
@@ -45,14 +47,19 @@ cerrado() {
 }
 
 # Does the branch have an open PR? Some projects close the issue when opening the PR: the worktree
-# is still needed to fix what the review asks for. If it cannot be read, it is not touched.
+# is still needed to fix what the review asks for. 0: open, 1: not open, 2: could not read them (it is not touched).
+# It leaves in CABEZAS the head commits of its closed or merged PRs (they are on GitHub even if the branch is not on origin).
+CABEZAS=""
 pr_abierto() {
-  local estados
+  local json abiertos
+  CABEZAS=""
   [ -n "$1" ] || return 1
-  if ! estados=$(gh pr list --head "$1" --state all --json state 2>/dev/null | jq -r '[.[] | select(.state == "OPEN")] | length' 2>/dev/null); then
-    echo "Could not read the PRs of $1: not touching it." >&2; errores=1; return 0
+  if ! json=$(gh pr list --head "$1" --state all --json state,headRefOid 2>/dev/null) \
+    || ! abiertos=$(jq -r '[.[] | select(.state == "OPEN")] | length' <<<"$json" 2>/dev/null) \
+    || ! CABEZAS=$(jq -r '[.[] | select(.state != "OPEN") | .headRefOid // empty] | join(" ")' <<<"$json" 2>/dev/null); then
+    echo "Could not read the PRs of $1: not touching it." >&2; errores=1; CABEZAS=""; return 2
   fi
-  [ "${estados:-0}" != 0 ]
+  [ "${abiertos:-0}" != 0 ]
 }
 
 # ../<repo>-wt next to the main worktree, as prepare.sh builds it.
@@ -62,10 +69,14 @@ WTR="$(dirname "$RAIZ_PRINCIPAL")/$(basename "$RAIZ_PRINCIPAL")-wt"
 LOCK="$(cd "$(dirname "$0")/../../.." && pwd)/scripts/agents/worktree-lock.sh"
 
 # Why a worktree that could go must stay (empty: it can be removed). It runs in $( ), so it cannot set errores.
+# $2: the head commits of its closed or merged PRs, separated by spaces: a HEAD that is one of them is on GitHub.
 retenido() {
-  local estado
+  local estado cabeza
   if [ -n "$(git -C "$1" status --porcelain 2>/dev/null)" ]; then echo "with uncommitted changes"; return; fi
-  if [ -n "$(git -C "$1" rev-list HEAD --not --remotes=origin 2>/dev/null | head -1)" ]; then echo "with commits not on origin"; return; fi
+  if [ -n "$(git -C "$1" rev-list HEAD --not --remotes=origin 2>/dev/null | head -1)" ]; then
+    cabeza=$(git -C "$1" rev-parse HEAD 2>/dev/null) || cabeza=""
+    if [ -z "$cabeza" ] || [[ " ${2:-} " != *" $cabeza "* ]]; then echo "with commits not on origin"; return; fi
+  fi
   if ! estado=$("$LOCK" status "$1" 2>/dev/null); then echo "could not read its lock"; return; fi
   case "$estado" in held*) echo "held by a live agent" ;; esac
 }
@@ -74,28 +85,43 @@ cerrados=(); retenidos=(); sueltos=()
 REGISTRADOS=$(git worktree list --porcelain | sed -n 's/^worktree //p')
 while read -r ruta; do
   [ -n "$ruta" ] || continue
-  nombre="${ruta##*/}"; rama=$(git -C "$ruta" branch --show-current 2>/dev/null || true)
-  if [ "$nombre" = develop ]; then continue
-  elif [[ "$nombre" =~ ^([0-9]+)(-[a-z0-9-]+)?$ ]]; then   # <n>, <N>-test, <n>-<desc>
-    cerrado "${BASH_REMATCH[1]}" "$ruta" || continue
-    pr_abierto "$rama" && continue
-    motivo="issue #${BASH_REMATCH[1]} closed"
+  nombre="${ruta##*/}"
+  [ "$nombre" = develop ] && continue
+  # Its folder was deleted by hand: git still has it registered until git worktree prune.
+  if [ ! -d "$ruta" ]; then retenidos+=("$ruta (registered, but its folder is gone: run git worktree prune)"); continue; fi
+  rama=$(git -C "$ruta" branch --show-current 2>/dev/null || true)
+  if [[ "$nombre" =~ ^([0-9]+)(-[a-z0-9-]+)?$ ]]; then   # <n>, <N>-test, <n>-<desc>
+    n="${BASH_REMATCH[1]}"
+    cerrado "$n" "$ruta" || continue
+    r=0; pr_abierto "$rama" || r=$?
+    case $r in
+      0) continue ;;
+      2) retenidos+=("$ruta (issue #$n closed, could not read its PRs: not removed)"); continue ;;
+    esac
+    motivo="issue #$n closed"
   elif [[ "$nombre" =~ ^review-([0-9]+)-.+$ ]]; then
-    cerrado "${BASH_REMATCH[1]}" "$ruta" || continue    # a PR is an issue in the GitHub API
-    motivo="loose: PR #${BASH_REMATCH[1]} closed"
+    n="${BASH_REMATCH[1]}"
+    cerrado "$n" "$ruta" PR || continue    # a PR is an issue in the GitHub API
+    # A review is detached on refs/review/<pr>-<suffix>: its HEAD is the head of the PR, not on origin.
+    CABEZAS=$(gh api "repos/$REPO/pulls/$n" 2>/dev/null | jq -r '.head.sha // empty' 2>/dev/null) || CABEZAS=""
+    motivo="loose: PR #$n closed"
   else
-    if pr_abierto "$rama"; then retenidos+=("$ruta (loose, its branch has an open PR: not removed)"); continue; fi
+    r=0; pr_abierto "$rama" || r=$?
+    case $r in
+      0) retenidos+=("$ruta (loose, its branch has an open PR: not removed)"); continue ;;
+      2) retenidos+=("$ruta (loose, could not read its PRs: not removed)"); continue ;;
+    esac
     motivo="loose"
   fi
-  por=$(retenido "$ruta")
+  por=$(retenido "$ruta" "$CABEZAS")
   [ "$por" = "could not read its lock" ] && errores=1
   if [ -n "$por" ]; then retenidos+=("$ruta ($motivo, $por: not removed)")
-  else cerrados+=("$ruta|$motivo"); fi
+  else cerrados+=("$ruta|$motivo|$CABEZAS"); fi
 done < <(awk -v p="$WTR/" 'index($0, p) == 1 && index(substr($0, length(p) + 1), "/") == 0' <<<"$REGISTRADOS")
 
 # What is in ../<repo>-wt and is not a registered worktree: listed, never removed.
-for e in "$WTR"/*; do
-  [ -e "$e" ] || continue
+for e in "$WTR"/* "$WTR"/.[!.]* "$WTR"/..?*; do
+  [ -e "$e" ] || [ -L "$e" ] || continue   # a symlink whose target is gone is listed too
   grep -qxF -- "$e" <<<"$REGISTRADOS" || sueltos+=("$e")
 done
 
@@ -123,7 +149,7 @@ if [ $((${#cerrados[@]} + ${#retenidos[@]} + ${#sueltos[@]} + ${#ramas[@]} + ${#
   [ "$errores" = 0 ] && echo "Nothing to clean up."
   exit "$errores"
 fi
-for r in ${cerrados[@]+"${cerrados[@]}"}; do echo "- worktree ${r%%|*} (${r#*|})"; done
+for r in ${cerrados[@]+"${cerrados[@]}"}; do m=${r#*|}; echo "- worktree ${r%%|*} (${m%%|*})"; done
 for r in ${retenidos[@]+"${retenidos[@]}"}; do echo "- worktree $r"; done
 for r in ${sueltos[@]+"${sueltos[@]}"}; do echo "- $r (loose, not a registered worktree: not removed)"; done
 # Branches that are still in a worktree: git branch -D fails until it is removed.
@@ -164,7 +190,14 @@ for dir in "$PENDIENTES" "$PENDIENTES_VIEJO"; do
   fi
 done
 for r in ${cerrados[@]+"${cerrados[@]}"}; do
-  r=${r%%|*}
+  cabezas=${r##*|}; r=${r%%|*}
+  # Again right before removing it: an agent may have come in (lock, commit) since it was listed.
+  por=$(retenido "$r" "$cabezas")
+  if [ -n "$por" ]; then
+    echo "Not removed: $r ($por since it was listed)."
+    [ "$por" = "could not read its lock" ] && errores=1
+    continue
+  fi
   if git worktree remove "$r" 2>/dev/null; then echo "Removed: $r"
   else echo "cleanup.sh: could not remove $r (locked with git worktree lock?)." >&2; errores=1; fi
 done
