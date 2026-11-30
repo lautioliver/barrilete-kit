@@ -93,8 +93,8 @@ The subagents' retros are already saved: you receive where they ended up (`retro
 ## 7. Clean up
 
 ```bash
-.claude/skills/orchestrate/cleanup.sh            # lists the worktrees of closed issues
-.claude/skills/orchestrate/cleanup.sh --delete   # deletes them, if the person says yes
+.claude/skills/orchestrate/cleanup.sh            # lists what is left in <repo>-wt/ (ADR-008) and the branches of closed issues
+.claude/skills/orchestrate/cleanup.sh --delete   # removes those worktrees, if the person says yes
 ```
 
 It also lists the `claude/<n>-…` and `claude/<type>/<n>-…` branches whose PR was closed without merging, with the command to delete each one (at the end, after removing the worktrees: `git branch -D` fails while the branch is in one) (`git push origin --delete`; `gh pr close --delete-branch` fails from a detached HEAD). It does not delete them: offer it to the person, branch by branch, and warn them if any has unpushed commits. It does not delete a worktree with uncommitted changes, nor any at all if retros remain in `pending-retros/` (the run is not closed until they are saved): in that case, retry each retro with `retro.sh <file>` and run it again.

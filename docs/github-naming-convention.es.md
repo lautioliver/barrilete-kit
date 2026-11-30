@@ -99,6 +99,8 @@ Lo demás en `<repo>-wt/` va a ser suelto y se va a limpiar. Lo descartable va e
 
 `prepare.sh` ya lo sigue (#376): `--worktree` crea o cambia de rama `develop/` (con `--hotfix`, rama `claude/hotfix/<n>-<descripcion>` desde `main`) y `<N>/`, `--test` crea `<N>-test/` desde `<N>/` y `--done` deja `develop/` con HEAD suelto sobre `origin/<base>`. Una rama que ya está en un `<repo>-wt/<n>` viejo se retoma ahí.
 
+`cleanup.sh` también lo sigue (#377): nunca borra `develop/`; borra `<N>/` y `<N>-test/` cuando cierra la épica #N, `review-<pr>-<sufijo>/` cuando cierra su PR y cualquier otro worktree registrado (suelto) salvo que su rama tenga un PR abierto. Nunca borra uno con cambios sin commitear, con commits que no están en origin o con el candado de un agente vivo, y lo que no es un worktree registrado solo lo lista.
+
 ---
 
 ## 2. Commits

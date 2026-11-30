@@ -93,8 +93,8 @@ Las retros de los subagentes ya están guardadas: recibís dónde quedaron (`ret
 ## 7. Limpiar
 
 ```bash
-.claude/skills/orchestrate/cleanup.sh            # lista los worktrees de issues cerrados
-.claude/skills/orchestrate/cleanup.sh --delete   # los borra, si la persona dice que sí
+.claude/skills/orchestrate/cleanup.sh            # lista lo que sobra en <repo>-wt/ (ADR-008) y las ramas de issues cerrados
+.claude/skills/orchestrate/cleanup.sh --delete   # borra esos worktrees, si la persona dice que sí
 ```
 
 También lista las ramas `claude/<n>-…` y `claude/<tipo>/<n>-…` cuyo PR se cerró sin mergear, con el comando para borrar cada una (al final, después de sacar los worktrees: `git branch -D` falla mientras la rama esté en uno) (`git push origin --delete`; `gh pr close --delete-branch` falla desde un detached HEAD). No las borra: ofrecéselo a la persona, rama por rama, y avisale si alguna tiene commits sin pushear. No borra un worktree con cambios sin commitear, ni ninguno si quedan retros en `pending-retros/` (la corrida no está cerrada hasta guardarlas): en ese caso, reintentá cada retro con `retro.sh <archivo>` y volvé a correrlo.
