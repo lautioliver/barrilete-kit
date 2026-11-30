@@ -7,7 +7,7 @@
 #   --worktree: creates (or resumes) the branch in the worktree of ADR-008, without touching the current
 #               checkout: ../<repo>-wt/develop (standalone issue or hotfix) or ../<repo>-wt/<N> (sub-issue
 #               of epic #N). Prints "Worktree: <path>".
-#   --hotfix:  branch hotfix/<n>-<desc> from main, PR to main.
+#   --hotfix:  branch claude/hotfix/<n>-<desc> from main, PR to main.
 #   --test:    from ../<repo>-wt/<N>, creates or moves ../<repo>-wt/<N>-test to its tip.
 #   --done:    from ../<repo>-wt/develop, leaves it on a detached HEAD on origin/<base>.
 set -euo pipefail
@@ -28,7 +28,7 @@ it, claude/<n>-<desc>); <desc>, from the title without the "Audit <area>:" prefi
 verb (except in bugs and audits) and filler words, in 30 characters at most without cutting words.
 
   --review   Only validates and prints: does not assign or create the branch.
-  --hotfix   A hotfix (ADR-008 D1, D5): branch hotfix/<n>-<desc> from origin/main and PR to main,
+  --hotfix   A hotfix (ADR-008 D1, D5): branch claude/hotfix/<n>-<desc> from origin/main and PR to main,
              whatever the base branch. With --worktree it goes in ../<repo>-wt/develop.
   --name <desc>
              Picks the description (e.g. for the second PR of an issue): creates that branch
@@ -60,7 +60,9 @@ verb (except in bugs and audits) and filler words, in 30 characters at most with
   --test     Run from an epic's worktree (../<repo>-wt/<N>): creates ../<repo>-wt/<N>-test on a
              detached HEAD at its tip (or moves it there if it exists and is clean) to run the full
              suite, and records the epic's worktree in <its git dir>/source-worktree. Prints
-             "Test worktree: <path>". Does not call GitHub. It stays until the epic closes.
+             "Test worktree: <path>". Does not call GitHub, so it does not check that <N> is an epic
+             (an old ../<repo>-wt/<n> of an issue passes too), and it does not look at the lock of a
+             suite running in <N>-test. It stays until the epic closes.
   --done     Run from ../<repo>-wt/develop when an issue ends (PR opened): leaves it on a detached
              HEAD on origin/<base>, so the next issue starts clean and the merged branch can be
              deleted. Exit 75 (nothing moved) with uncommitted changes or commits not on origin.
@@ -83,7 +85,13 @@ wt_raiz() {
   echo "$(dirname "$raiz")/$(basename "$raiz")-wt"
 }
 # es_worktree <path>: whether <path> is a registered worktree of this repo.
-es_worktree() { git worktree list --porcelain | grep -qxF "worktree $1"; }
+es_worktree() {
+  local w
+  while IFS= read -r w; do
+    [ -d "$w" ] && [ "$(cd "$w" && pwd -P)" = "$1" ] && return 0
+  done < <(git worktree list --porcelain | sed -n 's/^worktree //p')
+  return 1
+}
 sucio() { [ -n "$(git -C "$1" status --porcelain)" ]; }
 # --test (ADR-008 D3): from <repo>-wt/<N>, <repo>-wt/<N>-test on a detached HEAD at its tip.
 if [ "${1:-}" = "--test" ]; then
@@ -146,15 +154,12 @@ if [ "$HACER" = "done" ]; then
   [ "$actual" = "$WTR/develop" ] || { echo "prepare.sh --done: run it from $WTR/develop (here: $actual)." >&2; exit 64; }
   sucio "$actual" && { echo "prepare.sh --done: $actual has uncommitted changes. Commit and push them, or discard them." >&2; exit 75; }
   rama=$(git branch --show-current)
-  if [ -n "$rama" ]; then
-    remota=$(git ls-remote --heads origin "refs/heads/$rama" | awk '{print $1; exit}') \
-      || { echo "prepare.sh --done: could not query origin (network or permissions?)." >&2; exit 1; }
-    [ -n "$remota" ] && ! git cat-file -e "$remota^{commit}" 2>/dev/null && git fetch -q origin "refs/heads/$rama"
-    if [ -z "$remota" ] || ! git merge-base --is-ancestor HEAD "$remota"; then
-      echo "prepare.sh --done: $rama has commits that are not on origin. Push them first (git push origin HEAD)." >&2; exit 75
-    fi
+  # What matters is the commits, not whether the branch is on origin: a branch with no commits of its own can be left
+  # without pushing it, and commits on a detached HEAD would be lost just the same.
+  git fetch -q origin || { echo "prepare.sh --done: could not fetch origin (network or permissions?)." >&2; exit 1; }
+  if [ -n "$(git rev-list -1 HEAD --not --remotes=origin)" ]; then
+    echo "prepare.sh --done: ${rama:-the detached HEAD} has commits that are not on origin. Push them first (git push origin HEAD)." >&2; exit 75
   fi
-  git fetch -q origin "$BASE"
   git switch -q --detach "origin/$BASE"
   echo "Worktree: $actual is on origin/$BASE (detached HEAD)."
   [ -n "$rama" ] && echo "The branch $rama stays: delete it once its PR is merged."
@@ -244,8 +249,9 @@ else desc=$(slug "$titulo" cut); fi
 [ -n "$desc" ] || { [ -n "$NOMBRE" ] && { echo "$USO" >&2; exit 64; }; desc=issue; }
 # <n>-test is the name of an epic's test worktree (ADR-008 D3): an issue's worktree cannot take it.
 [ -n "$WORKTREE" ] && [ "$desc" = test ] && { echo "prepare.sh: --worktree --name test is reserved for the test worktree of an epic (<N>-test). Pick another name." >&2; exit 64; }
-PREF=claude; [ -n "$HOTFIX" ] && { PREF=hotfix; TIPO=""; }
-RAMA="$PREF/${TIPO:+$TIPO/}$N-$desc"
+# A hotfix of an agent is claude/hotfix/<n>-<desc>: the claude/ prefix keeps the CI checks of agent PRs (#376).
+[ -n "$HOTFIX" ] && TIPO=hotfix
+RAMA="claude/${TIPO:+$TIPO/}$N-$desc"
 # If the issue already has a branch (claude/<n>-* or claude/<type>/<n>-*, whatever the option says, local or
 # on origin), that one is resumed even if the title changed after taking it (#41) or the project turned the
 # option on. With more than one none is chosen: they are listed. The ones of an already merged or closed PR
@@ -254,10 +260,10 @@ RAMA="$PREF/${TIPO:+$TIPO/}$N-$desc"
 if [ -n "$NOMBRE" ]; then
   del_issue() { grep -xF "$RAMA" || true; }
 else
-  del_issue() { grep -E "^$PREF/([a-z]{1,20}/)?$N-[^/]+$" || true; }
+  del_issue() { grep -E "^claude/([a-z]{1,20}/)?$N-[^/]+$" || true; }
 fi
-locales=$(git for-each-ref --format='%(refname:strip=2)' "refs/heads/$PREF/" | del_issue)
-remotas=$(git ls-remote --heads origin "$PREF/$N-*" "$PREF/*/$N-*") || error "could not query the branches of origin (network or permissions?). Without that I could create a second branch for the issue."
+locales=$(git for-each-ref --format='%(refname:strip=2)' "refs/heads/claude/" | del_issue)
+remotas=$(git ls-remote --heads origin "claude/$N-*" "claude/*/$N-*") || error "could not query the branches of origin (network or permissions?). Without that I could create a second branch for the issue."
 remotas=$(awk '{sub("^refs/heads/", "", $2); print $2}' <<<"$remotas" | del_issue)
 existentes=""
 for r in $(printf '%s\n%s\n' "$locales" "$remotas" | sort -u); do
@@ -275,13 +281,23 @@ if [ "$(grep -c . <<<"$existentes")" -gt 1 ]; then
   error "it has more than one branch: $(paste -sd ' ' - <<<"$existentes"). Delete the extra ones, resume one by hand or create another one with --name <desc>."
 fi
 [ -n "$existentes" ] && RAMA="$existentes"
+# The issue's branch is a hotfix (claude/hotfix/…): it is resumed as one, with --hotfix or without it.
+[[ "$RAMA" == claude/hotfix/* ]] && { HOTFIX=1; BASE=main; }
 # Only on origin: the local one is created from there.
 SOLO_REMOTA=""; EN_ORIGIN=()
 [ -n "$existentes" ] && ! grep -qx "$RAMA" <<<"$locales" && SOLO_REMOTA=1
 grep -qx "$RAMA" <<<"$remotas" && EN_ORIGIN=("refs/heads/$RAMA:refs/remotes/origin/$RAMA")
 # gh prints the 404 JSON on stdout when there is no epic: the exit code is used.
-padre=""
-padre=$(gh api "repos/$REPO/issues/$N/parent" 2>/dev/null) || padre=""
+# Only a 404 means "no epic": with --worktree, another error would put a sub-issue in develop/ (and it would stay there).
+padre=""; padre_err=$(mktemp)
+if ! padre=$(gh api "repos/$REPO/issues/$N/parent" 2>"$padre_err"); then
+  padre=""
+  if [ -n "$WORKTREE" ] && ! grep -q "HTTP 404" "$padre_err"; then
+    echo "CANNOT TAKE #$N: could not tell whether it belongs to an epic (gh api .../parent: $(head -c 300 "$padre_err")). Try again." >&2
+    rm -f "$padre_err"; exit 1
+  fi
+fi
+rm -f "$padre_err"
 # The worktree (ADR-008): <repo>-wt/<N> for a sub-issue of epic #N, <repo>-wt/develop for a standalone issue or a
 # hotfix; with --name, <repo>-wt/<n>-<desc>. DEFECTO is the one without --name.
 if [ -n "$WORKTREE" ]; then
@@ -370,6 +386,8 @@ if [ -n "$en_uso" ]; then
 elif [ -e "$WT" ]; then
   # develop/ and <N>/ are shared: the branch is switched there, one issue at a time.
   es_worktree "$WT" || error "$WT already exists and is not a worktree of this repo."
+  # A --name worktree (<n>-<desc>) belongs to its branch: it is not switched.
+  [ "$WT" = "$DEFECTO" ] || error "$WT already exists and is not the worktree of $RAMA."
   CAMBIAR=1
 fi
 # #267: a worktree has one live owner. Claiming it is how this agent says "mine"; if another live agent

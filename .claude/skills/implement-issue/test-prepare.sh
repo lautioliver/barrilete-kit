@@ -23,7 +23,7 @@ case "$*" in
   "api user"*) if [ -n "${GH_APP:-}" ]; then echo "gh: Resource not accessible by integration (HTTP 403)" >&2; exit 1; fi; echo yo ;;
   api\ repos/o/r/issues/*/dependencies/*) echo '[]' ;;
   api\ repos/o/r/issues/*/parent*) n=${2%/parent}; n=${n##*/}
-    if [ -f "$GH_ISSUES/parent-$n.json" ]; then cat "$GH_ISSUES/parent-$n.json"; else exit 1; fi ;;
+    if [ -f "$GH_ISSUES/parent-$n.json" ]; then cat "$GH_ISSUES/parent-$n.json"; else echo "gh: Not Found (HTTP 404)" >&2; exit 1; fi ;;
   api\ repos/o/r/issues/*/comments*) ;;
   api\ repos/o/r/issues/*) cat "$GH_ISSUES/${2##*/}.json" ;;
   "issue edit"*) if [ -n "${GH_EDIT_FALLA:-}" ]; then echo "gh falso: issue edit falla" >&2; exit 3; fi ;;
