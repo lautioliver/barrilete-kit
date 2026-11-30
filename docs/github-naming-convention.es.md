@@ -97,6 +97,8 @@ Modelo objetivo, propuesto en ADR-008: rige cuando `prepare.sh`, `cleanup.sh` y 
 
 Lo demás en `<repo>-wt/` va a ser suelto y se va a limpiar. Lo descartable va en `$TMPDIR`.
 
+`prepare.sh` ya lo sigue (#376): `--worktree` crea o cambia de rama `develop/` (con `--hotfix`, rama `hotfix/<n>-<descripcion>` desde `main`) y `<N>/`, `--test` crea `<N>-test/` desde `<N>/` y `--done` deja `develop/` con HEAD suelto sobre `origin/<base>`. Una rama que ya está en un `<repo>-wt/<n>` viejo se retoma ahí.
+
 ---
 
 ## 2. Commits

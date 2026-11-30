@@ -79,6 +79,7 @@ Source of truth: `docs/github-naming-convention.md`. Labels: `.github/labels.yml
 
 - **Branches:** Conventional Branch 1.1, `<type>/<issue-no>-<description>`. Types: `feat`, `fix`, `hotfix`, `chore`, `release`. If an agent creates it: `claude/<issue-no>-<description>` (or `claude/<type>/<issue-no>-<description>` if `.agent-kit.json` has `"agent_branch_type": true`; see `docs/github-naming-convention.md` §1). Lowercase, numbers and hyphens only, no accents or ñ.
 - **Base branch:** <BRANCH_RULE> See the `git-workflow` skill.
+- **Worktrees:** `prepare.sh <n> --worktree` uses `../<repo>-wt/develop` for standalone issues and hotfixes and `../<repo>-wt/<N>` for the sub-issues of epic #N, one issue at a time (`prepare.sh --test` creates `<N>-test/`, `prepare.sh --done` frees `develop/`; ADR-008, `docs/github-naming-convention.md`).
 - **Commits and PR titles:** Conventional Commits 1.0, `<type>(<scope>): <description>`, imperative, lowercase, no final period, ≤ 72 characters. Types in English; description in <COMMIT_LANG>.
 <!-- template:start -->
 - **Commit descriptions in this repo (the template itself):** in Spanish. Everywhere else the init replaces `<COMMIT_LANG>` with the language of the installation (`--lang`).

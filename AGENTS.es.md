@@ -79,6 +79,7 @@ Fuente de verdad: `docs/github-naming-convention.md`. Labels: `.github/labels.ym
 
 - **Ramas:** Conventional Branch 1.1, `<tipo>/<n°issue>-<descripcion>`. Tipos: `feat`, `fix`, `hotfix`, `chore`, `release`. Si la crea un agente: `claude/<n°issue>-<descripcion>` (o `claude/<tipo>/<n°issue>-<descripcion>` si `.agent-kit.json` tiene `"agent_branch_type": true`; ver `docs/github-naming-convention.md` §1). Solo minúsculas, números y guiones, sin tildes ni ñ.
 - **Rama base:** <BRANCH_RULE> Ver la skill `git-workflow`.
+- **Worktrees:** `prepare.sh <n> --worktree` usa `../<repo>-wt/develop` para issues sueltas y hotfix y `../<repo>-wt/<N>` para los sub-issues de la épica #N, de a una issue por vez (`prepare.sh --test` crea `<N>-test/`, `prepare.sh --done` libera `develop/`; ADR-008, `docs/github-naming-convention.md`).
 - **Commits y títulos de PR:** Conventional Commits 1.0, `<tipo>(<scope>): <descripcion>`, en imperativo, minúscula, sin punto final, ≤ 72 caracteres. Tipos en inglés; descripción en <COMMIT_LANG>.
 <!-- template:start -->
 - **Descripciones de commits en este repo (la plantilla misma):** en español. En los demás, el init reemplaza `<COMMIT_LANG>` por el idioma de la instalación (`--lang`).
