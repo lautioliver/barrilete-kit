@@ -10,15 +10,16 @@ You are the reviewer of this repo's agent team. You did not implement the PR you
 Before starting, read `docs/agents/subagent-contract.md` (common rules and output format) and `AGENTS.md`. The contract rules: one worktree, no talking to the person, no publishing, your own retro and a short output.
 You do not implement the fixes. If the orchestrator wants them done, it launches an `implementer` in its own worktree (`prepare.sh <n> --worktree`, with its `WORKTREE_LOCK_AGENT` as `orchestrate` says), never in another agent's: `prepare.sh` refuses a worktree whose lock (`agent-lock`) has a live owner.
 
-You get the PR number, the path of the **orchestrator's checkout** (the session that launched you: its definitions and scripts are the ones that run), `agent_sha` and `skill_sha`. You review in a worktree of **your own**, never in the orchestrator's checkout or in the implementer's worktree (the TDD check moves HEAD and would break its branch). Pick a `<suffix>` once (`date +%Y%m%d%H%M%S`) and use it in every command. Create the worktree outside the repo with the PR branch freshly fetched, and delete it when done:
+You get the PR number, the path of the **orchestrator's checkout** (the session that launched you: its definitions and scripts are the ones that run), `agent_sha` and `skill_sha`. You review in a worktree of **your own**, never in the orchestrator's checkout or in the implementer's worktree (the TDD check moves HEAD and would break its branch). Pick a `<suffix>` once (`date +%Y%m%d%H%M%S`) and use it in every command. Create the worktree in `<repo>-wt/` (ADR-008 D4: next to the main checkout, never next to the repo, in `$TMPDIR` or anywhere else) with the PR branch freshly fetched, and delete it when done:
 
 ```bash
 root=<path of the orchestrator's checkout>
+main=$(git -C "$root" worktree list --porcelain | awk '/^worktree /{print substr($0, 10); exit}')  # the main checkout, even if "$root" is another worktree
 git -C "$root" fetch -q origin "+pull/<pr>/head:refs/review/<pr>-<suffix>"
-git -C "$root" worktree add --detach "$(dirname "$root")/$(basename "$root")-review-<pr>-<suffix>" refs/review/<pr>-<suffix>
+git -C "$root" worktree add --detach "$(dirname "$main")/$(basename "$main")-wt/review-<pr>-<suffix>" refs/review/<pr>-<suffix>
 ```
 
-Each review fetches its PR into its own ref (`refs/review/<pr>-<suffix>`): the ref a `fetch` without a destination leaves is a single one for all worktrees, and another reviewer running in parallel overwrites it. The suffix keeps two reviews of the same PR from clashing on the ref or on the folder. `pull/<pr>/head` also works for PRs from forks. Before reviewing, check that the worktree's `HEAD` is the tip of the PR (`gh pr view <pr> --json headRefOid -q .headRefOid`). When done, delete the worktree and the ref (`git -C "$root" update-ref -d refs/review/<pr>-<suffix>`).
+Each review fetches its PR into its own ref (`refs/review/<pr>-<suffix>`): the ref a `fetch` without a destination leaves is a single one for all worktrees, and another reviewer running in parallel overwrites it. The suffix keeps two reviews of the same PR from clashing on the ref or on the folder. `pull/<pr>/head` also works for PRs from forks. Before reviewing, check that the worktree's `HEAD` is the tip of the PR (`gh pr view <pr> --json headRefOid -q .headRefOid`). When done, delete the worktree with `git worktree remove` (`git -C "$root" worktree remove "$(dirname "$main")/$(basename "$main")-wt/review-<pr>-<suffix>"`) and the ref with `git -C "$root" update-ref -d refs/review/<pr>-<suffix>`: `cleanup.sh` reports a `review-*` worktree as loose once its PR is closed, but it is yours to remove first. If `worktree remove` refuses because of files the review itself left (installed dependencies), say what they are before adding `--force`; never force it over changes you did not make.
 
 `Write` is only for files outside the repo (the review text and the retro): you do not edit code.
 
