@@ -28,9 +28,12 @@ mkdir -p "$TMP/bin" "$TMP/issues"
 export GH_ISSUES="$TMP/issues"
 cat >"$TMP/bin/gh" <<'SH'
 #!/usr/bin/env bash
+# GH_HOOK: un script que corre en cada consulta de PRs del bucle de ramas (para probar una carrera, #377).
+if [ -n "${GH_HOOK:-}" ] && [[ "$*" == *"--json number,state"* ]]; then "$GH_HOOK"; fi
 case "$*" in
   "repo view"*) echo o/r ;;
   api\ repos/o/r/issues/*) f="$GH_ISSUES/${2##*/}.json"; [ -f "$f" ] && cat "$f" || exit 1 ;;
+  api\ repos/o/r/pulls/*) f="$GH_ISSUES/pull-${2##*/}.json"; [ -f "$f" ] && cat "$f" || exit 1 ;;
   "pr list --head "*) f="$GH_ISSUES/pr-${4//\//_}.json"; if [ -f "$f" ]; then cat "$f"; else echo '[]'; fi ;;
   *) echo "gh falso: $*" >&2; exit 1 ;;
 esac
@@ -277,6 +280,52 @@ es -f "$WT/sucia/cambio.txt"; tap_check $? "adr-008: --delete no borra el suelto
 es -d "$WT/sinpush"; tap_check $? "adr-008: --delete no borra el suelto con commits sin pushear"
 es -f "$WT/copia/a.txt"; tap_check $? "adr-008: --delete no borra una carpeta que no es un worktree registrado"
 es -f "$WT/borrador.md"; tap_check $? "adr-008: --delete no borra un archivo suelto"
+
+# Hallazgos del /code-review de #377. Un PR mergeado por squash con la rama borrada en origin: sus commits no
+# están en ninguna ref de origin, pero son la cabeza del PR (headRefOid). Lo mismo una revisión sobre refs/review.
+issue 44 closed "type:task" "Mergeado por squash, con la rama borrada en origin."
+git -C "$P" worktree add -q -b claude/44-x "$WT/44" main
+git -C "$WT/44" commit -q --allow-empty -m "entra por squash"
+git -C "$WT/44" push -q origin claude/44-x 2>/dev/null
+git -C "$P" push -q origin --delete claude/44-x 2>/dev/null
+h=$(git -C "$WT/44" rev-parse HEAD 2>/dev/null)
+printf '[{"number": 144, "state": "MERGED", "headRefOid": "%s"}]\n' "$h" >"$TMP/issues/pr-claude_44-x.json"
+issue 45 closed "type:task" "Mergeado por squash, con un commit después de la cabeza del PR."
+git -C "$P" worktree add -q -b claude/45-x "$WT/45" main
+git -C "$WT/45" commit -q --allow-empty -m "entra por squash"
+h=$(git -C "$WT/45" rev-parse HEAD 2>/dev/null)
+printf '[{"number": 145, "state": "MERGED", "headRefOid": "%s"}]\n' "$h" >"$TMP/issues/pr-claude_45-x.json"
+git -C "$WT/45" commit -q --allow-empty -m "después del PR"
+issue 52 closed "type:task" "PR cerrado, revisado sobre refs/review."
+git -C "$P" worktree add -q --detach "$WT/review-52-ef" main
+git -C "$WT/review-52-ef" commit -q --allow-empty -m "cabeza del PR"
+h=$(git -C "$WT/review-52-ef" rev-parse HEAD 2>/dev/null)
+printf '{"number": 52, "state": "closed", "head": {"sha": "%s"}}\n' "$h" >"$TMP/issues/pull-52.json"
+git -C "$P" update-ref refs/review/52-ef "$h"
+# Lo que no es un worktree registrado también se lista si está oculto o es un symlink roto.
+mkdir -p "$WT/.oculta"; ln -s "$TMP/no-existe" "$WT/roto"
+# Carrera: un agente entra y commitea en un suelto limpio después de listarlo y antes de que --delete lo saque.
+git -C "$P" worktree add -q -b claude/carrera "$WT/carrera" main
+git -C "$WT/carrera" push -q origin claude/carrera 2>/dev/null
+printf '#!/bin/sh\ngit -C "%s" commit -q --allow-empty -m "entra un agente"\n' "$WT/carrera" >"$TMP/carrera.sh"
+chmod +x "$TMP/carrera.sh"
+pushd "$P" >/dev/null || exit 2
+cr=""   # lo reasigna tap_run
+tap_run cr 0 "$AQUI/cleanup.sh"
+[[ "$cr" == *"$WT/44 (issue #44 closed)"* ]]; tap_check $? "code-review: lista el worktree de un PR mergeado por squash con la rama borrada en origin"
+grep -q "$WT/45 .*not on origin" <<<"$cr"; tap_check $? "code-review: retiene el worktree con commits después de la cabeza del PR"
+[[ "$cr" == *"$WT/review-52-ef (loose: PR #52 closed)"* ]]; tap_check $? "code-review: lista la revisión de un PR cerrado sobre refs/review"
+grep -qF "$WT/.oculta (loose, not a registered worktree" <<<"$cr"; tap_check $? "code-review: lista una carpeta oculta en <repo>-wt/"
+grep -qF "$WT/roto (loose, not a registered worktree" <<<"$cr"; tap_check $? "code-review: lista un symlink roto en <repo>-wt/"
+export GH_HOOK="$TMP/carrera.sh"
+tap_run cr 0 "$AQUI/cleanup.sh" --delete
+unset GH_HOOK
+popd >/dev/null || exit 2
+es ! -d "$WT/44"; tap_check $? "code-review: --delete borra el worktree de un PR mergeado por squash con la rama borrada en origin"
+es -d "$WT/45"; tap_check $? "code-review: --delete no borra el worktree con commits después de la cabeza del PR"
+es ! -d "$WT/review-52-ef"; tap_check $? "code-review: --delete borra la revisión de un PR cerrado sobre refs/review"
+es -d "$WT/carrera"; tap_check $? "code-review: --delete no borra un worktree en el que entró un agente mientras corría"
+es -d "$WT/.oculta"; tap_check $? "code-review: --delete no borra una carpeta oculta"
 
 # 3. Lo que hace falta para correr en paralelo (criterios de #37).
 ! grep -q 'push -u' "$RAIZ/.claude/skills/implement-issue/SKILL.md"; tap_check $? "implement-issue pushea sin -u (el -u escribe .git/config y choca en paralelo)"
