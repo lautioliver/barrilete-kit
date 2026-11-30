@@ -60,9 +60,9 @@ worktrees() { git -C "$TMP/proj" worktree list | wc -l | tr -d ' '; }
 echo sucio >"$TMP/proj/sucio.txt"
 c=0; s=$(trap - ERR; cd "$TMP/proj" && "$PREPARAR" 36 --worktree 2>&1) || c=$?; tap_status "$c" 0
 tap_check $c "--worktree con un issue nuevo termina bien aunque el checkout principal esté sucio"
-es -d "$WT/36"; tap_check $? "crea el worktree en ../<repo>-wt/<n>"
-es "$(git -C "$WT/36" branch --show-current 2>/dev/null)" = "claude/36-hacer-algo"; tap_check $? "el worktree está en la rama claude/<n>-<descripcion>"
-grep -qx "Worktree: $WT/36" <<<"$s"; tap_check $? "imprime la línea 'Worktree: <ruta>'"
+es -d "$WT/develop"; tap_check $? "crea el worktree en ../<repo>-wt/develop (ADR-008)"
+es "$(git -C "$WT/develop" branch --show-current 2>/dev/null)" = "claude/36-hacer-algo"; tap_check $? "el worktree está en la rama claude/<n>-<descripcion>"
+grep -qx "Worktree: $WT/develop" <<<"$s"; tap_check $? "imprime la línea 'Worktree: <ruta>'"
 grep -q "^New branch: claude/36-hacer-algo (from origin/main)" <<<"$s"; tap_check $? "dice que la rama es nueva y desde dónde sale"
 asignado 36; tap_check $? "asigna el issue"
 es "$(git -C "$TMP/proj" branch --show-current)" = main; tap_check $? "el checkout principal sigue en su rama"
@@ -74,13 +74,13 @@ c=0; s=$(trap - ERR; cd "$TMP/proj" && "$PREPARAR" 36 --worktree 2>&1) || c=$?; 
 tap_check $c "--worktree con un worktree existente termina bien"
 es "$(worktrees)" = "$antes"; tap_check $? "no crea otro worktree"
 grep -q "^Existing branch: claude/36-hacer-algo (resuming)" <<<"$s"; tap_check $? "dice que retoma la rama"
-grep -qx "Worktree: $WT/36" <<<"$s"; tap_check $? "imprime la misma ruta al retomar"
+grep -qx "Worktree: $WT/develop" <<<"$s"; tap_check $? "imprime la misma ruta al retomar"
 
 # 2b. El árbol limpio se valida sobre el worktree.
-{ echo x >"$WT/36/pendiente.txt"; } 2>/dev/null
+{ echo x >"$WT/develop/pendiente.txt"; } 2>/dev/null
 c=0; (trap - ERR; cd "$TMP/proj" && "$PREPARAR" 36 --worktree >/dev/null 2>&1) || c=$?; tap_status "$c" 1
 es "$c" -ne 0; tap_check $? "falla si el worktree tiene cambios sin commitear"
-rm -f "$WT/36/pendiente.txt"
+rm -f "$WT/develop/pendiente.txt"
 
 # 3. Rama en uso en otro worktree: falla con mensaje claro y no asigna.
 git -C "$TMP/proj" worktree add -q -b claude/37-otra-cosa "$TMP/otro" origin/main 2>/dev/null
@@ -97,7 +97,7 @@ for args in "--review --worktree" "--worktree --review"; do
   s=$(trap - ERR; cd "$TMP/proj" && "$PREPARAR" 38 $args 2>&1) || c=$?; tap_status "$c" 0
   tap_check $c "<args> termina bien" "$args termina bien"
   ! [ -e "$WT/38" ] && ! git -C "$TMP/proj" show-ref -q --verify refs/heads/claude/38-solo-mirar; tap_check $? "<args> no crea worktree ni rama" "$args no crea worktree ni rama"
-  grep -q "$WT/38" <<<"$s"; tap_check $? "<args> muestra el worktree propuesto" "$args muestra el worktree propuesto"
+  grep -q "$WT/develop" <<<"$s"; tap_check $? "<args> muestra el worktree propuesto" "$args muestra el worktree propuesto"
 done
 ! asignado 38; tap_check $? "--review no asigna"
 
@@ -107,7 +107,7 @@ c=0; s=$(trap - ERR; cd "$TMP/proj" && "$PREPARAR" 40 2>&1) || c=$?; tap_status 
 tap_check $c "sin --worktree termina bien"
 es "$(git -C "$TMP/proj" branch --show-current)" = claude/40-sin-worktree; tap_check $? "sin --worktree cambia la rama del checkout principal"
 [ "$(worktrees)" = "$antes" ] && ! grep -q '^Worktree:' <<<"$s"; tap_check $? "sin --worktree no crea ni menciona worktrees"
-tail -2 <<<"$s" | head -1 | grep -qx "New branch: claude/40-sin-worktree (from origin/main)"; tap_check $? "sin --worktree la salida termina como hoy"
+tail -3 <<<"$s" | head -2 | paste -sd '|' - | grep -qx "New branch: claude/40-sin-worktree (from origin/main)|PR base: main"; tap_check $? "sin --worktree la salida termina con la rama y la base del PR"
 git -C "$TMP/proj" switch -q main
 echo sucio >"$TMP/proj/sucio.txt"
 c=0; (trap - ERR; cd "$TMP/proj" && "$PREPARAR" 41 >/dev/null 2>&1) || c=$?; tap_status "$c" 1
@@ -131,19 +131,19 @@ rm -f "$TMP/bin/git"
 # 7. Hallazgos de /code-review.
 issue 42 "Huerfano"; issue 43 "Desde worktree"; issue 44 "Sin fetch"
 (cd "$TMP/proj" && "$PREPARAR" 42 --worktree >/dev/null 2>&1)
-rm -rf "$WT/42"
+rm -rf "$WT/develop"
 c=0; s=$(trap - ERR; cd "$TMP/proj" && "$PREPARAR" 42 --worktree 2>&1) || c=$?; tap_status "$c" 0
 tap_check $c "retoma aunque la carpeta del worktree se haya borrado a mano"
-es -d "$WT/42"; tap_check $? "vuelve a crear la carpeta del worktree borrado"
+es -d "$WT/develop"; tap_check $? "vuelve a crear la carpeta del worktree borrado"
 
-c=0; s=$(trap - ERR; cd "$TMP/proj" && "$PREPARAR" 36 2>&1) || c=$?; tap_status "$c" 1
+c=0; s=$(trap - ERR; cd "$TMP/proj" && "$PREPARAR" 42 2>&1) || c=$?; tap_status "$c" 1
 es "$c" -ne 0; tap_check $? "sin --worktree falla si la rama está en un worktree"
 grep -q "another worktree" <<<"$s"; tap_check $? "sin --worktree dice en qué worktree está la rama"
-es "$(grep -c "^issue edit 36 " "$GH_LOG")" -eq 2; tap_check $? "sin --worktree no asigna si la rama está en un worktree"
+es "$(grep -c "^issue edit 42 " "$GH_LOG")" -eq 2; tap_check $? "sin --worktree no asigna si la rama está en un worktree"
 
-c=0; s=$(trap - ERR; cd "$WT/36" && "$PREPARAR" 43 --worktree 2>&1) || c=$?; tap_status "$c" 0
+c=0; s=$(trap - ERR; cd "$TMP/otro" && "$PREPARAR" 43 --worktree 2>&1) || c=$?; tap_status "$c" 0
 tap_check $c "--worktree funciona corriendo desde otro worktree"
-grep -qx "Worktree: $WT/43" <<<"$s"; tap_check $? "desde otro worktree, el nuevo va al lado del checkout principal"
+grep -qx "Worktree: $WT/develop" <<<"$s"; tap_check $? "desde otro worktree, el nuevo va al lado del checkout principal"
 
 c=0; (trap - ERR; cd "$TMP/proj" && "$PREPARAR" ../44 --worktree >/dev/null 2>&1) || c=$?; tap_status "$c" 64
 es "$c" -eq 64 && ! grep -q 'issues/\.\.' "$GH_LOG"; tap_check $? "rechaza un número de issue inválido sin llamar a gh"
@@ -183,7 +183,7 @@ issue 51 "Antes"
 (cd "$TMP/proj" && "$PREPARAR" 51 --worktree >/dev/null 2>&1)
 issue 51 "Despues"
 c=0; s=$(trap - ERR; cd "$TMP/proj" && "$PREPARAR" 51 --worktree 2>&1) || c=$?; tap_status "$c" 0
-es "$c" -eq 0 && grep -qx "Worktree: $WT/51" <<<"$s" && es "$(git -C "$WT/51" branch --show-current)" = claude/51-antes
+es "$c" -eq 0 && grep -qx "Worktree: $WT/develop" <<<"$s" && es "$(git -C "$WT/develop" branch --show-current)" = claude/51-antes
 tap_check $? "con --worktree, con el título editado, retoma el worktree existente"
 
 issue 52 "Dos ramas"
@@ -201,8 +201,8 @@ git clone -q "$TMP/remoto.git" "$TMP/otro-clon" 2>/dev/null
 (cd "$TMP/otro-clon" && git switch -q -c claude/53-remota origin/main && git commit -q --allow-empty -m remota \
   && git push -q origin claude/53-remota && git switch -q -c claude/530-otra origin/main && git push -q origin claude/530-otra) 2>/dev/null
 c=0; s=$(trap - ERR; cd "$TMP/proj" && "$PREPARAR" 53 --worktree 2>&1) || c=$?; tap_status "$c" 0
-es "$c" -eq 0 && es "$(git -C "$WT/53" branch --show-current)" = claude/53-remota \
-  && es "$(git -C "$WT/53" log -1 --format=%s)" = remota
+es "$c" -eq 0 && es "$(git -C "$WT/develop" branch --show-current)" = claude/53-remota \
+  && es "$(git -C "$WT/develop" log -1 --format=%s)" = remota
 tap_check $? "una rama claude/<n>-* que solo está en origin se retoma (y claude/<n>0-* no cuenta)"
 
 # 10. Hallazgos de /code-review de #41.
@@ -218,7 +218,7 @@ issue 55 "Reabierto"
 (cd "$TMP/otro-clon" && git switch -q -c claude/55-vieja origin/main && git push -q origin claude/55-vieja) 2>/dev/null
 echo MERGED >"$TMP/issues/pr-claude_55-vieja"
 c=0; s=$(trap - ERR; cd "$TMP/proj" && "$PREPARAR" 55 --worktree 2>&1) || c=$?; tap_status "$c" 0
-es "$c" -eq 0 && es "$(git -C "$WT/55" branch --show-current)" = claude/55-reabierto
+es "$c" -eq 0 && es "$(git -C "$WT/develop" branch --show-current)" = claude/55-reabierto
 tap_check $? "una rama cuyo PR ya se mergeó o cerró no se retoma: el issue reabierto arranca una nueva"
 
 issue 56 "Sin remoto"
@@ -318,14 +318,16 @@ sleep 0 &
 MUERTO=$!
 wait "$MUERTO"
 tap_at_exit "kill $DUENIO 2>/dev/null; rm -rf \"\$TMP\""
+# develop/ es compartido (ADR-008): se borra el candado que dejaron las corridas de arriba, de otro dueño.
+GD=$(git -C "$WT/develop" rev-parse --absolute-git-dir)
+rm -f "$GD/agent-lock"
 export WORKTREE_LOCK_PID=$DUENIO WORKTREE_LOCK_AGENT=agente-prepare
 tap_run out 0 "$PREPARAR" 70 --worktree
-GD=$(git -C "$WT/70" rev-parse --absolute-git-dir 2>/dev/null)
 es -f "$GD/agent-lock"; tap_check $? "--worktree escribe el candado del worktree"
 lk=""; if [ -f "$GD/agent-lock" ]; then lk=$(cat "$GD/agent-lock"); fi
 grep -qx "pid=$DUENIO" <<<"$lk"; tap_check $? "el candado guarda el pid del agente que lo tomó"
 grep -qx "agent=agente-prepare" <<<"$lk"; tap_check $? "el candado guarda el nombre del agente"
-n=$(git -C "$WT/70" status --porcelain | wc -l | tr -d ' ')
+n=$(git -C "$WT/develop" status --porcelain | wc -l | tr -d ' ')
 es "$n" = 0; tap_check $? "el candado no ensucia el worktree"
 printf 'pid=%s\nstart=Thu Jan  1 00:00:00 1970\nagent=agente-viejo\nsince=2026-01-01T00:00:00Z\n' "$MUERTO" >"$GD/agent-lock"
 tap_run out 0 "$PREPARAR" 70 --worktree
@@ -346,15 +348,17 @@ unset WORKTREE_LOCK_PID WORKTREE_LOCK_AGENT
 # Si prepare.sh falla después de tomar el candado (acá, al asignar), lo suelta: el worktree no queda tomado
 # por un agente que no arrancó. Un candado que ya era suyo antes de correrlo (lo renovó) no se suelta.
 issue 71 "Falla al asignar"
+rm -f "$GD/agent-lock"
 export WORKTREE_LOCK_PID=$DUENIO WORKTREE_LOCK_AGENT=agente-falla GH_EDIT_FALLA=1
 tap_run out 3 "$PREPARAR" 71 --worktree
-GD71=$(git -C "$WT/71" rev-parse --absolute-git-dir 2>/dev/null)
-es -n "$GD71"; tap_check $? "falla al asignar: el worktree quedó creado"
+GD71=$(git -C "$WT/develop" rev-parse --absolute-git-dir 2>/dev/null)
+es "$(git -C "$WT/develop" branch --show-current)" = claude/71-falla-al-asignar; tap_check $? "falla al asignar: develop/ quedó en la rama del issue"
 es ! -e "$GD71/agent-lock"; tap_check $? "falla después de tomar el candado: prepare.sh lo suelta"
 printf 'pid=%s\nstart=%s\nagent=agente-falla\nsince=2026-01-01T00:00:00Z\n' "$DUENIO" "$(TZ=UTC LC_ALL=C ps -o lstart= -p "$DUENIO" | sed 's/^ *//; s/ *$//')" >"$GD71/agent-lock"
 tap_run out 3 "$PREPARAR" 71 --worktree
 es -f "$GD71/agent-lock"; tap_check $? "falla con un candado que ya era suyo: no lo suelta"
 unset WORKTREE_LOCK_PID WORKTREE_LOCK_AGENT GH_EDIT_FALLA
+rm -f "$GD71/agent-lock"   # el de agente-falla (vivo): las corridas de abajo, de otro dueño, usan develop/
 
 # #330: ramas claude/<type>/<n>-<desc> con "agent_branch_type" (o AGENT_BRANCH_TYPE), --name y los dos formatos.
 # Corre en "$TMP/proj" (el cd de arriba): cada prepare.sh va por tap_run, y lo que se compara es su salida.
@@ -435,9 +439,9 @@ unset AGENT_BRANCH_TYPE
 issue 93 "Con worktree"
 tap_run out 0 "$PREPARAR" 93 --worktree
 tap_run out 0 "$PREPARAR" 93 --worktree --name "con worktree"
-es "$TAP_RC" -eq 0; tap_check $? "--worktree --name con la rama ya en ../<repo>-wt/<n> termina bien"
-grep -qx "Worktree: $WT/93" <<<"$out"; tap_check $? "--worktree --name con la rama que ya está en ../<repo>-wt/<n> la retoma ahí"
-es ! -e "$WT/93-con-worktree"; tap_check $? "--worktree --name con la rama ya en ../<repo>-wt/<n> no crea otro worktree"
+es "$TAP_RC" -eq 0; tap_check $? "--worktree --name con la rama ya en un worktree de ../<repo>-wt/ termina bien"
+grep -qx "Worktree: $WT/develop" <<<"$out"; tap_check $? "--worktree --name con la rama que ya está en develop/ la retoma ahí"
+es ! -e "$WT/93-con-worktree"; tap_check $? "--worktree --name con la rama ya en un worktree de ../<repo>-wt/ no crea otro worktree"
 # --name con una rama cuyo PR ya se mergeó o cerró: igual que sin --name, no se retoma; como el nombre es fijo, falla y pide otro.
 issue 94 "Nombre usado"; git -C "$TMP/proj" branch claude/94-segunda main
 echo MERGED >"$TMP/issues/pr-claude_94-segunda"
@@ -475,6 +479,7 @@ wt_campo() {
     f && k == "branch" && $1 == "detached" {print "(detached)"; exit}
     f && k == "HEAD" && $1 == "HEAD" {print $2; exit}'
 }
+nota=""; punta=""   # los reasigna tap_run
 asignaciones() { awk -v n="$1" '$1 == "issue" && $2 == "edit" && $3 == n {c++} END {print c + 0}' "$GH_LOG"; }
 # La nota del worktree de test: <directorio git del worktree>/source-worktree ("" si falta algo).
 NOTA_PY='import os, sys
