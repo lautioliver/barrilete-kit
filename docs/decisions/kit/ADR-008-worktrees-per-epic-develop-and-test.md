@@ -60,3 +60,11 @@ Implemented by: `prepare.sh` (lautioliver/barrilete-kit#376), `cleanup.sh` (laut
 - **Detecting `origin/develop` with `git ls-remote`.** It duplicates the base branch the installation already sets and adds a network call to every `prepare.sh`.
 - **Letting the agent push straight to `develop`.** It requires loosening `guardrails.py`, which blocks pushing to any trunk branch in every project.
 - **Removing the test worktree when the suite ends.** The person preferred it to stay until the epic closes, to run it again without recreating it.
+
+## Amendment 2026-11-30
+
+Decided by @lautioliver in the chat, 2026-11-30, in the work on lautioliver/barrilete-kit#377 (recorded on the issue). The accepted text above is not rewritten.
+
+- **D2:** `cleanup.sh` does not look for sub-issues to tell an epic's `<N>/` from an issue's `<n>/`: it removes both when their number closes, so the result is the same without the extra call.
+- **D6:** a `<n>/` or `<n>-<desc>/` of an issue that is still open is not loose: it is left alone until the issue closes (and while its branch has an open PR). A folder whose name starts with digits but is not an issue on GitHub (404, for example `2024-notes/`) is loose.
+- **D6:** besides uncommitted changes and unpushed commits, `cleanup.sh` never removes a worktree held by the lock of a live agent, and it checks again right before removing each one. Commits that are not on origin but are the head of one of its closed or merged PRs (a squash merge with the branch deleted, a review on `refs/review`) count as pushed.

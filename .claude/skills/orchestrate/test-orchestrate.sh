@@ -28,9 +28,15 @@ mkdir -p "$TMP/bin" "$TMP/issues"
 export GH_ISSUES="$TMP/issues"
 cat >"$TMP/bin/gh" <<'SH'
 #!/usr/bin/env bash
+# GH_HOOK: un script que corre en cada consulta de PRs del bucle de ramas (para probar una carrera, #377).
+if [ -n "${GH_HOOK:-}" ] && [[ "$*" == *"--json number,state"* ]]; then "$GH_HOOK"; fi
 case "$*" in
   "repo view"*) echo o/r ;;
-  api\ repos/o/r/issues/*) f="$GH_ISSUES/${2##*/}.json"; [ -f "$f" ] && cat "$f" || exit 1 ;;
+  api\ repos/o/r/issues/*) f="$GH_ISSUES/${2##*/}.json"
+    # <n>.404: GitHub no tiene ese issue (lo que imprime el gh real: el cuerpo en stdout, el error en stderr).
+    if [ -f "$GH_ISSUES/${2##*/}.404" ]; then echo '{"message":"Not Found","status":"404"}'; echo "gh: Not Found (HTTP 404)" >&2; exit 1; fi
+    [ -f "$f" ] && cat "$f" || exit 1 ;;
+  api\ repos/o/r/pulls/*) f="$GH_ISSUES/pull-${2##*/}.json"; [ -f "$f" ] && cat "$f" || exit 1 ;;
   "pr list --head "*) f="$GH_ISSUES/pr-${4//\//_}.json"; if [ -f "$f" ]; then cat "$f"; else echo '[]'; fi ;;
   *) echo "gh falso: $*" >&2; exit 1 ;;
 esac
@@ -106,6 +112,9 @@ c=0; (trap - ERR; cd "$P" && python3 "$AQUI/routing.py" 999 >/dev/null 2>&1) || 
 ! es "$c" -eq 0; tap_check $? "un issue que no existe sale con error"
 
 # 2. cleanup.sh: worktrees de issues cerrados, sin pisar trabajo ni retros pendientes.
+# Con origin desde el principio: cleanup.sh no borra un worktree con commits que no están en origin (#377).
+git init -q --bare -b main "$TMP/remoto.git"; git -C "$P" remote add origin "$TMP/remoto.git"
+git -C "$P" push -q origin main 2>/dev/null; git -C "$P" remote set-head origin main
 WT="$TMP/proj-wt"
 for n in 10 11 12 13; do git -C "$P" worktree add -q -b "claude/$n-x" "$WT/$n" 2>/dev/null; done
 issue 10 closed "type:task" "Cerrado y limpio."
@@ -149,8 +158,6 @@ tap_check $c "cleanup.sh --delete termina bien"
 
 # Ramas de issues cerrados: se decide por el estado del PR en GitHub (sirve con squash y rebase).
 # cleanup.sh solo las lista, sin fetch: borrar una rama (local o remota) lo decide la persona.
-git init -q --bare -b main "$TMP/remoto.git"; git -C "$P" remote add origin "$TMP/remoto.git"
-git -C "$P" push -q origin main 2>/dev/null; git -C "$P" remote set-head origin main
 pr() { printf '[{"number": %s, "state": "%s"}]\n' "$2" "$3" >"$TMP/issues/pr-claude_$1-x.json"; } # pr <n> <pr> <estado>
 for n in 15 16 17 18 19 20; do git -C "$P" branch "claude/$n-x" main; (cd "$P" && git switch -q "claude/$n-x" && git commit -q --allow-empty -m "r$n" && git push -q origin "claude/$n-x" 2>/dev/null && git switch -q main); done
 (cd "$P" && git switch -q claude/19-x && git commit -q --allow-empty -m "sin pushear" && git switch -q main)
@@ -207,6 +214,150 @@ grep -q "$WT/23-segunda" <<<"$lista"; tap_check $? "lista el worktree ../<repo>-
 tap_run lista 0 "$AQUI/cleanup.sh" --delete
 popd >/dev/null || exit 2
 es ! -d "$WT/23-segunda"; tap_check $? "--delete saca el worktree ../<repo>-wt/<n>-<desc>"
+
+# ADR-008 (#377): develop/, <N>/ y <N>-test/ de una épica, review-<pr>-<sufijo>/ y los sueltos.
+# Nunca borra uno con cambios sin commitear, con commits que no están en origin o con el candado de un agente vivo.
+git -C "$P" worktree add -q --detach "$WT/develop" main
+issue 40 closed "type:feature" "Épica cerrada."
+git -C "$P" worktree add -q --detach "$WT/40" main
+git -C "$P" worktree add -q --detach "$WT/40-test" main
+issue 41 open "type:feature" "Épica abierta."
+git -C "$P" worktree add -q --detach "$WT/41" main
+git -C "$P" worktree add -q --detach "$WT/41-test" main
+issue 42 closed "type:task" "Cerrado, con un commit sin pushear."
+git -C "$P" worktree add -q -b claude/42-x "$WT/42" main
+git -C "$WT/42" commit -q --allow-empty -m "sin pushear"
+issue 43 closed "type:feature" "Épica cerrada, con un commit sobre HEAD suelto."
+git -C "$P" worktree add -q --detach "$WT/43-test" main
+git -C "$WT/43-test" commit -q --allow-empty -m "solo en el worktree"
+issue 50 open "type:task" "PR abierto."
+git -C "$P" worktree add -q --detach "$WT/review-50-ab" main
+issue 51 closed "type:task" "PR cerrado."
+git -C "$P" worktree add -q --detach "$WT/review-51-cd" main
+git -C "$P" worktree add -q -b claude/notas "$WT/notas" main
+git -C "$WT/notas" commit -q --allow-empty -m notas
+git -C "$WT/notas" push -q origin claude/notas 2>/dev/null
+git -C "$P" worktree add -q -b claude/otra "$WT/otra" main
+printf '[{"number": 160, "state": "OPEN"}]\n' >"$TMP/issues/pr-claude_otra.json"
+git -C "$P" worktree add -q --detach "$WT/ocupada" main
+WORKTREE_LOCK_PID=$$ WORKTREE_LOCK_AGENT=test "$RAIZ/scripts/agents/worktree-lock.sh" claim "$WT/ocupada" >/dev/null
+git -C "$P" worktree add -q --detach "$WT/sucia" main
+echo cambio >"$WT/sucia/cambio.txt"
+git -C "$P" worktree add -q --detach "$WT/sinpush" main
+git -C "$WT/sinpush" commit -q --allow-empty -m "sin pushear"
+mkdir -p "$WT/copia"; echo x >"$WT/copia/a.txt"; echo x >"$WT/borrador.md"
+pushd "$P" >/dev/null || exit 2
+adr=""   # lo reasigna tap_run
+tap_run adr 0 "$AQUI/cleanup.sh"
+[[ "$adr" != *"$WT/develop"* ]]; tap_check $? "adr-008: no lista develop/"
+grep -q "$WT/40 " <<<"$adr"; tap_check $? "adr-008: lista <N>/ de una épica cerrada"
+grep -q "$WT/40-test " <<<"$adr"; tap_check $? "adr-008: lista <N>-test/ de una épica cerrada"
+[[ "$adr" != *"$WT/41"* ]]; tap_check $? "adr-008: no lista <N>/ ni <N>-test/ de una épica abierta"
+grep -q "$WT/42 .*not on origin" <<<"$adr"; tap_check $? "adr-008: avisa del worktree con commits que no están en origin"
+grep -q "$WT/43-test .*not on origin" <<<"$adr"; tap_check $? "adr-008: avisa del HEAD suelto con commits que no están en origin"
+[[ "$adr" != *"$WT/review-50-ab"* ]]; tap_check $? "adr-008: no lista la revisión de un PR abierto"
+grep -q "$WT/review-51-cd .*loose" <<<"$adr"; tap_check $? "adr-008: lista como suelta la revisión de un PR cerrado"
+grep -q "$WT/notas .*loose" <<<"$adr"; tap_check $? "adr-008: lista como suelto un worktree registrado sin nombre del ADR"
+grep -q "$WT/otra .*open PR" <<<"$adr"; tap_check $? "adr-008: avisa que el suelto con PR abierto no se borra"
+grep -q "$WT/ocupada .*live agent" <<<"$adr"; tap_check $? "adr-008: avisa que el suelto con el candado de un agente vivo no se borra"
+grep -q "$WT/sucia .*uncommitted" <<<"$adr"; tap_check $? "adr-008: avisa que el suelto con cambios sin commitear no se borra"
+grep -q "$WT/sinpush .*not on origin" <<<"$adr"; tap_check $? "adr-008: avisa que el suelto con commits sin pushear no se borra"
+grep -q "$WT/copia .*not a registered worktree" <<<"$adr"; tap_check $? "adr-008: lista una carpeta que no es un worktree registrado"
+grep -q "$WT/borrador.md .*not a registered worktree" <<<"$adr"; tap_check $? "adr-008: lista un archivo suelto en <repo>-wt/"
+tap_run adr 0 "$AQUI/cleanup.sh" --delete
+popd >/dev/null || exit 2
+es -d "$WT/develop"; tap_check $? "adr-008: --delete nunca borra develop/"
+es ! -d "$WT/40"; tap_check $? "adr-008: --delete borra <N>/ de una épica cerrada"
+es ! -d "$WT/40-test"; tap_check $? "adr-008: --delete borra <N>-test/ de una épica cerrada"
+es -d "$WT/41"; tap_check $? "adr-008: --delete deja <N>/ de una épica abierta"
+es -d "$WT/41-test"; tap_check $? "adr-008: --delete deja <N>-test/ de una épica abierta"
+es -d "$WT/42"; tap_check $? "adr-008: --delete no borra un worktree con commits que no están en origin"
+es -d "$WT/43-test"; tap_check $? "adr-008: --delete no borra un HEAD suelto con commits que no están en origin"
+es -d "$WT/review-50-ab"; tap_check $? "adr-008: --delete deja la revisión de un PR abierto"
+es ! -d "$WT/review-51-cd"; tap_check $? "adr-008: --delete borra la revisión de un PR cerrado"
+es ! -d "$WT/notas"; tap_check $? "adr-008: --delete borra el suelto limpio y pusheado"
+git -C "$P" rev-parse -q --verify claude/notas >/dev/null; tap_check $? "adr-008: --delete deja la rama del suelto"
+es -d "$WT/otra"; tap_check $? "adr-008: --delete no borra el suelto con PR abierto"
+es -d "$WT/ocupada"; tap_check $? "adr-008: --delete no borra el suelto con el candado de un agente vivo"
+es -f "$WT/sucia/cambio.txt"; tap_check $? "adr-008: --delete no borra el suelto con cambios sin commitear"
+es -d "$WT/sinpush"; tap_check $? "adr-008: --delete no borra el suelto con commits sin pushear"
+es -f "$WT/copia/a.txt"; tap_check $? "adr-008: --delete no borra una carpeta que no es un worktree registrado"
+es -f "$WT/borrador.md"; tap_check $? "adr-008: --delete no borra un archivo suelto"
+
+# Hallazgos del /code-review de #377. Un PR mergeado por squash con la rama borrada en origin: sus commits no
+# están en ninguna ref de origin, pero son la cabeza del PR (headRefOid). Lo mismo una revisión sobre refs/review.
+issue 44 closed "type:task" "Mergeado por squash, con la rama borrada en origin."
+git -C "$P" worktree add -q -b claude/44-x "$WT/44" main
+git -C "$WT/44" commit -q --allow-empty -m "entra por squash"
+git -C "$WT/44" push -q origin claude/44-x 2>/dev/null
+git -C "$P" push -q origin --delete claude/44-x 2>/dev/null
+h=$(git -C "$WT/44" rev-parse HEAD 2>/dev/null)
+printf '[{"number": 144, "state": "MERGED", "headRefOid": "%s"}]\n' "$h" >"$TMP/issues/pr-claude_44-x.json"
+issue 45 closed "type:task" "Mergeado por squash, con un commit después de la cabeza del PR."
+git -C "$P" worktree add -q -b claude/45-x "$WT/45" main
+git -C "$WT/45" commit -q --allow-empty -m "entra por squash"
+h=$(git -C "$WT/45" rev-parse HEAD 2>/dev/null)
+printf '[{"number": 145, "state": "MERGED", "headRefOid": "%s"}]\n' "$h" >"$TMP/issues/pr-claude_45-x.json"
+git -C "$WT/45" commit -q --allow-empty -m "después del PR"
+issue 52 closed "type:task" "PR cerrado, revisado sobre refs/review."
+git -C "$P" worktree add -q --detach "$WT/review-52-ef" main
+git -C "$WT/review-52-ef" commit -q --allow-empty -m "cabeza del PR"
+h=$(git -C "$WT/review-52-ef" rev-parse HEAD 2>/dev/null)
+printf '{"number": 52, "state": "closed", "head": {"sha": "%s"}}\n' "$h" >"$TMP/issues/pull-52.json"
+git -C "$P" update-ref refs/review/52-ef "$h"
+# Lo que no es un worktree registrado también se lista si está oculto o es un symlink roto.
+mkdir -p "$WT/.oculta"; ln -s "$TMP/no-existe" "$WT/roto"
+# Carrera: un agente entra y commitea en un suelto limpio después de listarlo y antes de que --delete lo saque.
+git -C "$P" worktree add -q -b claude/carrera "$WT/carrera" main
+git -C "$WT/carrera" push -q origin claude/carrera 2>/dev/null
+printf '#!/bin/sh\ngit -C "%s" commit -q --allow-empty -m "entra un agente"\n' "$WT/carrera" >"$TMP/carrera.sh"
+chmod +x "$TMP/carrera.sh"
+pushd "$P" >/dev/null || exit 2
+cr=""   # lo reasigna tap_run
+tap_run cr 0 "$AQUI/cleanup.sh"
+[[ "$cr" == *"$WT/44 (issue #44 closed)"* ]]; tap_check $? "code-review: lista el worktree de un PR mergeado por squash con la rama borrada en origin"
+grep -q "$WT/45 .*not on origin" <<<"$cr"; tap_check $? "code-review: retiene el worktree con commits después de la cabeza del PR"
+[[ "$cr" == *"$WT/review-52-ef (loose: PR #52 closed)"* ]]; tap_check $? "code-review: lista la revisión de un PR cerrado sobre refs/review"
+grep -qF "$WT/.oculta (loose, not a registered worktree" <<<"$cr"; tap_check $? "code-review: lista una carpeta oculta en <repo>-wt/"
+grep -qF "$WT/roto (loose, not a registered worktree" <<<"$cr"; tap_check $? "code-review: lista un symlink roto en <repo>-wt/"
+export GH_HOOK="$TMP/carrera.sh"
+tap_run cr 0 "$AQUI/cleanup.sh" --delete
+unset GH_HOOK
+popd >/dev/null || exit 2
+es ! -d "$WT/44"; tap_check $? "code-review: --delete borra el worktree de un PR mergeado por squash con la rama borrada en origin"
+es -d "$WT/45"; tap_check $? "code-review: --delete no borra el worktree con commits después de la cabeza del PR"
+es ! -d "$WT/review-52-ef"; tap_check $? "code-review: --delete borra la revisión de un PR cerrado sobre refs/review"
+es -d "$WT/carrera"; tap_check $? "code-review: --delete no borra un worktree en el que entró un agente mientras corría"
+es -d "$WT/.oculta"; tap_check $? "code-review: --delete no borra una carpeta oculta"
+# Una carpeta de worktree borrada a mano: se lista con el aviso de git worktree prune, sin error.
+git -C "$P" worktree add -q --detach "$WT/borrada" main
+rm -rf "$WT/borrada"
+pushd "$P" >/dev/null || exit 2
+tap_run cr 0 "$AQUI/cleanup.sh"
+grep -q "$WT/borrada .*git worktree prune" <<<"$cr"; tap_check $? "code-review: avisa de un worktree cuya carpeta se borró a mano"
+popd >/dev/null || exit 2
+git -C "$P" worktree prune
+# Si no puede leer los PRs de un suelto, lo dice (no "PR abierto"); el estado de una revisión se pide como PR.
+git -C "$P" worktree add -q -b claude/sinleer "$WT/sinleer" main
+echo roto >"$TMP/issues/pr-claude_sinleer.json"
+git -C "$P" worktree add -q --detach "$WT/review-53-gh" main
+pushd "$P" >/dev/null || exit 2
+tap_run cr 1 "$AQUI/cleanup.sh"
+grep -q "$WT/sinleer .*could not read its PRs" <<<"$cr"; tap_check $? "code-review: si no puede leer los PRs de un suelto, lo dice"
+! grep -q "$WT/sinleer .*open PR" <<<"$cr"; tap_check $? "code-review: si no puede leer los PRs de un suelto, no dice que tiene uno abierto"
+grep -q "state of PR #53" <<<"$cr"; tap_check $? "code-review: el estado de una revisión que no puede leer lo nombra como PR"
+popd >/dev/null || exit 2
+git -C "$P" worktree remove "$WT/sinleer"; git -C "$P" worktree remove "$WT/review-53-gh"
+# Un nombre que empieza con dígitos y no es un issue en GitHub (404) es un suelto, no un error (decidido en #377).
+touch "$TMP/issues/2024.404"
+git -C "$P" worktree add -q -b claude/notas-2024 "$WT/2024-notas" main
+git -C "$WT/2024-notas" push -q origin claude/notas-2024 2>/dev/null
+pushd "$P" >/dev/null || exit 2
+tap_run cr 0 "$AQUI/cleanup.sh"
+[[ "$cr" == *"$WT/2024-notas (loose)"* ]]; tap_check $? "code-review: un nombre con dígitos que no es un issue (404) es un suelto"
+tap_run cr 0 "$AQUI/cleanup.sh" --delete
+popd >/dev/null || exit 2
+es ! -d "$WT/2024-notas"; tap_check $? "code-review: --delete borra el suelto con dígitos que no es un issue (404)"
 
 # 3. Lo que hace falta para correr en paralelo (criterios de #37).
 ! grep -q 'push -u' "$RAIZ/.claude/skills/implement-issue/SKILL.md"; tap_check $? "implement-issue pushea sin -u (el -u escribe .git/config y choca en paralelo)"

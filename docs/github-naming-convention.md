@@ -99,6 +99,8 @@ Anything else in `<repo>-wt/` will be loose and cleaned up. Disposable files go 
 
 `prepare.sh` already follows it (#376): `--worktree` creates or switches `develop/` (with `--hotfix`, branch `claude/hotfix/<n>-<description>` from `main`) and `<N>/`, `--test` creates `<N>-test/` from `<N>/` and `--done` leaves `develop/` on a detached HEAD on `origin/<base>`. A branch already in an old `<repo>-wt/<n>` is resumed there.
 
+`cleanup.sh` already follows it too (#377): it never removes `develop/`; it removes `<N>/` and `<N>-test/` when epic #N closes, `review-<pr>-<suffix>/` when its PR closes and any other registered worktree (loose) unless its branch has an open PR. It never removes one with uncommitted changes, commits that are not on origin (unless they are the head of one of its closed or merged PRs) or the lock of a live agent, it checks that again right before removing each one, and it only lists what is not a registered worktree.
+
 ---
 
 ## 2. Commits

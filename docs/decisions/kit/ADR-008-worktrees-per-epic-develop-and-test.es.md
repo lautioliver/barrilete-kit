@@ -60,3 +60,11 @@ Lo implementan: `prepare.sh` (lautioliver/barrilete-kit#376), `cleanup.sh` (laut
 - **Detectar `origin/develop` con `git ls-remote`.** Duplica la rama base que ya fija la instalación y agrega una llamada de red a cada `prepare.sh`.
 - **Que el agente pushee directo a `develop`.** Obliga a aflojar `guardrails.py`, que frena el push a cualquier rama troncal en todos los proyectos.
 - **Borrar el worktree de test al terminar la suite.** La persona prefirió que quede hasta cerrar la épica, para volver a correrla sin recrearlo.
+
+## Enmienda 2026-11-30
+
+Decidido por @lautioliver en el chat, 2026-11-30, en el trabajo de lautioliver/barrilete-kit#377 (anotado en el issue). El texto aceptado de arriba no se reescribe.
+
+- **D2:** `cleanup.sh` no busca sub-issues para distinguir `<N>/` de una épica de `<n>/` de un issue: borra los dos cuando se cierra su número, así que el resultado es el mismo sin la llamada de más.
+- **D6:** un `<n>/` o `<n>-<desc>/` de un issue que sigue abierto no es suelto: no se toca hasta que se cierra el issue (y mientras su rama tenga un PR abierto). Una carpeta cuyo nombre empieza con dígitos pero no es un issue en GitHub (404, por ejemplo `2024-notas/`) es suelta.
+- **D6:** además de los cambios sin commitear y los commits sin pushear, `cleanup.sh` nunca borra un worktree con el candado de un agente vivo, y lo vuelve a mirar justo antes de sacar cada uno. Los commits que no están en origin pero son la cabeza de uno de sus PRs cerrados o mergeados (un squash con la rama borrada, una revisión sobre `refs/review`) cuentan como pusheados.
