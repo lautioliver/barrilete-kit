@@ -667,9 +667,31 @@ printf 'git worktree add -q "$WT" "$RAMA"\ngit worktree add -q --detach "$TEST" 
 printf 'git worktree add --detach "$(dirname "$m")/$(basename "$m")-wt/review-1-a" ref\n' >"$TMP/falso/docs/agents/bien.md"
 printf 'git worktree add -q -b x "$TMP/suelto"\n' >"$TMP/falso/scripts/agents/test-algo.sh"
 printf 'el lock de `.git/config` en `worktree add` o en un `git worktree`\n' >"$TMP/falso/.claude/agents/prosa.md"
+mkdir -p "$TMP/falso/profiles/p"
+printf 'git worktree add /tmp/x # ver ../repo-wt/\n' >"$TMP/falso/.claude/skills/x/coment.sh"
+printf 'git worktree add "$(mktemp -d)" "$WT"\n' >"$TMP/falso/.claude/skills/x/mezcla.sh"
+printf 'git worktree add --detach \\\n  "$(dirname "$r")/x" ref\n' >"$TMP/falso/.claude/skills/x/barra.sh"
+printf 'git worktree add /tmp/p\n' >"$TMP/falso/profiles/p/crea.sh"
+printf 'git worktree add -q -b x \\\n  "$WT" origin/main\n' >"$TMP/falso/.claude/skills/x/barra-bien.sh"
 fuera_del_modelo "$TMP/falso"
 grep -qF -- "al-lado.md" <<<"$out"; tap_check $? "escáner: un worktree al lado del repo es del modelo afuera"
 grep -qF -- "tmp.sh" <<<"$out"; tap_check $? "escáner: un worktree en TMPDIR es del modelo afuera"
 ! grep -qE -- "prepare.sh|bien.md|test-algo.sh" <<<"$out"; tap_check $? "escáner: lo que va a <repo>-wt, a las variables de prepare.sh o está en un test no es del modelo afuera"
 ! grep -qF -- "prosa.md" <<<"$out"; tap_check $? "escáner: una mención en prosa de worktree add no es un comando"
+grep -qF -- "coment.sh" <<<"$out"; tap_check $? "escáner: un comentario con -wt/ al final no salva a un worktree afuera"
+grep -qF -- "mezcla.sh" <<<"$out"; tap_check $? "escáner: la variable del modelo como segundo argumento no salva a un worktree afuera"
+grep -qF -- "barra.sh" <<<"$out"; tap_check $? "escáner: un destino en la línea de continuación se mira"
+grep -qF -- "crea.sh" <<<"$out"; tap_check $? "escáner: un worktree creado fuera de .claude, scripts y docs/agents se mira"
+! grep -qF -- "barra-bien.sh" <<<"$out"; tap_check $? "escáner: una continuación que va a la variable del modelo no se marca"
+# review-pr dice cómo hallar el checkout principal (un worktree como <repo>-wt/375 no es el <repo>).
+if [ "$CHICO" = 1 ]; then
+  tap_skip "review-pr: halla el checkout principal con worktree list --porcelain" "$SIN"
+else
+  grep -qF -- "worktree list --porcelain" "$RAIZ/.claude/skills/review-pr/SKILL.md"; tap_check $? "review-pr: halla el checkout principal con worktree list --porcelain"
+fi
+if [ -f "$RAIZ/.claude/skills/review-pr/SKILL.es.md" ]; then
+  grep -qF -- "worktree list --porcelain" "$RAIZ/.claude/skills/review-pr/SKILL.es.md"; tap_check $? "review-pr (es): halla el checkout principal con worktree list --porcelain"
+else
+  tap_skip "review-pr (es): halla el checkout principal con worktree list --porcelain" "no existe .claude/skills/review-pr/SKILL.es.md en este proyecto"
+fi
 tap_done
