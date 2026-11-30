@@ -12,7 +12,7 @@ tap_at_exit "rm -rf \"\$TMP\""
 # Uso: <condición>; tap_check $? "descripción"
 es() { test "$@"; }
 
-# gh falso: issues abiertos, sin bloqueos, sin épica ni comentarios. Registra cada llamada.
+# gh falso: issues abiertos, sin bloqueos ni comentarios; sin épica salvo con $GH_ISSUES/parent-<n>.json. Registra cada llamada.
 mkdir -p "$TMP/bin" "$TMP/issues"
 export GH_LOG="$TMP/gh.log" GH_ISSUES="$TMP/issues"
 cat >"$TMP/bin/gh" <<'SH'
@@ -22,7 +22,8 @@ case "$*" in
   "repo view"*) echo o/r ;;
   "api user"*) if [ -n "${GH_APP:-}" ]; then echo "gh: Resource not accessible by integration (HTTP 403)" >&2; exit 1; fi; echo yo ;;
   api\ repos/o/r/issues/*/dependencies/*) echo '[]' ;;
-  api\ repos/o/r/issues/*/parent*) exit 1 ;;
+  api\ repos/o/r/issues/*/parent*) n=${2%/parent}; n=${n##*/}
+    if [ -f "$GH_ISSUES/parent-$n.json" ]; then cat "$GH_ISSUES/parent-$n.json"; else exit 1; fi ;;
   api\ repos/o/r/issues/*/comments*) ;;
   api\ repos/o/r/issues/*) cat "$GH_ISSUES/${2##*/}.json" ;;
   "issue edit"*) if [ -n "${GH_EDIT_FALLA:-}" ]; then echo "gh falso: issue edit falla" >&2; exit 3; fi ;;
@@ -450,6 +451,148 @@ tap_run out 64 "$PREPARAR" 80 --name --worktree
 es "$TAP_RC" -eq 64; tap_check $? "--name seguido de otra opción: uso inválido (64)"
 tap_run out 64 "$PREPARAR" 80 --name '!!!'
 es "$TAP_RC" -eq 64; tap_check $? "--name sin letras ni números: uso inválido (64)"
+
+# ADR-008 (#376): --worktree usa develop/ (issues sueltas y hotfix) y <N>/ (sub-issues de la épica #N); --test crea
+# <N>-test/ desde la épica y --done devuelve develop/ a HEAD suelto. En un proyecto aparte, con su propio <repo>-wt/.
+git init -q --bare -b main "$TMP/r8.git"
+git clone -q "$TMP/r8.git" "$TMP/p8" 2>/dev/null
+git -C "$TMP/p8" switch -q -c main
+echo base >"$TMP/p8/README.md"
+git -C "$TMP/p8" add README.md
+git -C "$TMP/p8" commit -qm base
+git -C "$TMP/p8" push -q origin main 2>/dev/null
+git -C "$TMP/p8" commit -q --allow-empty -m "solo en develop"
+git -C "$TMP/p8" push -q origin HEAD:develop 2>/dev/null
+git -C "$TMP/p8" reset -q --hard origin/main
+W8="$TMP/p8-wt"
+# wt_campo <ruta> <branch|HEAD>: la rama ("(detached)" si no tiene) o el HEAD del worktree <ruta>, leídos del checkout
+# principal, que existe siempre ("" si <ruta> no es un worktree).
+wt_campo() {
+  git -C "$TMP/p8" worktree list --porcelain | awk -v w="worktree $1" -v k="$2" '
+    $0 == w {f = 1; next}
+    f && $0 == "" {exit}
+    f && k == "branch" && $1 == "branch" {sub("^refs/heads/", "", $2); print $2; exit}
+    f && k == "branch" && $1 == "detached" {print "(detached)"; exit}
+    f && k == "HEAD" && $1 == "HEAD" {print $2; exit}'
+}
+asignaciones() { awk -v n="$1" '$1 == "issue" && $2 == "edit" && $3 == n {c++} END {print c + 0}' "$GH_LOG"; }
+# La nota del worktree de test: <directorio git del worktree>/source-worktree ("" si falta algo).
+NOTA_PY='import os, sys
+w = sys.argv[1]
+try:
+    g = open(os.path.join(w, ".git")).read().split("gitdir:", 1)[1].strip()
+    print(open(os.path.join(w, g, "source-worktree")).read().strip())
+except Exception:
+    print("")'
+sleep 600 &
+P8A=$!
+sleep 600 &
+P8B=$!
+tap_at_exit "kill $DUENIO $P8A $P8B 2>/dev/null; rm -rf \"\$TMP\""
+export WORKTREE_LOCK_PID=$P8A WORKTREE_LOCK_AGENT=sesion-uno
+issue 300 "Suelta"; issue 301 "Con develop"; issue 302 "Arreglo urgente"; issue 303 "Otra sesion"; issue 304 "Con cambios"
+issue 310 "Primera parte"; issue 311 "Segunda parte"
+printf '{"number":309,"title":"Epica"}\n' >"$TMP/issues/parent-310.json"
+printf '{"number":309,"title":"Epica"}\n' >"$TMP/issues/parent-311.json"
+cd "$TMP/p8" || exit 2
+
+# Issue suelta con base main: develop/, rama desde origin/main y PR a main.
+tap_run out 0 "$PREPARAR" 300 --worktree
+grep -qx "Worktree: $W8/develop" <<<"$out"; tap_check $? "adr-008: una issue suelta va a <repo>-wt/develop"
+es "$(wt_campo "$W8/develop" branch)" = claude/300-suelta; tap_check $? "adr-008: develop/ queda en la rama de la issue suelta"
+grep -qx "PR base: main" <<<"$out"; tap_check $? "adr-008: con base main, dice que el PR va a main"
+es ! -e "$W8/300"; tap_check $? "adr-008: una issue suelta no crea <repo>-wt/<n>"
+
+# Issue suelta con base develop: el mismo develop/, la rama sale de origin/develop y el PR va a develop.
+export BASE=develop
+tap_run out 0 "$PREPARAR" 301 --worktree
+grep -qx "Worktree: $W8/develop" <<<"$out"; tap_check $? "adr-008: con base develop, la issue suelta va al mismo develop/"
+grep -q "^New branch: claude/301-con-develop (from origin/develop)" <<<"$out"; tap_check $? "adr-008: con base develop, la rama sale de origin/develop"
+grep -qx "PR base: develop" <<<"$out"; tap_check $? "adr-008: con base develop, dice que el PR va a develop"
+es "$(wt_campo "$W8/develop" branch)" = claude/301-con-develop; tap_check $? "adr-008: develop/ pasa a la rama de la issue siguiente"
+
+# Hotfix: en develop/, rama hotfix/<n>-<desc> desde origin/main y PR a main, aunque la base sea develop.
+tap_run out 0 "$PREPARAR" 302 --worktree --hotfix
+grep -qx "Worktree: $W8/develop" <<<"$out"; tap_check $? "adr-008: un hotfix va a develop/"
+grep -q "^New branch: hotfix/302-arreglo-urgente (from origin/main)" <<<"$out"; tap_check $? "adr-008: un hotfix sale de origin/main con rama hotfix/<n>-<desc>"
+grep -qx "PR base: main" <<<"$out"; tap_check $? "adr-008: el PR de un hotfix va a main aunque la base sea develop"
+
+# Una segunda sesión en develop/ falla con aviso, dice quién lo tiene y no toca nada.
+export WORKTREE_LOCK_PID=$P8B WORKTREE_LOCK_AGENT=sesion-dos
+tap_run out 75 "$PREPARAR" 303 --worktree
+es "$TAP_RC" -eq 75; tap_check $? "adr-008: una segunda sesión en develop/ falla con 75"
+grep -q "in use.*sesion-uno" <<<"$out"; tap_check $? "adr-008: el aviso de la segunda sesión dice quién tiene develop/"
+es "$(wt_campo "$W8/develop" branch)" = hotfix/302-arreglo-urgente; tap_check $? "adr-008: la segunda sesión no cambia la rama de develop/"
+es "$(asignaciones 303)" -eq 0; tap_check $? "adr-008: la segunda sesión no asigna el issue"
+export WORKTREE_LOCK_PID=$P8A WORKTREE_LOCK_AGENT=sesion-uno
+
+# develop/ con cambios sin commitear de la issue anterior: no se cambia de rama.
+mkdir -p "$W8/develop"
+echo pendiente >"$W8/develop/pendiente.txt"
+tap_run out 75 "$PREPARAR" 304 --worktree
+es "$TAP_RC" -eq 75; tap_check $? "adr-008: develop/ con cambios sin commitear falla con 75"
+es "$(wt_campo "$W8/develop" branch)" = hotfix/302-arreglo-urgente; tap_check $? "adr-008: con cambios sin commitear, develop/ sigue en su rama"
+es "$(asignaciones 304)" -eq 0; tap_check $? "adr-008: con develop/ sucio no asigna el issue"
+rm -f "$W8/develop/pendiente.txt"
+export BASE=main
+
+# Sub-issues de la épica #309: los dos en <repo>-wt/309, en serie.
+tap_run out 0 "$PREPARAR" 310 --worktree
+grep -qx "Worktree: $W8/309" <<<"$out"; tap_check $? "adr-008: un sub-issue de la épica #N va a <repo>-wt/<N>"
+tap_run out 0 "$PREPARAR" 311 --worktree
+grep -qx "Worktree: $W8/309" <<<"$out"; tap_check $? "adr-008: otro sub-issue de la misma épica va al mismo <repo>-wt/<N>"
+es "$(wt_campo "$W8/309" branch)" = claude/311-segunda-parte; tap_check $? "adr-008: <N>/ pasa a la rama del sub-issue siguiente"
+es ! -e "$W8/310"; tap_check $? "adr-008: un sub-issue no crea <repo>-wt/<n>"
+
+# --name test no puede dar <n>-test, el nombre del worktree de test.
+tap_run out 64 "$PREPARAR" 300 --worktree --name test
+es "$TAP_RC" -eq 64; tap_check $? "adr-008: --worktree --name test es uso inválido (64)"
+es ! -e "$W8/300-test"; tap_check $? "adr-008: --worktree --name test no crea <n>-test"
+
+# --test: solo desde <repo>-wt/<N>/; crea <N>-test/ con HEAD suelto en la punta de la épica y anota de cuál salió.
+tap_run out 64 "$PREPARAR" --test
+es "$TAP_RC" -eq 64; tap_check $? "adr-008: --test fuera del worktree de una épica es uso inválido (64)"
+grep -q "epic" <<<"$out"; tap_check $? "adr-008: --test fuera de una épica dice que se corre desde el worktree de la épica"
+mkdir -p "$W8/309"
+cd "$W8/309" || exit 2
+tap_run out 0 "$PREPARAR" --test
+grep -qx "Test worktree: $W8/309-test" <<<"$out"; tap_check $? "adr-008: --test imprime la línea 'Test worktree: <ruta>'"
+es "$(wt_campo "$W8/309-test" branch)" = "(detached)"; tap_check $? "adr-008: <N>-test/ queda con HEAD suelto"
+es "$(wt_campo "$W8/309-test" HEAD)" = "$(git -C "$TMP/p8" rev-parse claude/311-segunda-parte)"; tap_check $? "adr-008: <N>-test/ está en la punta del worktree de la épica"
+tap_run nota 0 python3 -c "$NOTA_PY" "$W8/309-test"
+es "$nota" = "$W8/309"; tap_check $? "adr-008: <N>-test/ anota en su directorio git el worktree que lo generó"
+tap_run punta 0 git -C "$TMP/p8" commit-tree -p claude/311-segunda-parte -m avance "claude/311-segunda-parte^{tree}"
+git -C "$TMP/p8" update-ref refs/heads/claude/311-segunda-parte "$punta"
+tap_run out 0 "$PREPARAR" --test
+es "$TAP_RC" -eq 0; tap_check $? "adr-008: --test con <N>-test/ existente termina bien"
+es "$(wt_campo "$W8/309-test" HEAD)" = "$punta"; tap_check $? "adr-008: --test otra vez lleva <N>-test/ a la punta nueva de la épica"
+mkdir -p "$W8/develop"
+cd "$W8/develop" || exit 2
+tap_run out 64 "$PREPARAR" --test
+es "$TAP_RC" -eq 64; tap_check $? "adr-008: --test desde develop/ es uso inválido (64)"
+
+# --done: devuelve develop/ a HEAD suelto sobre origin/<base>, solo con el árbol limpio y la rama pusheada.
+cd "$TMP/p8" || exit 2
+export BASE=develop
+tap_run out 0 "$PREPARAR" 301 --worktree
+tap_run punta 0 git -C "$TMP/p8" commit-tree -p claude/301-con-develop -m trabajo "claude/301-con-develop^{tree}"
+git -C "$TMP/p8" update-ref refs/heads/claude/301-con-develop "$punta"
+cd "$W8/develop" || exit 2
+tap_run out 75 "$PREPARAR" --done
+es "$TAP_RC" -eq 75; tap_check $? "adr-008: --done con commits sin pushear falla con 75"
+grep -qi "push" <<<"$out"; tap_check $? "adr-008: --done con commits sin pushear pide pushear"
+es "$(wt_campo "$W8/develop" branch)" = claude/301-con-develop; tap_check $? "adr-008: --done con commits sin pushear no mueve develop/"
+git -C "$TMP/p8" push -q origin claude/301-con-develop 2>/dev/null
+tap_run out 0 "$PREPARAR" --done
+es "$TAP_RC" -eq 0; tap_check $? "adr-008: --done con la rama pusheada termina bien"
+es "$(wt_campo "$W8/develop" branch)" = "(detached)"; tap_check $? "adr-008: --done deja develop/ con HEAD suelto"
+es "$(wt_campo "$W8/develop" HEAD)" = "$(git -C "$TMP/p8" rev-parse origin/develop)"; tap_check $? "adr-008: --done deja develop/ sobre origin/<base>"
+cd "$W8/309" || exit 2
+tap_run out 64 "$PREPARAR" --done
+es "$TAP_RC" -eq 64; tap_check $? "adr-008: --done fuera de develop/ es uso inválido (64)"
+cd "$TMP/p8" || exit 2
+export BASE=main
+unset WORKTREE_LOCK_PID WORKTREE_LOCK_AGENT
 
 # Los lectores reconocen el issue de claude/<type>/<n>-… y de claude/<n>-…, con la misma regla (la de flow.py).
 # El perfil chico borra project-status, checks/ y labeler.yml, y su labels.yml no lee la rama (profiles/small/DELETE):
