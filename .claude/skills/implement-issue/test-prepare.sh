@@ -516,10 +516,10 @@ grep -q "^New branch: claude/301-con-develop (from origin/develop)" <<<"$out"; t
 grep -qx "PR base: develop" <<<"$out"; tap_check $? "adr-008: con base develop, dice que el PR va a develop"
 es "$(wt_campo "$W8/develop" branch)" = claude/301-con-develop; tap_check $? "adr-008: develop/ pasa a la rama de la issue siguiente"
 
-# Hotfix: en develop/, rama hotfix/<n>-<desc> desde origin/main y PR a main, aunque la base sea develop.
+# Hotfix: en develop/, rama claude/hotfix/<n>-<desc> desde origin/main y PR a main, aunque la base sea develop.
 tap_run out 0 "$PREPARAR" 302 --worktree --hotfix
 grep -qx "Worktree: $W8/develop" <<<"$out"; tap_check $? "adr-008: un hotfix va a develop/"
-grep -q "^New branch: hotfix/302-arreglo-urgente (from origin/main)" <<<"$out"; tap_check $? "adr-008: un hotfix sale de origin/main con rama hotfix/<n>-<desc>"
+grep -q "^New branch: claude/hotfix/302-arreglo-urgente (from origin/main)" <<<"$out"; tap_check $? "adr-008: un hotfix sale de origin/main con rama claude/hotfix/<n>-<desc>"
 grep -qx "PR base: main" <<<"$out"; tap_check $? "adr-008: el PR de un hotfix va a main aunque la base sea develop"
 
 # Una segunda sesión en develop/ falla con aviso, dice quién lo tiene y no toca nada.
@@ -527,7 +527,7 @@ export WORKTREE_LOCK_PID=$P8B WORKTREE_LOCK_AGENT=sesion-dos
 tap_run out 75 "$PREPARAR" 303 --worktree
 es "$TAP_RC" -eq 75; tap_check $? "adr-008: una segunda sesión en develop/ falla con 75"
 grep -q "in use.*sesion-uno" <<<"$out"; tap_check $? "adr-008: el aviso de la segunda sesión dice quién tiene develop/"
-es "$(wt_campo "$W8/develop" branch)" = hotfix/302-arreglo-urgente; tap_check $? "adr-008: la segunda sesión no cambia la rama de develop/"
+es "$(wt_campo "$W8/develop" branch)" = claude/hotfix/302-arreglo-urgente; tap_check $? "adr-008: la segunda sesión no cambia la rama de develop/"
 es "$(asignaciones 303)" -eq 0; tap_check $? "adr-008: la segunda sesión no asigna el issue"
 export WORKTREE_LOCK_PID=$P8A WORKTREE_LOCK_AGENT=sesion-uno
 
@@ -536,7 +536,7 @@ mkdir -p "$W8/develop"
 echo pendiente >"$W8/develop/pendiente.txt"
 tap_run out 75 "$PREPARAR" 304 --worktree
 es "$TAP_RC" -eq 75; tap_check $? "adr-008: develop/ con cambios sin commitear falla con 75"
-es "$(wt_campo "$W8/develop" branch)" = hotfix/302-arreglo-urgente; tap_check $? "adr-008: con cambios sin commitear, develop/ sigue en su rama"
+es "$(wt_campo "$W8/develop" branch)" = claude/hotfix/302-arreglo-urgente; tap_check $? "adr-008: con cambios sin commitear, develop/ sigue en su rama"
 es "$(asignaciones 304)" -eq 0; tap_check $? "adr-008: con develop/ sucio no asigna el issue"
 rm -f "$W8/develop/pendiente.txt"
 export BASE=main
@@ -592,6 +592,17 @@ tap_run out 0 "$PREPARAR" --done
 es "$TAP_RC" -eq 0; tap_check $? "adr-008: --done con la rama pusheada termina bien"
 es "$(wt_campo "$W8/develop" branch)" = "(detached)"; tap_check $? "adr-008: --done deja develop/ con HEAD suelto"
 es "$(wt_campo "$W8/develop" HEAD)" = "$(git -C "$TMP/p8" rev-parse origin/develop)"; tap_check $? "adr-008: --done deja develop/ sobre origin/<base>"
+# Hallazgos de /code-review: un hotfix se retoma sin --hotfix; --done mira los commits, no si la rama existe en origin.
+tap_run out 0 "$PREPARAR" 302 --worktree
+grep -q "^Existing branch: claude/hotfix/302-arreglo-urgente (resuming)" <<<"$out"; tap_check $? "adr-008: sin --hotfix, retoma la rama claude/hotfix/<n>-… del issue"
+grep -qx "PR base: main" <<<"$out"; tap_check $? "adr-008: un hotfix retomado sin --hotfix sigue con el PR a main"
+tap_run out 0 "$PREPARAR" --done
+es "$TAP_RC" -eq 0; tap_check $? "adr-008: --done con una rama sin commits propios que nunca se pusheó termina bien"
+git -C "$W8/develop" switch -q --detach origin/develop 2>/dev/null
+git -C "$W8/develop" commit -q --allow-empty -m suelto
+tap_run out 75 "$PREPARAR" --done
+es "$TAP_RC" -eq 75; tap_check $? "adr-008: --done con commits sobre HEAD suelto que no están en origin falla con 75"
+git -C "$W8/develop" switch -q --detach origin/develop 2>/dev/null
 cd "$W8/309" || exit 2
 tap_run out 64 "$PREPARAR" --done
 es "$TAP_RC" -eq 64; tap_check $? "adr-008: --done fuera de develop/ es uso inválido (64)"
