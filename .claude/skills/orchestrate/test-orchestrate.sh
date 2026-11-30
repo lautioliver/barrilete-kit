@@ -32,7 +32,10 @@ cat >"$TMP/bin/gh" <<'SH'
 if [ -n "${GH_HOOK:-}" ] && [[ "$*" == *"--json number,state"* ]]; then "$GH_HOOK"; fi
 case "$*" in
   "repo view"*) echo o/r ;;
-  api\ repos/o/r/issues/*) f="$GH_ISSUES/${2##*/}.json"; [ -f "$f" ] && cat "$f" || exit 1 ;;
+  api\ repos/o/r/issues/*) f="$GH_ISSUES/${2##*/}.json"
+    # <n>.404: GitHub no tiene ese issue (lo que imprime el gh real: el cuerpo en stdout, el error en stderr).
+    if [ -f "$GH_ISSUES/${2##*/}.404" ]; then echo '{"message":"Not Found","status":"404"}'; echo "gh: Not Found (HTTP 404)" >&2; exit 1; fi
+    [ -f "$f" ] && cat "$f" || exit 1 ;;
   api\ repos/o/r/pulls/*) f="$GH_ISSUES/pull-${2##*/}.json"; [ -f "$f" ] && cat "$f" || exit 1 ;;
   "pr list --head "*) f="$GH_ISSUES/pr-${4//\//_}.json"; if [ -f "$f" ]; then cat "$f"; else echo '[]'; fi ;;
   *) echo "gh falso: $*" >&2; exit 1 ;;
@@ -345,6 +348,16 @@ grep -q "$WT/sinleer .*could not read its PRs" <<<"$cr"; tap_check $? "code-revi
 grep -q "state of PR #53" <<<"$cr"; tap_check $? "code-review: el estado de una revisión que no puede leer lo nombra como PR"
 popd >/dev/null || exit 2
 git -C "$P" worktree remove "$WT/sinleer"; git -C "$P" worktree remove "$WT/review-53-gh"
+# Un nombre que empieza con dígitos y no es un issue en GitHub (404) es un suelto, no un error (decidido en #377).
+touch "$TMP/issues/2024.404"
+git -C "$P" worktree add -q -b claude/notas-2024 "$WT/2024-notas" main
+git -C "$WT/2024-notas" push -q origin claude/notas-2024 2>/dev/null
+pushd "$P" >/dev/null || exit 2
+tap_run cr 0 "$AQUI/cleanup.sh"
+[[ "$cr" == *"$WT/2024-notas (loose)"* ]]; tap_check $? "code-review: un nombre con dígitos que no es un issue (404) es un suelto"
+tap_run cr 0 "$AQUI/cleanup.sh" --delete
+popd >/dev/null || exit 2
+es ! -d "$WT/2024-notas"; tap_check $? "code-review: --delete borra el suelto con dígitos que no es un issue (404)"
 
 # 3. Lo que hace falta para correr en paralelo (criterios de #37).
 ! grep -q 'push -u' "$RAIZ/.claude/skills/implement-issue/SKILL.md"; tap_check $? "implement-issue pushea sin -u (el -u escribe .git/config y choca en paralelo)"

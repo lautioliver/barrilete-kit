@@ -4,7 +4,8 @@
 # - <n>/, <N>-test/ and <n>-<desc>/ (prepare.sh --worktree, --test, --name) go when issue/epic #n closes, unless their
 #   branch has an open PR (some projects close the issue when opening it);
 # - review-<pr>-<suffix>/ goes when PR #pr closes;
-# - any other registered worktree is loose: it goes unless its branch has an open PR;
+# - any other registered worktree is loose (also one named with digits that are not an issue on GitHub, a 404): it
+#   goes unless its branch has an open PR;
 # - what is not a registered worktree (copies, drafts) is listed as loose and never removed.
 # A worktree with uncommitted changes, with commits that are not on origin (nor the head of one of its closed or merged PRs:
 # a squash merge with the branch deleted, a review on refs/review), or whose lock (worktree-lock.sh) a live agent holds is
@@ -30,20 +31,23 @@ PENDIENTES="$(git rev-parse --path-format=absolute --git-common-dir)/pending-ret
 PENDIENTES_VIEJO="$(git rev-parse --path-format=absolute --git-common-dir)/retros-pendientes"  # 0.9
 errores=0
 
-# Is the issue (or the PR: $3) closed? If it cannot be read, it says so and counts it as an error (and it is not touched).
-# The state of each issue is requested only once (bash 3.2: no associative arrays).
+# Is the issue (or the PR: $3) closed? 0: closed, 1: open or could not be read (it says so and counts it as an error,
+# and it is not touched), 2: GitHub says there is no such issue (404). The state of each issue is requested only once
+# (bash 3.2: no associative arrays).
 ESTADOS=$'\n'
 cerrado() {
-  local estado
+  local estado json
   estado=$(sed -n "s/^$1=//p" <<<"$ESTADOS")
   if [ -z "$estado" ]; then
-    if ! estado=$(gh api "repos/$REPO/issues/$1" 2>/dev/null | jq -er .state 2>/dev/null); then
+    if json=$(gh api "repos/$REPO/issues/$1" 2>/dev/null) && estado=$(jq -er .state <<<"$json" 2>/dev/null); then :
+    elif jq -e '.status == "404"' <<<"$json" >/dev/null 2>&1; then estado=missing
+    else
       echo "Could not read the state of ${3:-issue} #$1 ($2): is gh authenticated? Not touching it." >&2
       estado=error; errores=1
     fi
     ESTADOS+="$1=$estado"$'\n'
   fi
-  [ "$estado" = closed ]
+  case $estado in closed) return 0 ;; missing) return 2 ;; *) return 1 ;; esac
 }
 
 # Does the branch have an open PR? Some projects close the issue when opening the PR: the worktree
@@ -90,18 +94,23 @@ while read -r ruta; do
   # Its folder was deleted by hand: git still has it registered until git worktree prune.
   if [ ! -d "$ruta" ]; then retenidos+=("$ruta (registered, but its folder is gone: run git worktree prune)"); continue; fi
   rama=$(git -C "$ruta" branch --show-current 2>/dev/null || true)
-  if [[ "$nombre" =~ ^([0-9]+)(-[a-z0-9-]+)?$ ]]; then   # <n>, <N>-test, <n>-<desc>
-    n="${BASH_REMATCH[1]}"
-    cerrado "$n" "$ruta" || continue
+  # <n>, <N>-test, <n>-<desc> or review-<pr>-<suffix>; if GitHub has no #n (404), the name means nothing: loose.
+  tipo=suelto; r=0
+  if [[ "$nombre" =~ ^([0-9]+)(-[a-z0-9-]+)?$ ]]; then
+    n="${BASH_REMATCH[1]}"; r=0; cerrado "$n" "$ruta" || r=$?; tipo=issue
+  elif [[ "$nombre" =~ ^review-([0-9]+)-.+$ ]]; then
+    n="${BASH_REMATCH[1]}"; r=0; cerrado "$n" "$ruta" PR || r=$?; tipo=review   # a PR is an issue in the GitHub API
+  fi
+  if [ "$r" = 1 ]; then continue; fi       # open, or could not be read
+  if [ "$r" = 2 ]; then tipo=suelto; fi   # 404
+  if [ "$tipo" = issue ]; then
     r=0; pr_abierto "$rama" || r=$?
     case $r in
       0) continue ;;
       2) retenidos+=("$ruta (issue #$n closed, could not read its PRs: not removed)"); continue ;;
     esac
     motivo="issue #$n closed"
-  elif [[ "$nombre" =~ ^review-([0-9]+)-.+$ ]]; then
-    n="${BASH_REMATCH[1]}"
-    cerrado "$n" "$ruta" PR || continue    # a PR is an issue in the GitHub API
+  elif [ "$tipo" = review ]; then
     # A review is detached on refs/review/<pr>-<suffix>: its HEAD is the head of the PR, not on origin.
     CABEZAS=$(gh api "repos/$REPO/pulls/$n" 2>/dev/null | jq -r '.head.sha // empty' 2>/dev/null) || CABEZAS=""
     motivo="loose: PR #$n closed"
