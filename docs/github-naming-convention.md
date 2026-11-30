@@ -86,7 +86,7 @@ Rules of the spec:
 
 ### Worktrees
 
-Target model, proposed in ADR-008: it applies once `prepare.sh`, `cleanup.sh` and `reviewer.md` adopt it (#376–#378); until then, the worktrees above (`<repo>-wt/<n>`, `<n>-<description>`) still apply. Agents work in worktrees inside `<repo>-wt/`, with fixed names (ADR-008, `decisions/kit/ADR-008-worktrees-per-epic-develop-and-test.md`):
+Target model, accepted in ADR-008: it applies once `prepare.sh`, `cleanup.sh` and `reviewer.md` adopt it (#376–#378); until then, the worktrees above (`<repo>-wt/<n>`, `<n>-<description>`) still apply. Agents work in worktrees inside `<repo>-wt/`, with fixed names (ADR-008, `decisions/kit/ADR-008-worktrees-per-epic-develop-and-test.md`):
 
 | Folder | For | Removed |
 |---|---|---|
