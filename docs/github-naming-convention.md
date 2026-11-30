@@ -97,6 +97,8 @@ Target model, accepted in ADR-008: it applies once `prepare.sh`, `cleanup.sh` an
 
 Anything else in `<repo>-wt/` will be loose and cleaned up. Disposable files go in `$TMPDIR`.
 
+`prepare.sh` already follows it (#376): `--worktree` creates or switches `develop/` (with `--hotfix`, branch `claude/hotfix/<n>-<description>` from `main`) and `<N>/`, `--test` creates `<N>-test/` from `<N>/` and `--done` leaves `develop/` on a detached HEAD on `origin/<base>`. A branch already in an old `<repo>-wt/<n>` is resumed there.
+
 ---
 
 ## 2. Commits
