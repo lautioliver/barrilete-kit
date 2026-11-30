@@ -191,6 +191,15 @@
       "run": "bash .claude/skills/implement-issue/test-prepare.sh"
     },
     {
+      "name": "project-status",
+      "when": [
+        "scripts/agents/agents_map.py",
+        ".claude/skills/project-status/status.sh",
+        ".claude/skills/project-status/test-status.sh"
+      ],
+      "run": "bash .claude/skills/project-status/test-status.sh"
+    },
+    {
       "name": "rule-checks",
       "when": [
         "scripts/agents/verify.py",
@@ -210,6 +219,17 @@
         "scripts/agents/test_task_events.py"
       ],
       "run": "bash scripts/agents/test-learning.sh && python3 -m unittest scripts/agents/test_task_events.py"
+    },
+    {
+      "name": "guardrails-learning",
+      "when": [
+        "scripts/agents/guardrails.py",
+        "scripts/agents/test-guardrails-learning.sh",
+        ".codex/hooks.json",
+        ".cursor/hooks.json",
+        ".github/hooks/guardrails.json"
+      ],
+      "run": "bash scripts/agents/test-guardrails-learning.sh"
     },
     {
       "name": "sync-rules",

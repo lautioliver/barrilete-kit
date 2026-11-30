@@ -86,7 +86,7 @@ Reglas de la spec:
 
 ### Worktrees
 
-Modelo objetivo, propuesto en ADR-008: rige cuando `prepare.sh`, `cleanup.sh` y `reviewer.md` lo adopten (#376–#378); hasta entonces siguen los worktrees de arriba (`<repo>-wt/<n>`, `<n>-<descripcion>`). Los agentes trabajan en worktrees dentro de `<repo>-wt/`, con nombres fijos (ADR-008, `decisions/kit/ADR-008-worktrees-per-epic-develop-and-test.md`):
+Modelo objetivo, aceptado en ADR-008: rige cuando `prepare.sh`, `cleanup.sh` y `reviewer.md` lo adopten (#376–#378); hasta entonces siguen los worktrees de arriba (`<repo>-wt/<n>`, `<n>-<descripcion>`). Los agentes trabajan en worktrees dentro de `<repo>-wt/`, con nombres fijos (ADR-008, `decisions/kit/ADR-008-worktrees-per-epic-develop-and-test.md`):
 
 | Carpeta | Para | Se borra |
 |---|---|---|
