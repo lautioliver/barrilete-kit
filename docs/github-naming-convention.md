@@ -86,7 +86,7 @@ Rules of the spec:
 
 ### Worktrees
 
-Target model, proposed in ADR-008: it applies once `prepare.sh`, `cleanup.sh` and `reviewer.md` adopt it (#376–#378); until then, the worktrees above (`<repo>-wt/<n>`, `<n>-<description>`) still apply. Agents work in worktrees inside `<repo>-wt/`, with fixed names (ADR-008, `decisions/kit/ADR-008-worktrees-per-epic-develop-and-test.md`):
+Target model, accepted in ADR-008: it applies once `prepare.sh`, `cleanup.sh` and `reviewer.md` adopt it (#376–#378); until then, the worktrees above (`<repo>-wt/<n>`, `<n>-<description>`) still apply. Agents work in worktrees inside `<repo>-wt/`, with fixed names (ADR-008, `decisions/kit/ADR-008-worktrees-per-epic-develop-and-test.md`):
 
 | Folder | For | Removed |
 |---|---|---|
@@ -96,6 +96,8 @@ Target model, proposed in ADR-008: it applies once `prepare.sh`, `cleanup.sh` an
 | `review-<pr>-<suffix>/` | Reviewing a PR | When the review ends (the reviewer) |
 
 Anything else in `<repo>-wt/` will be loose and cleaned up. Disposable files go in `$TMPDIR`.
+
+`prepare.sh` already follows it (#376): `--worktree` creates or switches `develop/` (with `--hotfix`, branch `claude/hotfix/<n>-<description>` from `main`) and `<N>/`, `--test` creates `<N>-test/` from `<N>/` and `--done` leaves `develop/` on a detached HEAD on `origin/<base>`. A branch already in an old `<repo>-wt/<n>` is resumed there.
 
 ---
 

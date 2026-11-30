@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
 # Prepares the implementation of an issue: validates it can be taken, assigns it
 # and creates the branch. Prints the issue context for the agent.
-# Usage: prepare.sh <issue number> [--review] [--worktree] [--name <desc>]
+# Usage: prepare.sh <issue number> [--review] [--worktree] [--hotfix] [--name <desc>] | --test | --done
 #   --review:  only validates and prints; does not assign or create the branch.
 #   --name:    the description of the branch, instead of taking it from the title.
-#   --worktree: creates (or resumes) the branch in its own worktree, ../<repo>-wt/<n>,
-#               without touching the current checkout. Prints "Worktree: <path>".
+#   --worktree: creates (or resumes) the branch in the worktree of ADR-008, without touching the current
+#               checkout: ../<repo>-wt/develop (standalone issue or hotfix) or ../<repo>-wt/<N> (sub-issue
+#               of epic #N). Prints "Worktree: <path>".
+#   --hotfix:  branch claude/hotfix/<n>-<desc> from main, PR to main.
+#   --test:    from ../<repo>-wt/<N>, creates or moves ../<repo>-wt/<N>-test to its tip.
+#   --done:    from ../<repo>-wt/develop, leaves it on a detached HEAD on origin/<base>.
 set -euo pipefail
-USO="Usage: $0 <issue number> [--review] [--worktree] [--name <desc>] | --help"
+USO="Usage: $0 <issue number> [--review] [--worktree] [--hotfix] [--name <desc>] | --test | --done | --help"
 if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
   cat <<AYUDA
 $USO
@@ -25,6 +29,8 @@ it, claude/<n>-<desc>); <desc>, from the title without the "Audit <area>:" prefi
 verb (except in bugs and audits) and filler words, in 30 characters at most without cutting words.
 
   --review   Only validates and prints: does not assign or create the branch.
+  --hotfix   A hotfix (ADR-008 D1, D5): branch claude/hotfix/<n>-<desc> from origin/main and PR to main,
+             whatever the base branch. With --worktree it goes in ../<repo>-wt/develop.
   --name <desc>
              Picks the description (e.g. for the second PR of an issue): creates that branch
              (or resumes it if it exists locally and its PR is not merged or closed; if it
@@ -36,12 +42,26 @@ verb (except in bugs and audits) and filler words, in 30 characters at most with
               - Prints "Worktree: <path>". Work there with absolute paths or
                 git -C <path>: if the current directory is reset between commands,
                 you would commit in the main checkout.
-              - If the branch is already in another worktree, it fails without assigning.
+              - If the branch is already in a worktree outside ../<repo>-wt/, it fails without assigning.
+              - Exit 75 if the worktree is busy: another live agent holds it (the message says who)
+                or it has uncommitted changes. Nothing is assigned or switched.
               - Takes a lock (agent-lock, in the worktree's git directory; scripts/agents/worktree-lock.sh):
                 if another live agent holds the worktree, it fails without assigning and says who.
                 If it fails after taking a new lock, it releases it on exit.
                 Subagents of one process set WORKTREE_LOCK_AGENT; release with WORKTREE_LOCK_AGENT=<name> worktree-lock.sh release <worktree>.
-              - With the PR merged, delete it with: git worktree remove <path>
+              - When the issue ends (PR opened), prepare.sh --done from develop/ (see below). An epic's
+                worktree is removed when the epic closes (cleanup.sh, or by hand:
+                git worktree remove <path>).
+  --test     Run from an epic's worktree (../<repo>-wt/<N>): creates ../<repo>-wt/<N>-test on a
+             detached HEAD at its tip (or moves it there if it exists and is clean) to run the full
+             suite, and records the epic's worktree in <its git dir>/source-worktree. Prints
+             "Test worktree: <path>". Does not call GitHub, so it does not check that <N> is an epic
+             (an old ../<repo>-wt/<n> of an issue passes too), and it does not look at the lock of a
+             suite running in <N>-test. It stays until the epic closes.
+  --done     Run from ../<repo>-wt/develop when an issue ends (PR opened): leaves it on a detached
+             HEAD on origin/<base>, so the next issue starts clean and the merged branch can be
+             deleted. Exit 75 (nothing moved) with uncommitted changes or commits not on origin.
+             It does not release the worktree lock.
 
 Environment:
   BK_HUMAN   Login of the person responsible (a leading @ and the case are ignored). It wins
@@ -52,12 +72,57 @@ Environment:
 AYUDA
   exit 0
 fi
-N="${1:?$USO}"; N="${N#\#}"; shift
-REVISAR=""; WORKTREE=""; NOMBRE=""
+# The worktrees go next to the main checkout (the first in the list), even if this is run from another one.
+wt_raiz() {
+  local raiz
+  raiz=$(git worktree list --porcelain | awk '/^worktree /{print substr($0, 10); exit}')
+  raiz=$(cd "$raiz" && pwd -P)
+  echo "$(dirname "$raiz")/$(basename "$raiz")-wt"
+}
+# es_worktree <path>: whether <path> is a registered worktree of this repo.
+es_worktree() {
+  local w
+  while IFS= read -r w; do
+    [ -d "$w" ] && [ "$(cd "$w" && pwd -P)" = "$1" ] && return 0
+  done < <(git worktree list --porcelain | sed -n 's/^worktree //p')
+  return 1
+}
+sucio() { [ -n "$(git -C "$1" status --porcelain)" ]; }
+# --test (ADR-008 D3): from <repo>-wt/<N>, <repo>-wt/<N>-test on a detached HEAD at its tip.
+if [ "${1:-}" = "--test" ]; then
+  [ $# -eq 1 ] || { echo "$USO" >&2; exit 64; }
+  WTR=$(wt_raiz)
+  actual=$(cd "$(git rev-parse --show-toplevel)" && pwd -P)
+  if [ "$(dirname "$actual")" != "$WTR" ] || ! [[ "$(basename "$actual")" =~ ^[0-9]+$ ]]; then
+    echo "prepare.sh --test: run it from the epic's worktree, $WTR/<N> (here: $actual)." >&2; exit 64
+  fi
+  TEST="$actual-test"; punta=$(git -C "$actual" rev-parse HEAD)
+  sucio "$actual" && echo "Warning: the uncommitted changes of $actual are not in the test worktree." >&2
+  if [ -e "$TEST" ]; then
+    es_worktree "$TEST" || { echo "prepare.sh --test: $TEST exists and is not a worktree of this repo." >&2; exit 1; }
+    sucio "$TEST" && { echo "prepare.sh --test: $TEST has uncommitted changes; clean it before moving it." >&2; exit 75; }
+    git -C "$TEST" switch -q --detach "$punta"
+  else
+    git worktree add -q --detach "$TEST" "$punta"
+  fi
+  printf '%s\n' "$actual" >"$(git -C "$TEST" rev-parse --absolute-git-dir)/source-worktree"
+  echo "Test worktree: $TEST"
+  echo "From: $actual at $(git -C "$actual" rev-parse --short HEAD) (detached HEAD)"
+  exit 0
+fi
+HACER=""
+if [ "${1:-}" = "--done" ]; then
+  [ $# -eq 1 ] || { echo "$USO" >&2; exit 64; }
+  HACER="done"; N=""; shift
+else
+  N="${1:?$USO}"; N="${N#\#}"; shift
+fi
+REVISAR=""; WORKTREE=""; NOMBRE=""; HOTFIX=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --review) REVISAR=1 ;;
     --worktree) WORKTREE=1 ;;
+    --hotfix) HOTFIX=1 ;;
     --name) [ $# -ge 2 ] && [ -n "$2" ] && [[ "$2" != --* ]] || { echo "$USO" >&2; exit 64; }
             NOMBRE="$2"; shift ;;
     --name=?*) NOMBRE="${1#--name=}" ;;
@@ -65,7 +130,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-[[ "$N" =~ ^[0-9]+$ ]] || { echo "$USO" >&2; exit 64; }
+[ -n "$HACER" ] || [[ "$N" =~ ^[0-9]+$ ]] || { echo "$USO" >&2; exit 64; }
 BASE="${BASE:-<BASE_BRANCH>}"   # the template init replaces <BASE_BRANCH>
 # Uninitialized template (the placeholder is still there): the remote default branch, with a warning.
 if [[ "$BASE" == "<"*">" ]]; then
@@ -74,6 +139,26 @@ if [[ "$BASE" == "<"*">" ]]; then
   [ -n "$defecto" ] || { echo "prepare.sh: the base branch is not configured ($BASE). Set BASE=<branch>." >&2; exit 64; }
   echo "Warning: the base branch is not configured ($BASE); using the remote default branch, $defecto. For another one, set BASE." >&2
   BASE="$defecto"
+fi
+# A hotfix comes off main and its PR goes to main, whatever the base (ADR-008 D1, D5).
+[ -n "$HOTFIX" ] && BASE=main
+# --done (ADR-008 D1): develop/ goes back to a detached HEAD on origin/<base> when an issue ends.
+if [ "$HACER" = "done" ]; then
+  WTR=$(wt_raiz)
+  actual=$(cd "$(git rev-parse --show-toplevel)" && pwd -P)
+  [ "$actual" = "$WTR/develop" ] || { echo "prepare.sh --done: run it from $WTR/develop (here: $actual)." >&2; exit 64; }
+  sucio "$actual" && { echo "prepare.sh --done: $actual has uncommitted changes. Commit and push them, or discard them." >&2; exit 75; }
+  rama=$(git branch --show-current)
+  # What matters is the commits, not whether the branch is on origin: a branch with no commits of its own can be left
+  # without pushing it, and commits on a detached HEAD would be lost just the same.
+  git fetch -q origin || { echo "prepare.sh --done: could not fetch origin (network or permissions?)." >&2; exit 1; }
+  if [ -n "$(git rev-list -1 HEAD --not --remotes=origin)" ]; then
+    echo "prepare.sh --done: ${rama:-the detached HEAD} has commits that are not on origin. Push them first (git push origin HEAD)." >&2; exit 75
+  fi
+  git switch -q --detach "origin/$BASE"
+  echo "Worktree: $actual is on origin/$BASE (detached HEAD)."
+  [ -n "$rama" ] && echo "The branch $rama stays: delete it once its PR is merged."
+  exit 0
 fi
 REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
 # The responsible person: BK_HUMAN (an agent that runs as a GitHub App has no "authenticated user": gh api user
@@ -157,6 +242,10 @@ if [ -n "$NOMBRE" ]; then desc=$(slug "$NOMBRE" name)
 elif [ -n "$CON_TIPO" ]; then desc=$(slug "$titulo" prune)
 else desc=$(slug "$titulo" cut); fi
 [ -n "$desc" ] || { [ -n "$NOMBRE" ] && { echo "$USO" >&2; exit 64; }; desc=issue; }
+# <n>-test is the name of an epic's test worktree (ADR-008 D3): an issue's worktree cannot take it.
+[ -n "$WORKTREE" ] && [ "$desc" = test ] && { echo "prepare.sh: --worktree --name test is reserved for the test worktree of an epic (<N>-test). Pick another name." >&2; exit 64; }
+# A hotfix of an agent is claude/hotfix/<n>-<desc>: the claude/ prefix keeps the CI checks of agent PRs (#376).
+[ -n "$HOTFIX" ] && TIPO=hotfix
 RAMA="claude/${TIPO:+$TIPO/}$N-$desc"
 # If the issue already has a branch (claude/<n>-* or claude/<type>/<n>-*, whatever the option says, local or
 # on origin), that one is resumed even if the title changed after taking it (#41) or the project turned the
@@ -199,21 +288,31 @@ if [ -n "$SOLO_REMOTA" ]; then
   SIN_REVISAR="the issue already has a branch that only exists on origin, not reviewed: $r. To resume it, fetch it and look at its changes: git fetch origin $r:$r && git log -p $(printf '%q' "origin/$BASE")..$r — then run prepare.sh again (it resumes it as a local one). For another branch: --name <another desc>."
 fi
 grep -qx "$RAMA" <<<"$remotas" && EN_ORIGIN=("refs/heads/$RAMA:refs/remotes/origin/$RAMA")
-# The worktree goes next to the main checkout (the first in the list), even if this
-# is run from another worktree.
+# gh prints the 404 JSON on stdout when there is no epic: the exit code is used.
+# Only a 404 means "no epic": with --worktree, another error would put a sub-issue in develop/ (and it would stay there).
+padre=""; padre_err=$(mktemp)
+if ! padre=$(gh api "repos/$REPO/issues/$N/parent" 2>"$padre_err"); then
+  padre=""
+  if [ -n "$WORKTREE" ] && ! grep -q "HTTP 404" "$padre_err"; then
+    echo "CANNOT TAKE #$N: could not tell whether it belongs to an epic (gh api .../parent: $(head -c 300 "$padre_err")). Try again." >&2
+    rm -f "$padre_err"; exit 1
+  fi
+fi
+rm -f "$padre_err"
+# The worktree (ADR-008): <repo>-wt/<N> for a sub-issue of epic #N, <repo>-wt/develop for a standalone issue or a
+# hotfix; with --name, <repo>-wt/<n>-<desc>. DEFECTO is the one without --name.
 if [ -n "$WORKTREE" ]; then
-  raiz=$(git worktree list --porcelain | awk '/^worktree /{print substr($0, 10); exit}')
-  raiz=$(cd "$raiz" && pwd -P)
-  WT="$(dirname "$raiz")/$(basename "$raiz")-wt/$N${NOMBRE:+-$desc}"
+  WTR=$(wt_raiz)
+  epica=""; [ -n "$padre" ] && [ -z "$HOTFIX" ] && epica=$(jq -r '.number // empty' <<<"$padre")
+  [[ "$epica" =~ ^[0-9]+$ ]] || epica=""
+  DEFECTO="$WTR/${epica:-develop}"
+  WT="$DEFECTO"; [ -n "$NOMBRE" ] && WT="$WTR/$N-$desc"
 fi
 
 echo "# Issue #$N: $titulo"
 echo "Labels: $(jq -r '[.labels[].name] | join(", ")' <<<"$issue")"
 echo "URL: $(jq -r .html_url <<<"$issue")"
-# gh prints the 404 JSON on stdout when there is no epic: the exit code is used.
-if padre=$(gh api "repos/$REPO/issues/$N/parent" 2>/dev/null); then
-  echo "Epic: $(jq -r '"#\(.number) \(.title)"' <<<"$padre")"
-fi
+[ -n "$padre" ] && echo "Epic: $(jq -r '"#\(.number) \(.title)"' <<<"$padre")"
 bloquea=""
 if deps=$(gh api "repos/$REPO/issues/$N/dependencies/blocking" 2>/dev/null); then
   bloquea=$(jq -r '[.[] | select(.state == "open") | "#\(.number)"] | join(", ")' <<<"$deps")
@@ -258,8 +357,8 @@ en_uso=$(git worktree list --porcelain | awk -v r="branch refs/heads/$RAMA" '/^w
 if [ -n "$en_uso" ]; then
   [ -d "$en_uso" ] || error "the branch $RAMA is in a locked worktree whose folder does not exist ($en_uso). If nobody uses it: git worktree unlock \"$en_uso\" && git worktree prune"
   en_uso=$(cd "$en_uso" && pwd -P)
-  # --worktree --name with the branch already in the issue's worktree (../<repo>-wt/<n>): resumed there.
-  [ -n "$WORKTREE" ] && [ -n "$NOMBRE" ] && [ "$en_uso" = "${WT%-"$desc"}" ] && WT="$en_uso"
+  # A branch already in a worktree of <repo>-wt/ (develop/, <N>/, an old <n>/) is resumed there.
+  [ -n "$WORKTREE" ] && [ "$(dirname "$en_uso")" = "$WTR" ] && WT="$en_uso"
 fi
 
 if [ -z "$WORKTREE" ]; then
@@ -273,6 +372,7 @@ if [ -z "$WORKTREE" ]; then
   else
     git switch -q -c "$RAMA" "origin/$BASE"; echo "New branch: $RAMA (from origin/$BASE)"
   fi
+  echo "PR base: $BASE"
   gh issue edit "$N" -R "$REPO" --add-assignee "$YO" >/dev/null
   echo "Assigned to @$YO."
   exit 0
@@ -280,10 +380,17 @@ fi
 
 # --worktree: the worktree is validated and created before assigning, so a failure does not leave the issue assigned.
 [ -n "$en_uso" ] && [ "$en_uso" != "$WT" ] && error "the branch $RAMA is already in use in another worktree: $en_uso"
+# A busy worktree exits with 75: another live agent holds it, or it has uncommitted changes (ADR-008 D1).
+ocupado() { echo "CANNOT TAKE #$N: $*" >&2; exit 75; }
+CAMBIAR=""
 if [ -n "$en_uso" ]; then
   [ -n "$(git -C "$WT" status --porcelain)" ] && error "there are uncommitted changes in the worktree $WT."
 elif [ -e "$WT" ]; then
-  error "$WT already exists and is not the worktree of $RAMA."
+  # develop/ and <N>/ are shared: the branch is switched there, one issue at a time.
+  es_worktree "$WT" || error "$WT already exists and is not a worktree of this repo."
+  # A --name worktree (<n>-<desc>) belongs to its branch: it is not switched.
+  [ "$WT" = "$DEFECTO" ] || error "$WT already exists and is not the worktree of $RAMA."
+  CAMBIAR=1
 fi
 # #267: a worktree has one live owner. Claiming it is how this agent says "mine"; if another live agent
 # already holds it, stop: it is not shared (scripts/agents/worktree-lock.sh). A new worktree is claimed after creating it.
@@ -305,15 +412,22 @@ tomar_candado() {
     claimed)
       CANDADO=1
       case "$previo" in free|stale) CANDADO_NUEVO=1; trap soltar_si_falla EXIT ;; esac ;;
-    held:*) error "the worktree $WT is in use. ${r#held: }" ;;
+    held:*) ocupado "the worktree $WT is in use. ${r#held: }" ;;
     *) error "unexpected answer taking the lock of the worktree $WT: $r" ;;
   esac
 }
 CANDADO=""; CANDADO_NUEVO=""
 [ -d "$WT" ] && tomar_candado
+[ -n "$CAMBIAR" ] && sucio "$WT" && ocupado "the worktree $WT has uncommitted changes (of another issue?). Commit and push them, or discard them, before switching it to $RAMA."
 traer
 if [ -n "$en_uso" ]; then
   echo "Existing branch: $RAMA (resuming)"; atrasada
+elif [ -n "$CAMBIAR" ] && git show-ref -q --verify "refs/heads/$RAMA"; then
+  git -C "$WT" switch -q "$RAMA"; echo "Existing branch: $RAMA (resuming)"; atrasada
+elif [ -n "$CAMBIAR" ] && [ -n "$SOLO_REMOTA" ]; then
+  git -C "$WT" switch -q --no-track -c "$RAMA" "origin/$RAMA"; echo "Existing branch: $RAMA (resuming from origin)"
+elif [ -n "$CAMBIAR" ]; then
+  git -C "$WT" switch -q --no-track -c "$RAMA" "origin/$BASE"; echo "New branch: $RAMA (from origin/$BASE)"
 elif git show-ref -q --verify "refs/heads/$RAMA"; then
   mkdir -p "$(dirname "$WT")"; git worktree add -q "$WT" "$RAMA"
   echo "Existing branch: $RAMA (resuming)"; atrasada
@@ -324,4 +438,5 @@ fi
 [ -n "$CANDADO" ] || tomar_candado
 gh issue edit "$N" -R "$REPO" --add-assignee "$YO" >/dev/null
 echo "Worktree: $WT"
+echo "PR base: $BASE"
 echo "Assigned to @$YO."

@@ -223,7 +223,7 @@ In `.claude/agents/`, each role with its model:
 | 🪶 | `implementer-light` | Haiku | Small issues without sensitive paths or business logic. If it runs into any of that, it stops and escalates. |
 | 👀 | `reviewer` | Sonnet | `review-pr` from another context, in its own worktree. It does not publish: it returns the findings. |
 
-`/orchestrate` launches them from the main session. They share the rules and the output format of `docs/agents/subagent-contract.md`, and each one works in its own worktree (`prepare.sh <n> --worktree`). With `bk`, `roles.yml` can launch only the `implementer` as a `bk` agent (`bk run`); `reviewer` and `implementer-light` always run as subagents. A `bk` agent is a normal `/implement-issue` session that asks the person at the moment, outside that contract. `check-docs.py` checks that each one has a model, tools and the contract.
+`/orchestrate` launches them from the main session. They share the rules and the output format of `docs/agents/subagent-contract.md`, and each one works in the worktree `prepare.sh <n> --worktree` gives it (ADR-008: `../<repo>-wt/develop` for standalone issues and hotfixes, `../<repo>-wt/<N>` per epic, one issue at a time; a second agent on the same one is refused by the lock and waits). With `bk`, `roles.yml` can launch only the `implementer` as a `bk` agent (`bk run`); `reviewer` and `implementer-light` always run as subagents. A `bk` agent is a normal `/implement-issue` session that asks the person at the moment, outside that contract. `check-docs.py` checks that each one has a model, tools and the contract.
 
 ### 🌱 How they learn
 
