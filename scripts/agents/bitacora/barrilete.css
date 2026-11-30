@@ -1,0 +1,19 @@
+/* Diseño de barrilete para la bitácora del proyecto (docs/bitacora.html, #343). Contrato de tokens: docs/agents/bitacora.md en el kit.
+   Es el diseño de todos los proyectos que usan barrilete-kit: un proyecto no lo cambia (#361).
+   La página es siempre clara (#361): no sigue el modo oscuro del sistema.
+   Texto y colores de estado: contraste WCAG AA (4.5:1) sobre --bg, --surface y --card. */
+:root {
+  color-scheme: light;
+  --bg: #F6F7F9;
+  --surface: #E9ECF1;
+  --card: #FFFFFF;
+  --ink: #14161A;
+  --muted: #5A6270;
+  --accent: #2450E0;
+  --ok: #17693D;
+  --warn: #8A5300;
+  --danger: #B4122B;
+  --knot: #FFB020;   /* nudos de la rienda, barras y notas: relleno, nunca texto */
+  --font-display: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}

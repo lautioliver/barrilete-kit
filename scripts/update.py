@@ -100,6 +100,64 @@ def con_red_actual(texto, kit):
     return (json.dumps(mio, ensure_ascii=False, indent=2) + "\n" if cambio else None), taps
 
 
+# The glossary and the map of contexts (ADR-003 D2, D5, D3). `LINK`, `enlaza`, `avisos_enlaces` and `con_contextos` are copies in update.py, grow.py and install.py: they run on their own, so change all of them.
+CONTEXTS_AGREGADO = ("docs/agents-map.json had no `contexts` section (ADR-003 D3): I added it empty. Fill it in with the project's "
+                     "bounded contexts (name, paths, depends_on: the _help of the map explains it); docs/reference/contexts.md is its prose.")
+LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+
+
+def con_contextos(texto, kit):
+    """The project's map with the kit's (empty) `contexts` section added; None if it already has one or there is nothing to add.
+    ValueError if the project's map is not a JSON object."""
+    try:
+        mio, del_kit = json.loads(texto), json.loads(kit)
+    except ValueError as e:
+        raise ValueError(f"it is not valid JSON ({e})")
+    if not isinstance(mio, dict):
+        raise ValueError("it is not a JSON object")
+    if "contexts" in mio or not isinstance(del_kit, dict) or "contexts" not in del_kit:
+        return None
+    mio["contexts"] = del_kit["contexts"]
+    return json.dumps(mio, ensure_ascii=False, indent=2) + "\n"
+
+
+def aviso_contextos(e):
+    return (f"{MAPA}: could not add its `contexts` section ({e}). A map without it is read as empty, so nothing breaks: "
+            'add `"contexts": []` by hand when you define the contexts.')
+
+
+def enlaza(indice, ruta):
+    """True if the index links ruta (any spelling: ./a.md, <a.md>, a.md#section; not in a code block or inline code)."""
+    try:
+        with open(indice, encoding="utf-8") as f:
+            texto = re.sub(r"```.*?```", "", f.read(), flags=re.S)
+    except (OSError, UnicodeDecodeError):
+        return True  # it cannot be read: there is nothing to say about it
+    for linea in texto.splitlines():
+        for d in LINK.findall(re.sub(r"`[^`]*`", "", linea)):
+            d = d.strip("<>")
+            local = d.split("#")[0]
+            if not re.match(r"^[a-z]+:", d) and local and os.path.normpath(os.path.join(os.path.dirname(indice), local)) == os.path.normpath(ruta):
+                return True
+    return False
+
+
+def avisos_enlaces(chico, existe=os.path.exists):
+    """What the docs indexes do not link of the glossary and the map of contexts: the text of a warning for each one that
+    exists (`existe`) and is not linked. As check-docs.py reads them: --small in docs/glossary.md and docs/contexts.md, from the READMEs;
+    full in docs/reference/, from the READMEs and the llms.txt."""
+    rutas = ["docs/glossary.md", "docs/contexts.md"] if chico else ["docs/reference/glossary.md", "docs/reference/contexts.md"]
+    indices = ["docs/README.md", "docs/README.es.md"] + ([] if chico else ["docs/llms.txt", "docs/llms.es.txt"])
+    avisos = []
+    for ruta in rutas:
+        for indice in indices:
+            if existe(ruta) and os.path.exists(indice) and not enlaza(indice, ruta):
+                titulo = "Glossary" if "glossary" in ruta else "Contexts"
+                avisos.append(f"{indice} does not link {ruta}: add a link to it, for example "
+                              f"[{titulo}]({os.path.relpath(ruta, os.path.dirname(indice))})")
+    return avisos
+
+
 def salir(msg):
     print(f"update.py: {msg}", file=sys.stderr)
     sys.exit(1)
@@ -351,7 +409,9 @@ def inicializar(clon, ref, destino, kit):
         with open(os.path.join(destino, "scripts", "init-template.sh"), encoding="utf-8") as fh:
             if re.search(r"^\s*--flow-line\)", fh.read(), re.M):
                 args.append("--flow-line")
-    sh(*args, cwd=destino, env=dict(os.environ, **{"AGENT_KIT_DATE" if nuevo else "AGENT_KIT_FECHA": kit.get("date", "")}))
+    # AGENT_KIT_NO_RULES_SYNC: the init does not run sync-rules (#290); update.py runs it once, in the project, with its lock.
+    sh(*args, cwd=destino, env=dict(os.environ, AGENT_KIT_NO_RULES_SYNC="1",
+                                    **{"AGENT_KIT_DATE" if nuevo else "AGENT_KIT_FECHA": kit.get("date", "")}))
 
 
 def changelog(clon, ref, desde):
@@ -451,12 +511,102 @@ def actualizar_red(kit):
     return texto is not None, taps
 
 
+def completar_contextos(kit):
+    """The project's map without a `contexts` section gets the kit's empty one (ADR-003 D3): (added, warning or None).
+    `kit` is the map of the initialized template (the small profile's has none: nothing is added). A map with a `contexts`
+    section, even a filled one, stays as it is."""
+    if not os.path.isfile(MAPA) or not os.path.isfile(kit):
+        return False, None
+    try:
+        with open(kit, encoding="utf-8") as g:
+            del_kit = g.read()
+        propio = json.loads(del_kit)
+        if not isinstance(propio, dict) or "contexts" not in propio:
+            return False, None  # the small profile's map has no `contexts` (ADR-003 D3): nothing to add, and nothing to warn about
+        with open(MAPA, encoding="utf-8") as f:
+            texto = con_contextos(f.read(), del_kit)
+    except (ValueError, OSError) as e:
+        return False, aviso_contextos(e)
+    if texto is None:
+        return False, None
+    with open(MAPA, "w", encoding="utf-8") as f:
+        f.write(texto)
+    return True, None
+
+
 def renombrar(raiz, renombres):
     """Applies the project's renames (a workflow installed as barrilete-<name>.yml) to an initialized template."""
     for viejo, nuevo in renombres.items():
         if os.path.isfile(os.path.join(raiz, viejo)):
             os.makedirs(os.path.dirname(os.path.join(raiz, nuevo)), exist_ok=True)
             os.replace(os.path.join(raiz, viejo), os.path.join(raiz, nuevo))
+
+
+REGLAS_LOCK = ".barrilete/rules.lock"
+# What scripts/agents/sync-rules generates from the lock: whole files, and a section inside others (ADR-006 D7).
+REGLAS_ENTEROS = (REGLAS_LOCK, ".barrilete/checks.json", "docs/agents/classes.yml")
+REGLAS_INICIO, REGLAS_FIN = "<!-- rules:begin", "<!-- rules:end -->"
+
+
+def _seccion_reglas(texto):
+    """(start, end) of the generated rules section, or None if there is not exactly one."""
+    b = texto.find(REGLAS_INICIO)
+    e = texto.find(REGLAS_FIN, b) if b != -1 else -1
+    if e == -1 or REGLAS_INICIO in texto[e:]:
+        return None
+    return b, e + len(REGLAS_FIN)
+
+
+def _sha_lock(ruta):
+    """The `sha` of a rules.lock, read as sync-rules reads it (`key = value`, spaces allowed)."""
+    with open(ruta, encoding="utf-8") as f:
+        for linea in f:
+            k, igual, v = linea.partition("=")
+            if igual and k.strip() == "sha":
+                return v.strip()
+    return ""
+
+
+def sincronizar_reglas():
+    """Runs the project's sync-rules after the update (#290): with the project's lock, it fills the sections of the files the kit
+    added and leaves the others as they were. A warning if it fails (no access to the rules repo, a check the kit removed)."""
+    if os.environ.get("AGENT_KIT_NO_RULES_SYNC") or not os.path.isfile(REGLAS_LOCK) \
+            or not os.path.isfile(os.path.join("scripts", "agents", "sync-rules")):
+        return None
+    r = subprocess.run([sys.executable, os.path.join("scripts", "agents", "sync-rules")], capture_output=True, text=True)
+    if r.returncode == 0:
+        return None
+    detalle = ((r.stderr or r.stdout).strip().splitlines() or [""])[-1]
+    return (f"scripts/agents/sync-rules failed ({detalle}): the files the kit added may carry the template's rules. "
+            "Fix it and run scripts/agents/sync-rules before committing.")
+
+
+def reglas_del_proyecto(arbol):
+    """The project keeps its rules.lock and what sync-rules generated from it (#290): in `arbol` (a version of the template)
+    the generated files and sections are replaced by the project's, so the plan neither replaces nor merges them. Only if
+    the project has a lock; without one (a project from before ADR-006) the kit's arrives like any other file.
+    Returns (project's sha, the kit's sha) of the lock."""
+    if not os.path.isfile(REGLAS_LOCK) or not os.path.isfile(os.path.join(arbol, REGLAS_LOCK)):
+        return None
+    del_kit = _sha_lock(os.path.join(arbol, REGLAS_LOCK))
+    for ruta in REGLAS_ENTEROS:
+        if os.path.isfile(ruta) and os.path.isfile(os.path.join(arbol, ruta)):
+            shutil.copyfile(ruta, os.path.join(arbol, ruta))
+    for ruta in archivos(arbol):
+        if not ruta.endswith(".md") or not os.path.isfile(ruta):
+            continue
+        try:
+            with open(os.path.join(arbol, ruta), encoding="utf-8") as f:
+                kit_txt = f.read()
+            with open(ruta, encoding="utf-8") as f:
+                propio = f.read()
+        except UnicodeDecodeError:
+            continue
+        a, p = _seccion_reglas(kit_txt), _seccion_reglas(propio)
+        if a and p:
+            with open(os.path.join(arbol, ruta), "w", encoding="utf-8") as f:
+                f.write(kit_txt[:a[0]] + propio[p[0]:p[1]] + kit_txt[a[1]:])
+    return _sha_lock(REGLAS_LOCK), del_kit
 
 
 def aplicar(plan, nueva):
@@ -589,13 +739,16 @@ def main():
             if base:
                 migrar_arbol(base)
             movidos, bloqueados, avisos = migrar_arbol(".", registradas)
+        lock_reglas = reglas_del_proyecto(nueva)
         plan = planear(nueva, base, registradas, set(kit.get("withheld", [])))
         hechos, errores = aplicar(plan, nueva)
         red_agregada, aviso_red = completar_red(os.path.join(nueva, MAPA))
         _, taps = actualizar_red(os.path.join(nueva, MAPA))
+        ctx_agregado, aviso_ctx = completar_contextos(os.path.join(nueva, MAPA))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
+    aviso_reglas = sincronizar_reglas()
     for accion in ("agregar", "reemplazar", "permisos"):
         for ruta in hechos.get(accion, []):
             registradas[ruta] = huella(ruta)
@@ -645,10 +798,25 @@ def main():
         print("Labels: after the merge run the Labels workflow: labels.yml has the old names as `aliases`, so label-sync "
               "renames tipo:x to type:x (and the rest) keeping the ones set on issues and PRs. The old retros branch "
               "agentes/retros stays as it is; if you protect branches, allow pushes to agents/retros.")
+    if lock_reglas and lock_reglas[0] != lock_reglas[1]:
+        print(f"\nRules: {REGLAS_LOCK} stays at {lock_reglas[0][:7]}, the project's; this kit version pins "
+              f"{lock_reglas[1][:7]}. To move to it, put sha={lock_reglas[1]} in {REGLAS_LOCK} and run "
+              "scripts/agents/sync-rules (ADR-006 D7).")
+    if aviso_reglas:
+        print(f"\nWarning: {aviso_reglas}")
     if red_agregada:
         print(f"\nRed: {RED_AGREGADA} If your tests are not bash, replace that entry. {RED_GUIA}")
     if aviso_red:
         print(f"\nWarning: {aviso_red}")
+    if ctx_agregado:
+        print(f"\nContexts: {CONTEXTS_AGREGADO}")
+    if aviso_ctx:
+        print(f"\nWarning: {aviso_ctx}")
+    enlaces = avisos_enlaces(kit.get("mode") == "small")
+    if enlaces:
+        print("\nThe glossary and the map of contexts have to be linked from the docs index (ADR-003 D2, D5):")
+        for e in enlaces:
+            print(f"Warning: {e}")
     for titulo, accion in (("Merged (review the diff)", "fusionar"),
                            (f"With conflicts: I did not overwrite them, the merge with markers is in {PENDIENTES}/", "conflicto"),
                            ("Modified by you, with no origin version to merge: the new version is in "

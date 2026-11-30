@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2319  # "<condition>; tap_check $?" is the pattern of the tests (tap.sh)
+# shellcheck disable=SC2016  # los fixtures y los textos esperados llevan backticks literales
 # Tests de update.py de punta a punta: dos versiones locales de la plantilla (v0.1.0 y v0.2.0),
 # un proyecto iniciado con la primera y cambios de los dos lados.
 # Uso: bash scripts/test-update.sh
@@ -29,6 +30,9 @@ prep() {
 }
 
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+# The init and update.py do not run sync-rules here (#290): it clones the rules repo, and these suites do not touch the network.
+# Its cases are in scripts/agents/test-sync-rules.sh.
+export AGENT_KIT_NO_RULES_SYNC=1
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=t@t
 # Ningún git de la prueba corre gc ni mantenimiento en segundo plano (#186, #224): ver scripts/agents/git-quiet.sh.
 # shellcheck source=/dev/null
@@ -53,11 +57,17 @@ mkdir -p "$P"
   for f in viejo viejo2 borrado cambiado; do echo "$f v0.1" >".claude/skills/debug/$f.md"; done
   echo "echo modo" >.claude/skills/debug/modo.sh && chmod 644 .claude/skills/debug/modo.sh
   echo "Hello v0.1" >.claude/skills/debug/lang.md && echo "Hola v0.1" >.claude/skills/debug/lang.es.md
+  # #324: v0.1.0 es de antes del store de aprendizaje (sin learning.json ni .barrilete/learning/ en el .gitignore); v0.2.0 los trae.
+  mkdir -p "$TMP/kit-324" && cp .gitignore "$TMP/kit-324/gitignore" && { cp .barrilete/learning.json "$TMP/kit-324/" || :; }
+  rm -f .barrilete/learning.json && grep -vxF '.barrilete/learning/' "$TMP/kit-324/gitignore" >.gitignore
+  # Sin la línea del .gitignore, AGENTS.md tampoco puede decir que el store está ignorado (check-docs lo compara).
+  for f in AGENTS.md AGENTS.es.md; do cp "$f" "$TMP/kit-324/$f" && perl -pi -e 's/,? \(?(ignored by git|ignorado por git)\)?//' "$f"; done
   git add -A && git commit -qm v0.1.0 && git tag v0.1.0
   # Un commit después del tag, sin cambiar VERSION: así nace un proyecto creado desde main.
   echo "cambiado posterior" >.claude/skills/debug/cambiado.md
   git commit -qam posterior && git branch posterior
   echo 0.2.0 >VERSION
+  cp "$TMP/kit-324/AGENTS.md" "$TMP/kit-324/AGENTS.es.md" .
   printf '\n## 0.2.0\n\n- Cambio de prueba.\n' >>CHANGELOG.md
   echo "Línea nueva de la plantilla v0.2." >>.claude/skills/debug/SKILL.md
   echo "Línea nueva de la plantilla v0.2." >>AGENTS.md
@@ -68,6 +78,7 @@ mkdir -p "$P"
   echo "cambiado v0.2" >.claude/skills/debug/cambiado.md
   echo "Hello v0.2" >.claude/skills/debug/lang.md && echo "Hola v0.2" >.claude/skills/debug/lang.es.md
   chmod 755 .claude/skills/debug/modo.sh
+  cp "$TMP/kit-324/gitignore" .gitignore && { cp "$TMP/kit-324/learning.json" .barrilete/ || :; }
   git add -A && git commit -qm v0.2.0 && git tag v0.2.0
 ) >>"$TMP/build.log" 2>&1
 
@@ -107,8 +118,12 @@ es -f "$D/scripts/update.py"; tap_check $? "el proyecto completo trae update.py"
   perl -pi -e 's/^# .*/# Convención del proyecto/ if $. == 1' docs/github-naming-convention.md
   echo "cambio del proyecto" >>.claude/skills/debug/viejo2.md
   git rm -q .claude/skills/debug/borrado.md
+  { printf '# mi proyecto\nnode_modules\n\n'; cat .gitignore; } >.gitignore.nuevo && mv .gitignore.nuevo .gitignore
   git commit -qam "cambios del proyecto"
 ) >>"$TMP/build.log" 2>&1
+
+es -f "$D/.gitignore" && es "$(grep -cxF '.barrilete/learning/' "$D/.gitignore" || :)" = 0 && ! [ -e "$D/.barrilete/learning.json" ]
+tap_check $? "324: el proyecto de v0.1.0 no tiene el store de aprendizaje (sin learning.json ni la línea del .gitignore)"
 
 echo sucio >>"$D/AGENTS.md"
 c=0; s=$(trap - ERR; cd "$D" && python3 scripts/update.py --template "$P" 2>&1) || c=$?; tap_status "$c" 1
@@ -130,6 +145,10 @@ es -f "$D/.claude/skills/debug/nuevo.md"; tap_check $? "agrega un archivo nuevo 
 tap_check $? "conserva y avisa un archivo que la plantilla sacó pero el proyecto modificó"
 ! [ -e "$D/.claude/skills/debug/borrado.md" ]; tap_check $? "no vuelve a traer un archivo que el proyecto borró"
 grep -q '"version": "0.2.0"' "$D/.agent-kit.json"; tap_check $? "registra la versión nueva en .agent-kit.json"
+[ "$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])) == {"store": "local"})' "$D/.barrilete/learning.json" 2>&1 || :)" = True ]
+tap_check $? "324: update trae .barrilete/learning.json con store local"
+grep -qxF '.barrilete/learning/' "$D/.gitignore"; tap_check $? "324: update agrega .barrilete/learning/ al .gitignore que el proyecto editó"
+grep -qxF 'node_modules' "$D/.gitignore"; tap_check $? "324: update conserva lo que el proyecto agregó a su .gitignore"
 es -x "$D/.claude/skills/debug/modo.sh"; tap_check $? "aplica un cambio de permisos (ejecutable) aunque el contenido sea igual"
 grep -qi "integrate" <<<"$s" && grep -qi "next update" <<<"$s"; tap_check $? "con conflictos, avisa que hay que integrarlos ahora (la próxima actualización parte de la versión nueva)"
 grep -q "Cambio de prueba" <<<"$s"; tap_check $? "muestra el changelog de las versiones nuevas"
@@ -870,5 +889,356 @@ ultimas=$(tail -n 2 <<<"$s")
 [ "$ultimas" = "$(ERROR_TAP bash)"$'\n'"$(ERROR_TAP node)" ]; tap_check $? "[tap 2.0.0] con stdout y stderr juntos, las líneas del error son las últimas"
 paso=$(tail -n 3 <<<"$s" | head -n 1)
 [[ "$paso" == *"3. Commit and open a PR"* ]]; tap_check $? "[tap 2.0.0] con stdout y stderr juntos, el error va después de '3. Commit and open a PR'"
+
+# El glosario y el mapa de contextos en los proyectos que ya existen (ADR-003, #219): update.py, y grow.py al pasar de chico a completo.
+# Un proyecto "anterior al glosario" es uno iniciado con la plantilla de la prueba al que se le quitan los dos archivos (y su registro
+# en .agent-kit.json), la sección contexts del mapa y los enlaces de los índices: así lo encuentra una versión que ya los trae.
+cat >"$TMP/quitar-ddd.py" <<'PY'
+import json, os, re, sys
+chico = sys.argv[1] == "chico"
+rutas = ["docs/glossary.md", "docs/contexts.md"] if chico else ["docs/reference/glossary.md", "docs/reference/contexts.md"]
+kit = json.load(open(".agent-kit.json"))
+for r in rutas:
+    if os.path.exists(r):
+        os.remove(r)
+    kit["files"].pop(r, None)
+json.dump(kit, open(".agent-kit.json", "w"), indent=2)
+m = json.load(open("docs/agents-map.json"))
+if not chico:
+    m.pop("contexts", None)
+    m["docs"] = []; m["sensitive"] = []; m["verify"] = []
+    m["propio"] = 1
+    json.dump(m, open("docs/agents-map.json", "w"), indent=2)
+for idx in ("docs/README.md", "docs/README.es.md", "docs/llms.txt", "docs/llms.es.txt"):
+    if os.path.exists(idx):
+        lineas = [l for l in open(idx).read().split("\n") if not re.search(r"\((reference/)?(glossary|contexts)\.md\)", l)]
+        open(idx, "w").write("\n".join(lineas))
+PY
+cat >"$TMP/ddd-view.py" <<'PY'
+import json, sys
+m = json.load(open("docs/agents-map.json"))
+q = sys.argv[1]
+if q == "contexts":
+    print(json.dumps(m.get("contexts", "sin sección"), sort_keys=True))
+elif q == "propio":
+    print(m.get("propio"))
+elif q == "registrado":
+    print(sorted(k for k in json.load(open(".agent-kit.json"))["files"] if k in ("docs/glossary.md", "docs/contexts.md")))
+elif q == "version":
+    k = json.load(open(".agent-kit.json"))
+    k["version"] = "0.1.0"
+    json.dump(k, open(".agent-kit.json", "w"), indent=2)
+PY
+# viejo_ddd <dir> <chico|completo>: un proyecto de la plantilla v0.1.0 anterior al glosario, commiteado.
+viejo_ddd() {
+  proyecto "$1" "$2"
+  prep "$1" python3 "$TMP/quitar-ddd.py" "$2"
+  prep "$1" git add -A
+  prep "$1" git commit -qm "proyecto anterior al glosario"
+}
+
+D="$TMP/ddd-completo"
+viejo_ddd "$D" completo
+cd "$D" || exit 1
+tap_run s 0 python3 scripts/update.py --template "$P"
+es -f docs/reference/glossary.md && es -f docs/reference/contexts.md
+tap_check $? "[ddd completo] update trae el glosario y el mapa de contextos"
+m=$(python3 "$TMP/ddd-view.py" contexts 2>&1)
+[ "$m" = "[]" ]
+tap_check $? "[ddd completo] update agrega la sección contexts vacía al mapa"
+m=$(python3 "$TMP/ddd-view.py" propio 2>&1)
+[ "$m" = "1" ]
+tap_check $? "[ddd completo] update conserva lo propio del mapa al agregar contexts"
+[[ "$s" == *"docs/README.md does not link docs/reference/glossary.md"* ]]
+tap_check $? "[ddd completo] update avisa que docs/README.md no enlaza el glosario"
+[[ "$s" == *"(reference/glossary.md)"* ]]
+tap_check $? "[ddd completo] el aviso dice qué enlace agregar al índice"
+[[ "$s" != *"check-docs.py warns"* ]]
+tap_check $? "[ddd completo] el resumen no dice que check-docs.py avisa: en un repo instalado no mira los índices"
+[[ "$s" == *"docs/llms.txt does not link docs/reference/contexts.md"* ]]
+tap_check $? "[ddd completo] update avisa que docs/llms.txt no enlaza el mapa de contextos"
+printf '\n- [Glossary](reference/glossary.md)\n- [Contexts](reference/contexts.md)\n' >>docs/README.md
+printf '\n- [Glossary](reference/glossary.md)\n- [Contexts](reference/contexts.md)\n' >>docs/llms.txt
+git add -A
+tap_run s 0 python3 scripts/agents/check-docs.py
+[[ "$s" != *"does not link"* ]]
+tap_check $? "[ddd completo] con los enlaces que el aviso pide, check-docs.py no se queja de los índices"
+cd "$TMP" || exit 1
+
+# Un mapa que el proyecto ya llenó no se toca.
+D="$TMP/ddd-completo-lleno"
+viejo_ddd "$D" completo
+cd "$D" || exit 1
+python3 - <<'PY'
+import json
+m = json.load(open("docs/agents-map.json"))
+m["contexts"] = [{"name": "Billing", "paths": ["?src/billing/**"], "depends_on": []}]
+json.dump(m, open("docs/agents-map.json", "w"), indent=2)
+PY
+git add -A
+git commit -qm "contextos propios"
+tap_run s 0 python3 scripts/update.py --template "$P"
+m=$(python3 "$TMP/ddd-view.py" contexts 2>&1)
+[ "$m" = '[{"depends_on": [], "name": "Billing", "paths": ["?src/billing/**"]}]' ]
+tap_check $? "[ddd completo] update no toca la sección contexts que el proyecto ya llenó"
+cd "$TMP" || exit 1
+
+# Un mapa ilegible queda como estaba y el resumen dice qué agregar a mano.
+D="$TMP/ddd-mapa-roto"
+viejo_ddd "$D" completo
+cd "$D" || exit 1
+printf 'esto no es json\n' >docs/agents-map.json
+git add -A
+git commit -qm "mapa roto"
+tap_run s 0 python3 scripts/update.py --template "$P"
+m=$(cat docs/agents-map.json 2>&1)
+[ "$m" = "esto no es json" ]
+tap_check $? "[ddd mapa roto] update deja el mapa ilegible como estaba"
+pat='could not add its `contexts` section'
+[[ "$s" == *"$pat"* ]]
+tap_check $? "[ddd mapa roto] update avisa que no pudo agregar contexts y que va a mano"
+cd "$TMP" || exit 1
+
+D="$TMP/ddd-chico"
+viejo_ddd "$D" chico
+cd "$D" || exit 1
+tap_run s 0 python3 scripts/update.py --template "$P"
+es -f docs/glossary.md && es -f docs/contexts.md
+tap_check $? "[ddd chico] update trae docs/glossary.md y docs/contexts.md"
+[[ "$s" == *"docs/README.md does not link docs/glossary.md"* ]]
+tap_check $? "[ddd chico] update avisa que docs/README.md no enlaza el glosario"
+[[ "$s" == *"docs/README.md does not link docs/contexts.md"* ]]
+tap_check $? "[ddd chico] update avisa que docs/README.md no enlaza el mapa de contextos"
+[[ "$s" != *"llms.txt does not link"* ]]
+tap_check $? "[ddd chico] update no pide enlaces en llms.txt, que el check del chico no mira"
+m=$(python3 "$TMP/map-view.py" keys 2>&1)
+[ "$m" = "red" ]
+tap_check $? "[ddd chico] el mapa chico sigue con solo red"
+cd "$TMP" || exit 1
+
+# grow.py: de chico a completo.
+D="$TMP/ddd-crece"
+proyecto "$D" chico
+cd "$D" || exit 1
+tap_run s 0 env AGENT_KIT_TEMPLATE="$P" python3 scripts/grow.py
+[ ! -e docs/glossary.md ] && [ ! -e docs/contexts.md ]
+tap_check $? "[grow ddd] sin tocar, el glosario y los contextos chicos se van y queda lo de docs/reference/"
+es -f docs/reference/glossary.md && es -f docs/reference/contexts.md
+tap_check $? "[grow ddd] el proyecto completo trae docs/reference/glossary.md y contexts.md"
+grep -q '| Name in the code | Context |' docs/reference/glossary.md
+tap_check $? "[grow ddd] sin tocar, docs/reference/glossary.md es el del perfil completo y no el chico movido"
+[ ! -e .agent-kit/pending/docs/reference/glossary.md ] && [ ! -e .agent-kit/pending/docs/reference/contexts.md ]
+tap_check $? "[grow ddd] sin tocar, nada de lo chico va a pending"
+[[ "$s" != *"check-docs.py warns"* ]]
+tap_check $? "[grow ddd] el resumen no promete que check-docs.py avisa de los enlaces"
+m=$(python3 "$TMP/ddd-view.py" contexts 2>&1)
+[ "$m" = "[]" ]
+tap_check $? "[grow ddd] con la tabla sin llenar, contexts queda vacía"
+[[ "$s" != *'to the `contexts` section'* ]]
+tap_check $? "[grow ddd] con la tabla sin llenar no avisa de nada a mano"
+[[ "$s" != *"does not link"* ]]
+tap_check $? "[grow ddd] el índice completo que trae grow enlaza el glosario y los contextos"
+cd "$TMP" || exit 1
+
+D="$TMP/ddd-crece-lleno"
+proyecto "$D" chico
+cd "$D" || exit 1
+mkdir -p src/billing src/accounts
+echo x >src/billing/a.txt
+echo x >src/accounts/b.txt
+printf '# Glossary — Demo\n\n| Term | Definition | Name in code |\n|---|---|---|\n| Invoice | what is charged | Invoice |\n' >docs/glossary.md
+cat >docs/contexts.md <<'MD'
+# Contexts — Demo
+
+| Context | Responsibility | Own terms | Depends on | Code paths |
+|---|---|---|---|---|
+| Billing | charges | Invoice | Accounts | `src/billing/` |
+| Accounts | users | User | - | `src/accounts/`, `src/shared/*.py` |
+MD
+git add -A
+git commit -qm "glosario y contextos llenos"
+tap_run s 0 env AGENT_KIT_TEMPLATE="$P" python3 scripts/grow.py
+[ ! -e docs/glossary.md ] && [ ! -e docs/contexts.md ]
+tap_check $? "[grow ddd lleno] los archivos chicos del proyecto se mueven a docs/reference/"
+grep -q "what is charged" docs/reference/glossary.md
+tap_check $? "[grow ddd lleno] el glosario del proyecto llega a docs/reference/ con su contenido"
+m=$(python3 "$TMP/ddd-view.py" contexts 2>&1)
+[ "$m" = '[{"depends_on": ["Accounts"], "name": "Billing", "paths": ["src/billing/**"]}, {"depends_on": [], "name": "Accounts", "paths": ["src/accounts/**", "?src/shared/*.py"]}]' ]
+tap_check $? "[grow ddd lleno] la columna de rutas pasa a contexts, y la ruta que no matchea ningún archivo queda opcional con ?"
+[[ "$s" == *"?src/shared/*.py"* ]]
+tap_check $? "[grow ddd lleno] el resumen dice qué ruta marcó como opcional"
+m=$(python3 "$TMP/ddd-view.py" registrado 2>&1)
+[ "$m" = "[]" ]
+tap_check $? "[grow ddd lleno] lo que grow movió o borró sale del registro de .agent-kit.json"
+git add -A
+git commit -qm "tras grow"
+rm -rf .agent-kit/pending
+python3 "$TMP/ddd-view.py" version >/dev/null
+git add -A
+git commit -qm "version vieja"
+tap_run s 0 python3 scripts/update.py --template "$P"
+m=$(python3 "$TMP/ddd-view.py" contexts 2>&1)
+[[ "$m" == *'"name": "Billing"'* ]]
+tap_check $? "[grow ddd lleno] un update después de grow no pierde los contextos que grow pasó al mapa"
+cd "$TMP" || exit 1
+
+D="$TMP/ddd-crece-roto"
+proyecto "$D" chico
+cd "$D" || exit 1
+cat >docs/contexts.md <<'MD'
+# Contexts — Demo
+
+| Context | Responsibility | Own terms | Depends on | Code paths |
+|---|---|---|---|---|
+| Billing | charges | Invoice | none | |
+MD
+git add -A
+git commit -qm "tabla a medias"
+tap_run s 0 env AGENT_KIT_TEMPLATE="$P" python3 scripts/grow.py
+m=$(python3 "$TMP/ddd-view.py" contexts 2>&1)
+[ "$m" = "[]" ]
+tap_check $? "[grow ddd a medias] una tabla que no se puede pasar deja contexts vacía"
+[[ "$s" == *'to the `contexts` section'*"by hand"* ]]
+tap_check $? "[grow ddd a medias] grow avisa que la tabla va a mano a la sección contexts"
+es -f docs/reference/contexts.md && grep -q "Billing" docs/reference/contexts.md
+tap_check $? "[grow ddd a medias] la tabla del proyecto no se pierde"
+cd "$TMP" || exit 1
+
+D="$TMP/ddd-crece-indice"
+proyecto "$D" chico
+cd "$D" || exit 1
+printf '\nnota del proyecto\n' >>docs/README.md
+git add -A
+git commit -qm "índice propio"
+tap_run s 0 env AGENT_KIT_TEMPLATE="$P" python3 scripts/grow.py
+[[ "$s" == *"docs/README.md does not link docs/reference/glossary.md"* ]]
+tap_check $? "[grow ddd indice] con el índice modificado por el proyecto, grow avisa qué enlazar"
+cd "$TMP" || exit 1
+
+# Lo que marcó la revisión: una tabla de leyenda antes de la de contextos, una carpeta de la tabla que todavía no existe, y un
+# contexts.md que no se mueve porque ya hay otro en docs/reference/ (la tabla vieja no pasa al mapa).
+D="$TMP/ddd-crece-leyenda"
+proyecto "$D" chico
+cd "$D" || exit 1
+mkdir -p src/billing
+echo x >src/billing/a.txt
+cat >docs/contexts.md <<'MD'
+# Contexts — Demo
+
+| Column | Meaning |
+|---|---|
+| Context | the name |
+
+| Context | Responsibility | Own terms | Depends on | Code paths |
+|---|---|---|---|---|
+| Billing | charges | Invoice | none | `src/billing/`, `src/futuro/` |
+MD
+git add -A
+git commit -qm "tabla con leyenda"
+tap_run s 0 env AGENT_KIT_TEMPLATE="$P" python3 scripts/grow.py
+m=$(python3 "$TMP/ddd-view.py" contexts 2>&1)
+[ "$m" = '[{"depends_on": [], "name": "Billing", "paths": ["src/billing/**", "?src/futuro/**"]}]' ]
+tap_check $? "[grow ddd leyenda con opcional] toma la tabla de cinco columnas aunque haya otra antes; la carpeta que existe queda carpeta/** y la que no, opcional con ?"
+cd "$TMP" || exit 1
+
+D="$TMP/ddd-crece-ocupado"
+proyecto "$D" chico
+cd "$D" || exit 1
+mkdir -p docs/reference
+printf '# Contexts propios\n' >docs/reference/contexts.md
+printf '# Contexts — Demo\n\n| Context | Responsibility | Own terms | Depends on | Code paths |\n|---|---|---|---|---|\n| Billing | charges | Invoice | none | `src/billing/` |\n' >docs/contexts.md
+git add -A
+git commit -qm "contexts en las dos rutas"
+tap_run s 0 env AGENT_KIT_TEMPLATE="$P" python3 scripts/grow.py
+es -f docs/contexts.md && grep -q "Contexts propios" docs/reference/contexts.md
+tap_check $? "[grow ddd ocupado] si docs/reference/contexts.md ya existe, no mueve ni pisa ninguno de los dos"
+m=$(python3 "$TMP/ddd-view.py" contexts 2>&1)
+[ "$m" = "[]" ]
+tap_check $? "[grow ddd ocupado] la tabla que no se movió no pasa al mapa"
+[[ "$s" == *"Not moved: docs/contexts.md"* ]]
+tap_check $? "[grow ddd ocupado] grow dice qué no movió"
+cd "$TMP" || exit 1
+
+# Una tabla que no se puede pasar tal cual no se pasa a medias: Depends on con algo que no es un contexto de la tabla, una tabla con otra
+# cantidad de columnas (solo una vacía o en TODO calla) y sin ninguna tabla.
+D="$TMP/ddd-crece-depende"
+proyecto "$D" chico
+cd "$D" || exit 1
+mkdir -p src/billing
+echo x >src/billing/a.txt
+printf '# Contexts — Demo\n\n| Context | Responsibility | Own terms | Depends on | Code paths |\n|---|---|---|---|---|\n| Billing | charges | Invoice | Accounts | `src/billing/` |\n' >docs/contexts.md
+git add -A
+git commit -qm "depende de algo que no está"
+tap_run s 0 env AGENT_KIT_TEMPLATE="$P" python3 scripts/grow.py
+m=$(python3 "$TMP/ddd-view.py" contexts 2>&1)
+[ "$m" = "[]" ]
+tap_check $? "[grow ddd depende] un Depends on que no es un contexto de la tabla deja contexts vacía"
+[[ "$s" == *"Accounts"*"by hand"* ]]
+tap_check $? "[grow ddd depende] grow avisa que va a mano y nombra el contexto que falta"
+cd "$TMP" || exit 1
+
+D="$TMP/ddd-crece-columnas"
+proyecto "$D" chico
+cd "$D" || exit 1
+printf '# Contexts — Demo\n\n| Context | Responsibility | Code paths |\n|---|---|---|\n| Billing | charges | `src/billing/` |\n' >docs/contexts.md
+git add -A
+git commit -qm "tabla de tres columnas"
+tap_run s 0 env AGENT_KIT_TEMPLATE="$P" python3 scripts/grow.py
+[[ "$s" == *'to the `contexts` section'*"by hand"* ]]
+tap_check $? "[grow ddd columnas] una tabla con otra cantidad de columnas no pasa en silencio: avisa que va a mano"
+cd "$TMP" || exit 1
+
+D="$TMP/ddd-crece-sin-tabla"
+proyecto "$D" chico
+cd "$D" || exit 1
+printf '# Contexts — Demo\n\nBilling cobra. Accounts maneja usuarios.\n' >docs/contexts.md
+git add -A
+git commit -qm "contextos en prosa"
+tap_run s 0 env AGENT_KIT_TEMPLATE="$P" python3 scripts/grow.py
+[[ "$s" == *'to the `contexts` section'*"by hand"* ]]
+tap_check $? "[grow ddd sin tabla] un contexts.md del proyecto sin ninguna tabla no pasa en silencio: avisa que va a mano"
+cd "$TMP" || exit 1
+
+# El índice que el proyecto modificó y todavía enlaza los archivos chicos que grow movió o borró: grow lo avisa.
+D="$TMP/ddd-crece-enlace-viejo"
+proyecto "$D" chico
+cd "$D" || exit 1
+printf '\nnota del proyecto\n' >>docs/README.md
+git add -A
+git commit -qm "índice propio con enlaces a lo chico"
+tap_run s 0 env AGENT_KIT_TEMPLATE="$P" python3 scripts/grow.py
+[[ "$s" == *"docs/README.md links docs/glossary.md"* ]]
+tap_check $? "[grow ddd enlace viejo] avisa que el índice modificado sigue enlazando docs/glossary.md, que grow quitó"
+cd "$TMP" || exit 1
+
+# Un proyecto que ya tiene los enlaces en sus índices no recibe el aviso de enlace.
+D="$TMP/ddd-completo-enlazado"
+viejo_ddd "$D" completo
+cd "$D" || exit 1
+python3 - <<'PY'
+import os
+for idx in ("docs/README.md", "docs/README.es.md", "docs/llms.txt", "docs/llms.es.txt"):
+    if os.path.exists(idx):
+        with open(idx, "a") as f:
+            f.write("\n- [Glossary](reference/glossary.md)\n- [Contexts](reference/contexts.md)\n")
+PY
+git add -A
+git commit -qm "índices que ya enlazan"
+tap_run s 0 python3 scripts/update.py --template "$P"
+[[ "$s" != *"does not link"* ]]
+tap_check $? "[ddd completo enlazado] update no avisa de enlaces que los índices ya tienen"
+cd "$TMP" || exit 1
+
+# --small no tiene sección contexts (ADR-003 D3): con un mapa ilegible no se pide agregarla a mano.
+D="$TMP/ddd-chico-mapa-roto"
+viejo_ddd "$D" chico
+cd "$D" || exit 1
+printf 'esto no es json\n' >docs/agents-map.json
+git add -A
+git commit -qm "mapa chico roto"
+tap_run s 0 python3 scripts/update.py --template "$P"
+[[ "$s" != *'"contexts": []'* ]]
+tap_check $? "[ddd chico mapa roto] update --small con un mapa ilegible no pide agregar contexts"
+cd "$TMP" || exit 1
 
 tap_done

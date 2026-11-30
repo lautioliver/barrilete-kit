@@ -24,7 +24,7 @@ If `BK_TASK_DIR` exists (`bk run` launched you, ADR-005), `bk run` already ran `
 - Read what the issue links: ADRs, audits, docs, files.
 - If the issue is part of an epic (`prepare.sh` shows it), read the whole epic, especially **Business logic affected** (older epics: "Lógica de negocio afectada") and the pending ADRs it mentions. A blocker can be written in the text without being loaded as a dependency: if the epic says something requires an ADR or a decision that does not exist yet, decide with the user whether this issue falls inside before starting.
 - Read `AGENTS.md` (code conventions and commands) (its generated "Rules" section is what was learned in earlier runs) and whatever applies from `docs/development/architecture.md` and `docs/reference/`.
-- Read the glossary and the contexts map (`docs/reference/glossary.md`, `docs/reference/contexts.md`) and use their terms. If the change needs a term that is not there, add it to the glossary in the PR (while it is `TODO`, propose it in the PR and do not block). If it needs a new dependency between contexts (not in `depends_on`), **stop and ask**: it needs an ADR (`docs/decisions/kit/ADR-003-minimal-ddd-glossary-and-contexts.md`).
+- Read the glossary and the contexts map (`docs/reference/glossary.md`, `docs/reference/contexts.md`) and use their terms. If the change needs a term that is not there, add it to the glossary in the PR (while it is `TODO`, propose it in the PR and do not block). If it needs a new dependency between contexts (not in `depends_on`), **stop and ask**: it needs an ADR (`docs/decisions/kit/ADR-003-minimal-ddd-glossary-and-contexts.md`). While `contexts` is empty (or the table of `docs/reference/contexts.md` is still `TODO`) there is nothing to check: do not stop for it.
 - If the issue has acceptance criteria ("Done when", "Acceptance criteria"; older issues: "Listo cuando", "Criterios de aceptación"), they are the definition of done.
 - If the issue is ambiguous on something that changes the result, or contradicts an ADR or the code, **ask before writing code**. If the user is not there, comment the doubt on the issue (`gh issue comment`) and stop.
 - If the change touches an already defined rule (ADR, audit, plan), the PR will carry `business-logic`: note it from now on.
@@ -69,7 +69,7 @@ Follow the `update-docs` skill (mode 1): `agents_map.py` tells you which docs to
 
 ## 7. Verify
 
-With everything committed, `python3 scripts/agents/verify.py` runs what applies to what changed and explains in its output what to do with each result. It also runs the checks of the rules (`pr-metadata` compares the PR body with the branch, so it needs the PR open: before that it says it did not verify; run it again once the PR is open). If a rule check fails, follow its message. Never disable a verification or take it out of the map to make it pass. Whatever is left **unconfigured** is not verified: say so in the PR, with the summary in "How to test it".
+With everything committed, `python3 scripts/agents/verify.py` runs what applies to what changed and explains in its output what to do with each result. It also runs the checks of the rules (`pr-metadata` compares the PR body with the branch, so it needs the PR open: before that it says it did not verify; run it again once the PR is open). Its rule checks write their `check_run` to `.barrilete/learning/` of the main checkout (with the default `local` store) even from a worktree (ADR-007 D2): it is the only write outside the worktree, on purpose. If a rule check fails, follow its message. Never disable a verification or take it out of the map to make it pass. Whatever is left **unconfigured** is not verified: say so in the PR, with the summary in "How to test it".
 
 ## 8. Open the PR
 
@@ -78,6 +78,8 @@ With everything committed, `python3 scripts/agents/verify.py` runs what applies 
 ## 9. Wait for CI and deliver
 
 Watch the PR's checks (`gh pr checks <pr> --watch`). If any fails because of your change, fix it and push again with `git push origin HEAD` (the branch has no upstream). If it fails because of something unrelated, say so.
+
+If you worked in a worktree (`prepare.sh <n> --worktree`), there is no `BK_TASK_DIR` and you are not a subagent, release its lock as the very last step, after the retro (the Retro section below), whatever CI says: `cd <worktree> && scripts/agents/worktree-lock.sh release <worktree>`. Your session stays open after you reply and its `claude` keeps the lock, so a review session or its `implementer` would find the worktree `held` (#350). For another round of fixes, take it again with `prepare.sh <n> --worktree` before editing anything. If the work passes to another session (`bk handoff`, a new chat), release the lock before handing off: the lock belongs to your `claude`, and the new session cannot release it. A session that finds `held: … session <name>` asks that session to release it; it does not force another pid. A `bk` agent releases it with `bk done` and a subagent with its own name (`WORKTREE_LOCK_AGENT`), as its definition says.
 
 Reply with:
 - Link to the PR and CI status.
@@ -113,4 +115,4 @@ A question closes nothing: ask in your window and wait for the answer. Without `
 
 ## If you have to drop the issue
 
-If you cannot finish (new blocker, pending decision, scope much larger than the issue says): comment on the issue what you did and what is missing, push the branch if it has something useful and unassign yourself (`gh issue edit <n> --remove-assignee "${BK_HUMAN:-@me}"`). That way `available.sh` shows it again.
+If you cannot finish (new blocker, pending decision, scope much larger than the issue says): comment on the issue what you did and what is missing, push the branch if it has something useful and unassign yourself (`gh issue edit <n> --remove-assignee "${BK_HUMAN:-@me}"`). That way `available.sh` shows it again. If you worked in a worktree, there is no `BK_TASK_DIR` and you are not a subagent, release its lock too: `cd <worktree> && scripts/agents/worktree-lock.sh release <worktree>`.

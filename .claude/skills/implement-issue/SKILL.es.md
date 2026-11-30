@@ -24,7 +24,7 @@ Si existe `BK_TASK_DIR` (te lanzó `bk run`, ADR-005), `bk run` ya corrió `prep
 - Leé lo que el issue enlaza: ADRs, auditorías, docs, archivos.
 - Si el issue es parte de una épica (`prepare.sh` la muestra), leé la épica entera, sobre todo **Lógica de negocio afectada** y los ADRs pendientes que menciona. Un bloqueo puede estar escrito en el texto sin estar cargado como dependencia: si la épica dice que algo requiere un ADR o una decisión que todavía no existe, decidí con el usuario si este issue cae adentro antes de empezar.
 - Leé `AGENTS.md` (convenciones de código y comandos) (su sección "Rules" generada es lo aprendido en corridas anteriores) y lo que corresponda de `docs/development/architecture.md` y `docs/reference/`.
-- Leé el glosario y el mapa de contextos (`docs/reference/glossary.md`, `docs/reference/contexts.md`) y usá sus términos. Si el cambio necesita un término que no está, agregalo al glosario en el PR (mientras esté en `TODO`, proponelo en el PR y no bloquees). Si necesita una dependencia nueva entre contextos (que no está en `depends_on`), **parate y preguntá**: necesita un ADR (`docs/decisions/kit/ADR-003-minimal-ddd-glossary-and-contexts.md`).
+- Leé el glosario y el mapa de contextos (`docs/reference/glossary.md`, `docs/reference/contexts.md`) y usá sus términos. Si el cambio necesita un término que no está, agregalo al glosario en el PR (mientras esté en `TODO`, proponelo en el PR y no bloquees). Si necesita una dependencia nueva entre contextos (que no está en `depends_on`), **parate y preguntá**: necesita un ADR (`docs/decisions/kit/ADR-003-minimal-ddd-glossary-and-contexts.md`). Mientras `contexts` esté vacío (o la tabla de `docs/reference/contexts.md` siga en `TODO`) no hay nada que chequear: no te frenes por eso.
 - Si el issue tiene criterios de aceptación ("Listo cuando", "Criterios de aceptación"), son la definición de terminado.
 - Si el issue es ambiguo en algo que cambia el resultado, o contradice un ADR o el código, **preguntá antes de escribir código**. Si el usuario no está, comentá la duda en el issue (`gh issue comment`) y frená.
 - Si el cambio toca una regla ya definida (ADR, auditoría, plan), el PR va a llevar `business-logic`: anotalo desde ahora.
@@ -69,7 +69,7 @@ Seguí la skill `update-docs` (modo 1): `agents_map.py` te dice qué docs revisa
 
 ## 7. Verificar
 
-Con todo commiteado, `python3 scripts/agents/verify.py` corre lo que corresponde a lo que cambió y explica en su salida qué hacer con cada resultado. También corre los checks de las reglas (`pr-metadata` compara el cuerpo del PR con la rama, así que necesita el PR abierto: antes avisa que no verificó; correlo de nuevo con el PR abierto). Si falla un check de una regla, seguí su mensaje. Nunca desactives una verificación ni la saques del mapa para que pase. Lo que quede **sin configurar** no está verificado: decilo en el PR, con el resumen en "Cómo probarlo".
+Con todo commiteado, `python3 scripts/agents/verify.py` corre lo que corresponde a lo que cambió y explica en su salida qué hacer con cada resultado. También corre los checks de las reglas (`pr-metadata` compara el cuerpo del PR con la rama, así que necesita el PR abierto: antes avisa que no verificó; correlo de nuevo con el PR abierto). Sus checks de reglas escriben su `check_run` en `.barrilete/learning/` del checkout principal (con el store `local`, el de por defecto) aunque corras en un worktree (ADR-007 D2): es la única escritura fuera del worktree, a propósito. Si falla un check de una regla, seguí su mensaje. Nunca desactives una verificación ni la saques del mapa para que pase. Lo que quede **sin configurar** no está verificado: decilo en el PR, con el resumen en "Cómo probarlo".
 
 ## 8. Abrir el PR
 
@@ -78,6 +78,8 @@ Con todo commiteado, `python3 scripts/agents/verify.py` corre lo que corresponde
 ## 9. Esperar el CI y entregar
 
 Mirá los checks del PR (`gh pr checks <pr> --watch`). Si alguno falla por tu cambio, corregilo y pusheá de nuevo con `git push origin HEAD` (la rama no tiene upstream). Si falla por algo ajeno, decilo.
+
+Si trabajaste en un worktree (`prepare.sh <n> --worktree`), no existe `BK_TASK_DIR` y no sos un subagente, soltá su candado como último paso, después de la retro (la sección Retro, más abajo), diga lo que diga el CI: `cd <worktree> && scripts/agents/worktree-lock.sh release <worktree>`. Tu sesión sigue abierta después de responder y su `claude` conserva el candado, así que una sesión de revisión o su `implementer` encontrarían el worktree `held` (#350). Para otra ronda de arreglos, volvé a tomarlo con `prepare.sh <n> --worktree` antes de editar nada. Si el trabajo pasa a otra sesión (`bk handoff`, un chat nuevo), soltá el candado antes de pasarlo: el candado es de tu `claude` y la sesión nueva no puede soltarlo. La sesión que encuentra `held: … session <nombre>` le pide a esa sesión que lo suelte; no fuerza otro pid. Un agente `bk` lo suelta con `bk done` y un subagente con su propio nombre (`WORKTREE_LOCK_AGENT`), como dice su definición.
 
 Respondé con:
 - Link al PR y estado del CI.
@@ -113,4 +115,4 @@ Una pregunta no cierra nada: preguntá en tu ventana y esperá la respuesta. Sin
 
 ## Si hay que soltar el issue
 
-Si no podés terminar (bloqueo nuevo, decisión pendiente, alcance mucho mayor del que dice el issue): comentá en el issue qué hiciste y qué falta, pusheá la rama si tiene algo útil y desasignate (`gh issue edit <n> --remove-assignee "${BK_HUMAN:-@me}"`). Así `available.sh` lo vuelve a mostrar.
+Si no podés terminar (bloqueo nuevo, decisión pendiente, alcance mucho mayor del que dice el issue): comentá en el issue qué hiciste y qué falta, pusheá la rama si tiene algo útil y desasignate (`gh issue edit <n> --remove-assignee "${BK_HUMAN:-@me}"`). Así `available.sh` lo vuelve a mostrar. Si trabajaste en un worktree, no existe `BK_TASK_DIR` y no sos un subagente, soltá también su candado: `cd <worktree> && scripts/agents/worktree-lock.sh release <worktree>`.

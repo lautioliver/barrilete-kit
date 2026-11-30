@@ -195,9 +195,21 @@
       "when": [
         "scripts/agents/verify.py",
         "scripts/agents/checks/**",
+        "scripts/agents/red_report.py",
+        "scripts/agents/learning.py",
         "scripts/agents/test-checks.sh"
       ],
       "run": "bash scripts/agents/test-checks.sh"
+    },
+    {
+      "name": "learning",
+      "when": [
+        "scripts/agents/learning.py",
+        "scripts/agents/task_events.py",
+        "scripts/agents/test-learning.sh",
+        "scripts/agents/test_task_events.py"
+      ],
+      "run": "bash scripts/agents/test-learning.sh && python3 -m unittest scripts/agents/test_task_events.py"
     },
     {
       "name": "sync-rules",
@@ -233,6 +245,18 @@
         "scripts/agents/test-agents.sh"
       ],
       "run": "bash scripts/agents/test-agents.sh"
+    },
+    {
+      "name": "bitacora",
+      "when": [
+        "scripts/agents/bitacora_add.py",
+        "scripts/agents/bitacora/**",
+        "scripts/agents/test-bitacora-add.sh",
+        ".claude/skills/bitacora/**",
+        "docs/agents/bitacora.md",
+        "?docs/agents/bitacora.es.md"
+      ],
+      "run": "bash scripts/agents/test-bitacora-add.sh"
     },
     {
       "name": "red",
