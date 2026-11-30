@@ -18,9 +18,10 @@ $USO
 
 Validates that the issue can be taken (open, not an epic, not blocked, no other person
 assigned, no uncommitted changes), assigns it, creates the branch claude/<n>-<description>
-from the base branch (it prints "PR base: <branch>", where its PR goes) (or resumes the issue one, claude/<n>-* or claude/<type>/<n>-*, local or on
-origin, even if the title changed; if there is more than one, it fails and lists them) and prints
-the issue with its context.
+from the base branch (or resumes the issue one, claude/<n>-* or claude/<type>/<n>-*, even if the
+title changed; if there is more than one, it fails and lists them) and prints the issue with its
+context. A branch of the issue that only exists on origin is not resumed on its own (nobody reviewed
+it): it fails and says how to fetch it and look at its commits; once fetched, it is resumed.
 
 With "agent_branch_type": true in .agent-kit.json the branch is claude/<type>/<n>-<desc>:
 <type> comes from the type: label (feature→feat, bug→fix, task→chore, docs, audit; without
@@ -32,18 +33,12 @@ verb (except in bugs and audits) and filler words, in 30 characters at most with
              whatever the base branch. With --worktree it goes in ../<repo>-wt/develop.
   --name <desc>
              Picks the description (e.g. for the second PR of an issue): creates that branch
-             (or resumes it if it exists and its PR is not merged or closed; if it is, it fails:
-             pick another name) even if the issue already has another one. With
-             --worktree, it goes in ../<repo>-wt/<n>-<desc> (loose under ADR-008 D6), unless the
-             branch is already in a worktree; --worktree --name test is refused (<n>-test is
-             the name of an epic's test worktree).
-  --worktree  The same, but in a worktree next to the main checkout, without touching it
-              (ADR-008, docs/decisions/kit/ADR-008-worktrees-per-epic-develop-and-test.md):
-              - ../<repo>-wt/develop for a standalone issue or a hotfix, ../<repo>-wt/<N> for a
-                sub-issue of epic #N. They are shared and worked one issue at a time: if the
-                worktree is on another branch, it switches to this one only with a clean tree.
-                A branch that is already in a worktree of ../<repo>-wt/ (for example an old
-                ../<repo>-wt/<n>) is resumed there.
+             (or resumes it if it exists locally and its PR is not merged or closed; if it
+             is, it fails: pick another name) even if the issue already has another one. If it
+             only exists on origin, it fails like without --name. With --worktree, it goes
+             in ../<repo>-wt/<n>-<desc>.
+  --worktree  The same, but in its own worktree (../<repo>-wt/<n>), without touching the
+              current checkout: useful to run several issues in parallel.
               - Prints "Worktree: <path>". Work there with absolute paths or
                 git -C <path>: if the current directory is reset between commands,
                 you would commit in the main checkout.
@@ -254,7 +249,7 @@ else desc=$(slug "$titulo" cut); fi
 RAMA="claude/${TIPO:+$TIPO/}$N-$desc"
 # If the issue already has a branch (claude/<n>-* or claude/<type>/<n>-*, whatever the option says, local or
 # on origin), that one is resumed even if the title changed after taking it (#41) or the project turned the
-# option on. With more than one none is chosen: they are listed. The ones of an already merged or closed PR
+# option on; one that only exists on origin is never resumed on its own (#331, below). With more than one none is chosen: they are listed. The ones of an already merged or closed PR
 # do not count: a reopened issue starts again. With --name only that branch counts, and if its PR is already
 # merged or closed it fails: the name is taken.
 if [ -n "$NOMBRE" ]; then
@@ -281,11 +276,17 @@ if [ "$(grep -c . <<<"$existentes")" -gt 1 ]; then
   error "it has more than one branch: $(paste -sd ' ' - <<<"$existentes"). Delete the extra ones, resume one by hand or create another one with --name <desc>."
 fi
 [ -n "$existentes" ] && RAMA="$existentes"
-# The issue's branch is a hotfix (claude/hotfix/…): it is resumed as one, with --hotfix or without it.
-[[ "$RAMA" == claude/hotfix/* ]] && { HOTFIX=1; BASE=main; }
-# Only on origin: the local one is created from there.
-SOLO_REMOTA=""; EN_ORIGIN=()
+# Only on origin: it is not resumed on its own (#331), not even asked for by name (--name): anyone with push
+# access can push claude/<n>-… (and the --name ones are guessable: segunda, pr-2), and in the checkout the
+# Claude Code hooks (.claude/settings.json) would run that branch's scripts. It is fetched by hand after
+# looking at it, and then it is resumed as a local one.
+SOLO_REMOTA=""; SIN_REVISAR=""; EN_ORIGIN=()
 [ -n "$existentes" ] && ! grep -qx "$RAMA" <<<"$locales" && SOLO_REMOTA=1
+# Whoever pushed it picks the name, and the person pastes the command: it goes quoted (;, $( and | are valid in a ref).
+if [ -n "$SOLO_REMOTA" ]; then
+  r=$(printf '%q' "$RAMA")
+  SIN_REVISAR="the issue already has a branch that only exists on origin, not reviewed: $r. To resume it, fetch it and look at its changes: git fetch origin $r:$r && git log -p $(printf '%q' "origin/$BASE")..$r — then run prepare.sh again (it resumes it as a local one). For another branch: --name <another desc>."
+fi
 grep -qx "$RAMA" <<<"$remotas" && EN_ORIGIN=("refs/heads/$RAMA:refs/remotes/origin/$RAMA")
 # gh prints the 404 JSON on stdout when there is no epic: the exit code is used.
 # Only a 404 means "no epic": with --worktree, another error would put a sub-issue in develop/ (and it would stay there).
@@ -324,9 +325,12 @@ comentarios=$(gh api "repos/$REPO/issues/$N/comments" -q '.[] | "\n--- @\(.user.
 echo
 
 if [ -n "$REVISAR" ]; then
+  [ -n "$SIN_REVISAR" ] && echo "Warning: $SIN_REVISAR" >&2
   echo "(--review: nothing was assigned and no branch was created. Proposed branch: $RAMA${WORKTREE:+, proposed worktree: $WT})"
   exit 0
 fi
+# Before fetching, switching, locking or assigning: nothing is left half done.
+[ -n "$SIN_REVISAR" ] && error "$SIN_REVISAR"
 
 # Several agents in parallel can collide on the .git locks: only that is retried.
 # Fetches the base and, if the issue already has a branch on origin, that one too (to resume or compare).
@@ -365,8 +369,6 @@ if [ -z "$WORKTREE" ]; then
   traer
   if git show-ref -q --verify "refs/heads/$RAMA"; then
     git switch -q "$RAMA"; echo "Existing branch: $RAMA (resuming)"; atrasada
-  elif [ -n "$SOLO_REMOTA" ]; then
-    git switch -q --no-track -c "$RAMA" "origin/$RAMA"; echo "Existing branch: $RAMA (resuming from origin)"
   else
     git switch -q -c "$RAMA" "origin/$BASE"; echo "New branch: $RAMA (from origin/$BASE)"
   fi
@@ -429,9 +431,6 @@ elif [ -n "$CAMBIAR" ]; then
 elif git show-ref -q --verify "refs/heads/$RAMA"; then
   mkdir -p "$(dirname "$WT")"; git worktree add -q "$WT" "$RAMA"
   echo "Existing branch: $RAMA (resuming)"; atrasada
-elif [ -n "$SOLO_REMOTA" ]; then
-  mkdir -p "$(dirname "$WT")"; git worktree add -q --no-track -b "$RAMA" "$WT" "origin/$RAMA"
-  echo "Existing branch: $RAMA (resuming from origin)"
 else
   mkdir -p "$(dirname "$WT")"; git worktree add -q --no-track -b "$RAMA" "$WT" "origin/$BASE"
   echo "New branch: $RAMA (from origin/$BASE)"
