@@ -22,6 +22,7 @@ Instructions for models: read this file and AGENTS.md. Aspirational spec = /READ
 - [ADR-005: tasks and events for bk agents](decisions/kit/ADR-005-tasks-and-events-for-bk-agents.md)
 - [ADR-006: rules store for agents](decisions/kit/ADR-006-rules-store-for-agents.md)
 - [ADR-007: per-project learning](decisions/kit/ADR-007-per-project-learning.md)
+- [ADR-008: worktrees per epic, develop and test](decisions/kit/ADR-008-worktrees-per-epic-develop-and-test.md)
 - [Map for agents: docs by change, sensitive paths](agents-map.json)
 - [Subagent contract: common rules and output](agents/subagent-contract.md)
 - [Project log, split by month: what it is for, /bitacora, components and design tokens](agents/bitacora.md)

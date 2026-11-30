@@ -22,6 +22,7 @@ Instrucciones para modelos: leer este archivo y AGENTS.md. Spec aspiracional = /
 - [ADR-005: tareas y eventos para los agentes bk](decisions/kit/ADR-005-tasks-and-events-for-bk-agents.md)
 - [ADR-006: store de reglas para los agentes](decisions/kit/ADR-006-rules-store-for-agents.md)
 - [ADR-007: aprendizaje por proyecto](decisions/kit/ADR-007-per-project-learning.md)
+- [ADR-008: worktrees por épica, develop y test](decisions/kit/ADR-008-worktrees-per-epic-develop-and-test.md)
 - [Mapa para agentes: docs según cambios, rutas sensibles](agents-map.json)
 - [Contrato de los subagentes: reglas y salida común](agents/subagent-contract.md)
 - [Bitácora del proyecto, partida por mes: para qué sirve, /bitacora, componentes y tokens de diseño](agents/bitacora.md)

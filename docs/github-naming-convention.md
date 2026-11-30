@@ -84,6 +84,19 @@ Rules of the spec:
 
 > **Decision to make:** do we use the short aliases (`feat/`, `fix/`) or the long ones (`feature/`, `bugfix/`)? Recommended: **short**, because they match the commit types.
 
+### Worktrees
+
+Agents work in worktrees inside `<repo>-wt/`, with fixed names (ADR-008, `decisions/kit/ADR-008-worktrees-per-epic-develop-and-test.md`):
+
+| Folder | For | Removed |
+|---|---|---|
+| `develop/` | Standalone issues and hotfixes, one at a time; the PR goes to the base branch | Never |
+| `<N>/` | Epic #N, its sub-issues worked serially | When the epic closes |
+| `<N>-test/` | The full suite of epic #N | When the epic closes |
+| `review-<pr>/` | Reviewing a PR | When the review ends (the reviewer) |
+
+Anything else in `<repo>-wt/` is loose and gets cleaned up. Disposable files go in `$TMPDIR`.
+
 ---
 
 ## 2. Commits
