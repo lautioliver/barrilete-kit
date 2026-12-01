@@ -287,6 +287,10 @@ const cases = {
   'adr-empty-then-long-hash-fails': ['Closes #1\nno tests: ci only\n**ADR unchanged:**\n####### x\n', /add "ADR unchanged: <reason>"/, { labels: ['type:task', 'business-logic'] }],
   // Si la API falla al listar los commits, el job lo dice en la lista de errores (no un stack trace).
   'list-commits-api-error-is-reported': [T + R + G() + E, /^PR out of convention:\n- [^\n]*commits of this PR[^\n]*boom 502/, { apiError: true }],
+  // #161: the title is a <summary> line. Citing it in prose, inline code or a fence, next to "no tests:", is not a red block.
+  'title-in-prose-with-no-tests-passes': ['Closes #1\nThe block title is <summary>Red before implementing</summary> in the template.\nno tests: documentation only\n', null],
+  'title-inline-with-no-tests-passes': ['Closes #1\nCite it as `<summary>Red before implementing</summary>` and `<summary>Rojo antes de implementar</summary>`.\nno tests: documentation only\n', null],
+  'title-in-fence-with-no-tests-passes': ['Closes #1\n```\n<details><summary>Red before implementing</summary>\n```\nno tests: documentation only\n', null],
 };
 // #147: bodies of 65,000 characters with each kind of line break, and nothing that closes or references an issue: `refiere` has to read
 // the whole body, so a body that is not normalized takes seconds, and the verdict is the "neither closes nor references" error.
@@ -403,6 +407,9 @@ lc_case nested-details-in-main-block-passes; tap_check $? "nested-details-in-mai
 lc_case red-commit-not-hex-main-and-extra-give-one-error; tap_check $? "red-commit-not-hex-main-and-extra-give-one-error"
 lc_case red-commit-not-hex-main-and-extra-not-in-pr-show-both; tap_check $? "red-commit-not-hex-main-and-extra-not-in-pr-show-both"
 lc_case list-commits-api-error-is-reported; tap_check $? "list-commits-api-error-is-reported"
+lc_case title-in-prose-with-no-tests-passes; tap_check $? "title-in-prose-with-no-tests-passes"
+lc_case title-inline-with-no-tests-passes; tap_check $? "title-inline-with-no-tests-passes"
+lc_case title-in-fence-with-no-tests-passes; tap_check $? "title-in-fence-with-no-tests-passes"
 lc_case red-summary-inside-open-details-does-not-add-depth; tap_check $? "red-summary-inside-open-details-does-not-add-depth"
 lc_case details-mentioned-in-prose-does-not-open-depth; tap_check $? "details-mentioned-in-prose-does-not-open-depth"
 lc_case details-mentioned-in-no-tests-line-does-not-open-depth; tap_check $? "details-mentioned-in-no-tests-line-does-not-open-depth"

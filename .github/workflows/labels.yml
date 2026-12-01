@@ -172,10 +172,17 @@ jobs:
             // The structured red block of red.sh (ADR-002 D7/D9): the title, `red commit:` once (a hex sha) and, per group, `stack:`, `format:`
             // (junit: 2.0.0 removed tap, ADR-002 D8/D9) and under `failing cases:` at least one `- <file>::<name>`. Linear time like the helpers above: the lines are read
             // with string methods (no regex over the body), and the only regexes run on one trimmed line with a single quantifier.
-            const TITULO_ROJO = /<summary>(?:Red before implementing|Rojo antes de implementar)<\/summary>/i;
+            // The title counts only as a <summary> line, outside a code fence (the caller skips those).
+            // A mention later in the line — prose, or the tag inside backticks — is not a red block (issue #161):
+            // a docs PR that cites the title and says "no tests:" must not fail.
+            const esTituloRojo = l => {
+              const t = l.trim();
+              return /^<summary>(?:Red before implementing|Rojo antes de implementar)<\/summary>/i.test(t)
+                || /^<details\b[^>]*>\s*<summary>(?:Red before implementing|Rojo antes de implementar)<\/summary>/i.test(t);
+            };
             const leerBloqueRojo = t => {
               const ls = lineas(t), fence = enFence(ls);
-              const i = ls.findIndex((l, k) => !fence[k] && TITULO_ROJO.test(l));
+              const i = ls.findIndex((l, k) => !fence[k] && esTituloRojo(l));
               if (i < 0) return { found: false, errors: [] };
               const errs = new Set();
               let commits = 0, grupo = null, n = 0;
@@ -279,7 +286,7 @@ jobs:
                 }
                 // A red summary without its <details> opens one too (the main block is read the same way in leerBloqueRojo).
                 const [abre, cierra] = etiquetas(t);
-                prof = Math.max(0, prof + (abre || (prof === 0 && TITULO_ROJO.test(t) ? 1 : 0)) - cierra);
+                prof = Math.max(0, prof + (abre || (prof === 0 && esTituloRojo(t) ? 1 : 0)) - cierra);
               }
               if (noHex) errors.push('"red commit:" needs a hexadecimal sha (7 to 64 characters) on every line that has it, the main block and the extra <details> too.');
               if (shas.length) {
