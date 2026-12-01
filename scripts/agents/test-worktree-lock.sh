@@ -634,4 +634,80 @@ else
     tap_skip "$c" "no existe SKILL.es.md o proyecto chico"
   done
 fi
+
+# 8. El modelo de worktrees de ADR-008 (#378): el reviewer crea su worktree en <repo>-wt/review-<pr>-<sufijo> y lo borra con
+# `git worktree remove`; ningún skill, agente ni script del kit crea un worktree fuera de <repo>-wt (develop, <N>, <N>-test, review-*).
+# fuera_del_modelo <raiz>: deja en $out las líneas `archivo:línea: texto` con el comando `worktree add <destino>` cuyo destino no es
+# <repo>-wt/... ni la variable $WT o $TEST de prepare.sh. Une las líneas que terminan en \ y salta las banderas (-q, --detach, -b <rama>);
+# mira el destino, no la línea entera (un `# ver -wt/` al final o un "$WT" de segundo argumento no lo salvan). Una mención en prosa
+# ("`worktree add`" de una regla) no es un comando. Recorre todo el repo menos .git, docs/decisions (historia) y los test-* / test_*
+# (crean worktrees sueltos de prueba). find -exec y awk terminan siempre con 0 (con LC_ALL=C: el corpus de red.sh trae bytes que no son UTF-8).
+AWK_MODELO='
+function mira(l, n,   r) {
+  if (l !~ /worktree add +[^ `]/) return
+  r = l; sub(/^.*worktree add/, "", r)
+  while (match(r, /^ +(-b +[^ ]+|--?[A-Za-z][A-Za-z-]*)/)) r = substr(r, RLENGTH + 1)
+  if (r ~ /^ *"?\$(WT|TEST)"?( |$)/ || r ~ /^ *"?[^" ]*-wt\// || r ~ /^ *"\$\(dirname "\$[a-z]+"\)\/\$\(basename "\$[a-z]+"\)-wt\//) return
+  print FILENAME ":" n ": " l
+}
+FNR == 1 { acum = ""; ini = 1 }
+{ if (acum == "") ini = FNR; acum = acum $0
+  if (acum ~ /\\$/) { sub(/\\$/, " ", acum); next }
+  mira(acum, ini); acum = "" }
+END { if (acum != "") mira(acum, ini) }'
+fuera_del_modelo() {
+  out=$(find "$1" \( -name .git -o -path '*/docs/decisions' \) -prune -o -type f ! -name 'test-*' ! -name 'test_*' ! -name '*.pyc' -exec env LC_ALL=C awk "$AWK_MODELO" {} +)
+}
+if [ "$CHICO" = 1 ]; then
+  for c in "reviewer: el worktree de revisión va en <repo>-wt/review-<pr>-<sufijo>" "reviewer: borra su worktree de revisión con git worktree remove" "reviewer (es): el worktree de revisión va en <repo>-wt/review-<pr>-<sufijo>" "reviewer (es): borra su worktree de revisión con git worktree remove"; do
+    tap_skip "$c" "$SIN"
+  done
+else
+  mencion .claude/agents/reviewer.md "-wt/review-<pr>-<suffix>" "-wt/review-<pr>-<sufijo>"; tap_check $? "reviewer: el worktree de revisión va en <repo>-wt/review-<pr>-<sufijo>"
+  mencion .claude/agents/reviewer.md "git worktree remove" "git worktree remove"; tap_check $? "reviewer: borra su worktree de revisión con git worktree remove"
+  if [ -f "$RAIZ/.claude/i18n/agents/reviewer.es.md" ]; then
+    grep -qF -- "-wt/review-<pr>-<sufijo>" "$RAIZ/.claude/i18n/agents/reviewer.es.md"; tap_check $? "reviewer (es): el worktree de revisión va en <repo>-wt/review-<pr>-<sufijo>"
+    grep -qF -- "git worktree remove" "$RAIZ/.claude/i18n/agents/reviewer.es.md"; tap_check $? "reviewer (es): borra su worktree de revisión con git worktree remove"
+  else
+    tap_skip "reviewer (es): el worktree de revisión va en <repo>-wt/review-<pr>-<sufijo>" "no existe .claude/i18n/agents/reviewer.es.md en este proyecto"
+    tap_skip "reviewer (es): borra su worktree de revisión con git worktree remove" "no existe .claude/i18n/agents/reviewer.es.md en este proyecto"
+  fi
+fi
+fuera_del_modelo "$RAIZ"
+[ -z "$out" ]; tap_check $? "kit: ningún skill, agente ni script crea un worktree fuera de <repo>-wt"
+# El escáner mismo: un árbol falso con worktrees fuera del modelo, otros dentro y un test suelto.
+mkdir -p "$TMP/falso/.claude/agents" "$TMP/falso/.claude/skills/x" "$TMP/falso/scripts/agents" "$TMP/falso/docs/agents"
+printf 'git worktree add --detach "$(dirname "$r")/$(basename "$r")-review-1-a" ref\n' >"$TMP/falso/.claude/agents/al-lado.md"
+printf 'git worktree add --detach "${TMPDIR:-/tmp}/rev" ref\n' >"$TMP/falso/.claude/skills/x/tmp.sh"
+printf 'git worktree add -q "$WT" "$RAMA"\ngit worktree add -q --detach "$TEST" "$punta"\n' >"$TMP/falso/scripts/agents/prepare.sh"
+printf 'git worktree add --detach "$(dirname "$m")/$(basename "$m")-wt/review-1-a" ref\n' >"$TMP/falso/docs/agents/bien.md"
+printf 'git worktree add -q -b x "$TMP/suelto"\n' >"$TMP/falso/scripts/agents/test-algo.sh"
+printf 'el lock de `.git/config` en `worktree add` o en un `git worktree`\n' >"$TMP/falso/.claude/agents/prosa.md"
+mkdir -p "$TMP/falso/profiles/p"
+printf 'git worktree add /tmp/x # ver ../repo-wt/\n' >"$TMP/falso/.claude/skills/x/coment.sh"
+printf 'git worktree add "$(mktemp -d)" "$WT"\n' >"$TMP/falso/.claude/skills/x/mezcla.sh"
+printf 'git worktree add --detach \\\n  "$(dirname "$r")/x" ref\n' >"$TMP/falso/.claude/skills/x/barra.sh"
+printf 'git worktree add /tmp/p\n' >"$TMP/falso/profiles/p/crea.sh"
+printf 'git worktree add -q -b x \\\n  "$WT" origin/main\n' >"$TMP/falso/.claude/skills/x/barra-bien.sh"
+fuera_del_modelo "$TMP/falso"
+grep -qF -- "al-lado.md" <<<"$out"; tap_check $? "escáner: un worktree al lado del repo es del modelo afuera"
+grep -qF -- "tmp.sh" <<<"$out"; tap_check $? "escáner: un worktree en TMPDIR es del modelo afuera"
+! grep -qE -- "prepare.sh|bien.md|test-algo.sh" <<<"$out"; tap_check $? "escáner: lo que va a <repo>-wt, a las variables de prepare.sh o está en un test no es del modelo afuera"
+! grep -qF -- "prosa.md" <<<"$out"; tap_check $? "escáner: una mención en prosa de worktree add no es un comando"
+grep -qF -- "coment.sh" <<<"$out"; tap_check $? "escáner: un comentario con -wt/ al final no salva a un worktree afuera"
+grep -qF -- "mezcla.sh" <<<"$out"; tap_check $? "escáner: la variable del modelo como segundo argumento no salva a un worktree afuera"
+grep -qF -- "barra.sh" <<<"$out"; tap_check $? "escáner: un destino en la línea de continuación se mira"
+grep -qF -- "crea.sh" <<<"$out"; tap_check $? "escáner: un worktree creado fuera de .claude, scripts y docs/agents se mira"
+! grep -qF -- "barra-bien.sh" <<<"$out"; tap_check $? "escáner: una continuación que va a la variable del modelo no se marca"
+# review-pr dice cómo hallar el checkout principal (un worktree como <repo>-wt/375 no es el <repo>).
+if [ "$CHICO" = 1 ]; then
+  tap_skip "review-pr: halla el checkout principal con worktree list --porcelain" "$SIN"
+else
+  grep -qF -- "worktree list --porcelain" "$RAIZ/.claude/skills/review-pr/SKILL.md"; tap_check $? "review-pr: halla el checkout principal con worktree list --porcelain"
+fi
+if [ -f "$RAIZ/.claude/skills/review-pr/SKILL.es.md" ]; then
+  grep -qF -- "worktree list --porcelain" "$RAIZ/.claude/skills/review-pr/SKILL.es.md"; tap_check $? "review-pr (es): halla el checkout principal con worktree list --porcelain"
+else
+  tap_skip "review-pr (es): halla el checkout principal con worktree list --porcelain" "no existe .claude/skills/review-pr/SKILL.es.md en este proyecto"
+fi
 tap_done
