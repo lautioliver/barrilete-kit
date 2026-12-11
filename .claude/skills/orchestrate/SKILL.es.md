@@ -54,7 +54,7 @@ Con un `bk` sin tareas (no tiene `bk tasks`), seguilo con `bk ls` y leé su resu
 
 Un agente `bk` cuenta para los 3 hasta que su tarea esté en un estado terminal, o, sin tareas, hasta que `bk ls` lo muestre terminado (no solo hasta que su PR esté abierto: sigue con el CI, la retro y las preguntas).
 
-**Cuando un agente `bk` pregunta** (texto, permiso o cuestionario; su tarea está en `waiting`, o `bk ls` lo muestra esperando), mostrá en tu chat la pregunta y sus opciones. La persona contesta con `! bk say <agente> "…"` (o `bk say <agente> <n>` para la opción `n` de un cuestionario). **Vos nunca mandás una aprobación.**
+**Cuando un agente `bk` pregunta** (texto, permiso o cuestionario; su tarea está en `waiting`, o `bk ls` lo muestra esperando), mostrá en tu chat la pregunta y sus opciones (kit/ADR-004, enmienda 2026-12-11). Una pregunta de texto la podés contestar vos con `bk say <agente> "…"` (sale marcada `[de <vos>]`); si pide algo que AGENTS.md manda consultar (aprobar, publicar, mergear, alcance, un ADR o una regla), mandá lo que conteste la persona, no lo decidas vos. Un menú (cuestionario o permiso), la confianza en la carpeta o un plan esperando el sí los contesta la persona en la ventana del agente o con `bk say <agente> <n>` desde una terminal aparte: `bk` te los rechaza a vos, también con `! bk say`. **Vos nunca mandás una aprobación.**
 
 | `result` | Qué hacés |
 |---|---|

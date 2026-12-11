@@ -63,3 +63,14 @@ By lautioliver/barrilete-kit#263, decided by @lautioliver in the chat. **D1's ro
 ## Amendment 2026-11-16
 
 By lautioliver/barrilete-kit#330 (PR #332), decided by @lautioliver in the chat. **D3 changes only for projects with `"agent_branch_type": true`** in `.agent-kit.json`: the PR of a `bk` agent is searched with both forms, `gh pr list --search 'head:claude/<n>-'` and `--search 'head:claude/<type>/<n>-'`, because an issue without a `type:` label and branches from before the option keep `claude/<n>-…`, and `head:` matches by prefix. Without the option D3 does not change. The accepted text above is not rewritten.
+
+## Amendment 2026-12-11
+
+By lautioliver/barrilete-kit#387 and lautioliver/barrilete-workspace#145 (PR lautioliver/barrilete-workspace#146), decided by @lautioliver in the chat. The idea is to run everything from a single session, the orchestrator's chat. **D4 changes:**
+
+- **An agent writes to another session with `bk say`.** The orchestrator included. The message arrives prefixed with the mark `[de <who>]` and does not ask for the person's confirmation.
+- **It can answer another agent's text questions.** If the question asks for something AGENTS.md says needs the person (approving, publishing, merging, widening the scope, an ADR or a rule), the orchestrator does not decide it: it shows it in its chat and sends what the person answered with `bk say`.
+- **Still the person's:** menus (questionnaire or permission, even when the answer is a number), trusting the folder and a plan waiting for the yes. `bk` refuses them to an agent, and also refuses `--now`, a `bk say` with no target, the agent's own session and another machine. The person answers them in the agent's window, or with `bk say` from a separate terminal, with their confirmation.
+- **`! bk say` inside the chat counts as an agent:** it goes out marked and without confirmation, so it no longer answers a menu.
+
+What does not change: the orchestrator never sends an approval for the person. The discarded alternative "The orchestrator answers the questions of `bk` agents" stays discarded for everything the person decides. It needs a `bk` that tells a person from an agent (barrilete-workspace since #146); with one that denies `bk say` to agents, D4 stays as it was. The accepted text above is not rewritten.

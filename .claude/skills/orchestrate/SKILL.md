@@ -54,7 +54,7 @@ With a `bk` without tasks (it has no `bk tasks`), follow it with `bk ls` and rea
 
 A `bk` agent counts toward the 3 until its task is in a terminal state, or, without tasks, until `bk ls` shows it finished (not only until its PR is open: it keeps working on CI, the retro and questions).
 
-**When a `bk` agent asks** (text, permission or questionnaire; its task is `waiting`, or `bk ls` shows it waiting), show the question and its options in your chat. The person answers with `! bk say <agent> "…"` (or `bk say <agent> <n>` for option `n` of a questionnaire). **You never send an approval yourself.**
+**When a `bk` agent asks** (text, permission or questionnaire; its task is `waiting`, or `bk ls` shows it waiting), show the question and its options in your chat (kit/ADR-004, amendment 2026-12-11). You can answer a text question yourself with `bk say <agent> "…"` (it goes out marked `[de <you>]`); if it asks for something AGENTS.md says to consult (approving, publishing, merging, scope, an ADR or a rule), send what the person answers, do not decide it. A menu (questionnaire or permission), trusting the folder or a plan waiting for the yes is answered by the person in the agent's window or with `bk say <agent> <n>` from a separate terminal: `bk` refuses them to you, also with `! bk say`. **You never send an approval yourself.**
 
 | `result` | What you do |
 |---|---|
