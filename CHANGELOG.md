@@ -6,6 +6,10 @@ Cambios de la plantilla por versión. `scripts/update.py` muestra las secciones 
 
 ## [Sin publicar]
 
+### Cambiado
+
+- **Los agentes se escriben con `bk say`** (#387, decidido por @lautioliver en el chat; enmienda de ADR-004 D4). Con un `bk` que distingue a una persona de un agente (barrilete-workspace#146), el orquestador puede escribirle a otro agente y contestar sus preguntas de texto; el mensaje sale marcado `[de <quien>]`. Los menús, permisos, la confianza en la carpeta y los planes siguen siendo de la persona, y `! bk say` en el chat cuenta como agente. `orchestrate` y el contrato de subagentes lo dicen.
+
 ## [2.2.0] - 2026-12-01
 
 ### Agregado

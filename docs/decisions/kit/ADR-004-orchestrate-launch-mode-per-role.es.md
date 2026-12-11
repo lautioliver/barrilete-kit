@@ -63,3 +63,14 @@ Por lautioliver/barrilete-kit#263, decidido por @lautioliver en el chat. **La ta
 ## Enmienda 2026-11-16
 
 Por lautioliver/barrilete-kit#330 (PR #332), decidido por @lautioliver en el chat. **D3 cambia solo en los proyectos con `"agent_branch_type": true`** en `.agent-kit.json`: el PR de un agente `bk` se busca con las dos formas, `gh pr list --search 'head:claude/<n>-'` y `--search 'head:claude/<type>/<n>-'`, porque un issue sin label `type:` y las ramas de antes de la opción quedan en `claude/<n>-…`, y `head:` busca por prefijo. Sin la opción, D3 no cambia. El texto aceptado de arriba no se reescribe.
+
+## Enmienda 2026-12-11
+
+Por lautioliver/barrilete-kit#387 y lautioliver/barrilete-workspace#145 (PR lautioliver/barrilete-workspace#146), decidido por @lautioliver en el chat. La idea es manejar todo desde una sola sesión, el chat del orquestador. **D4 cambia:**
+
+- **Un agente le escribe a otra sesión con `bk say`.** El orquestador incluido. El mensaje llega con la marca `[de <quien>]` adelante y no pide la confirmación de la persona.
+- **Puede contestar las preguntas de texto de otro agente.** Si la pregunta pide algo que según AGENTS.md hay que consultar con la persona (aprobar, publicar, mergear, ampliar el alcance, un ADR o una regla), el orquestador no lo decide: la muestra en su chat y manda con `bk say` lo que la persona contestó.
+- **Siguen siendo de la persona** los menús (cuestionario o permiso, aunque la respuesta sea un número), la confianza en la carpeta y un plan esperando el sí. `bk` se los rechaza a un agente, y también rechaza `--now`, un `bk say` sin destino, la propia sesión y otra máquina. La persona los contesta en la ventana del agente o con `bk say` desde una terminal aparte, con su confirmación.
+- **`! bk say` dentro del chat cuenta como agente:** sale marcado y sin confirmación, así que ya no sirve para contestar un menú.
+
+Lo que no cambia: el orquestador nunca manda una aprobación por la persona. La alternativa descartada «El orquestador contesta las preguntas de los agentes `bk`» sigue descartada para todo lo que decide la persona. Requiere un `bk` que distinga a una persona de un agente (barrilete-workspace desde #146); con uno que le niega `bk say` a los agentes, D4 sigue como estaba. El texto aceptado de arriba no se reescribe.
