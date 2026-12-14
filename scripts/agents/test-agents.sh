@@ -564,6 +564,7 @@ except Exception as e:
   git -C "$m" reset -q --hard HEAD^
 }
 [ "$(tipo_sensible .claude/skills/orchestrate/routing.py)" = agents ]; tap_check $? "agents: un cambio en .claude/skills/orchestrate/ se marca como sensible (agents)"
+[ "$(tipo_sensible .claude/skills/encargado/SKILL.md)" = agents ]; tap_check $? "agents: un cambio en .claude/skills/encargado/ se marca como sensible (agents)"
 [ "$(tipo_sensible .claude/agents/implementer.md)" = agents ]; tap_check $? "agents: un cambio en .claude/agents/ se marca como sensible (agents)"
 [ "$(tipo_sensible docs/agents/subagent-contract.md)" = agents ]; tap_check $? "agents: un cambio en docs/agents/subagent-contract.md se marca como sensible (agents)"
 [ "$(tipo_sensible docs/agents/subagent-contract.es.md)" = agents ]; tap_check $? "agents: un cambio en docs/agents/subagent-contract.es.md se marca como sensible (agents)"

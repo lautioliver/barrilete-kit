@@ -17,10 +17,10 @@ Orca wakes you when the person writes, or when one of your workers reports (`wor
 
 1. The project must be registered in Orca: `orca repo show --environment local --repo path:<root>`. If it is not, tell the person (Orca unregisters a repo when its last workspace is deleted from the UI) and stop.
 2. `cd <root> && .claude/skills/project-status/available.sh`. Only issues under **"Can be started now"** are launched, even if the person names another one (tell them why).
-3. **Free places.** The cap of 3 is shared with `/orchestrate` and `bk` (D3): every implementer holds the lock of its worktree, so for each folder of `<repo>-wt/` (next to `<root>`) run `scripts/agents/worktree-lock.sh status <folder>` and count the `held:` ones. Free places = 3 − held. With none, say so and propose nothing.
+3. **Free places.** The cap of 3 is shared with `/orchestrate` and `bk` (D3): every implementer holds the lock of its worktree, so for each worktree under `<repo>-wt/` (next to `<root>`; only the paths `git -C <root> worktree list --porcelain` reports, not loose folders) run `scripts/agents/worktree-lock.sh status <worktree>` and count the `held:` ones. Free places = 3 − held. With none, say so and propose nothing. Count again right before each launch (step 2), relaunches included: the "yes" can come late, and others may have taken places since.
 4. For each candidate, in order, up to the free places: `.claude/skills/orchestrate/routing.py <n>` prints the model and the `reason` (Haiku → role `implementer-light`; Sonnet → `implementer`). Do not change the rule by eye.
-5. **Provider and model per role** (D11, only that column of `roles.yml`): the role's line in `<root>/.barrilete/roles.yml` (`<role>: <provider>/<model> [mode]`; ignore the mode); without it, the active profile of `bk profile` (the line with `●`); without `bk`, `claude` and the model `routing.py` gave (`sonnet` for `reviewer`).
-6. Show a table (issue, title, role, provider/model, `reason`) and say that each PR gets a `reviewer` (provider/model from step 5). Wait for the "yes". The person can drop issues or switch one to Sonnet (to Haiku only if `routing.py` allows it). That "yes" covers the batch and its reviews; anything else (a relaunch, another round) is a new batch.
+5. **Model per role** (D11: only the model of `roles.yml`): the role's line in `<root>/.barrilete/roles.yml` (`<role>: <provider>/<model> [mode]`; ignore the mode); without it, the active profile of `bk profile` (the line with `●`); without `bk`, the model `routing.py` gave (`sonnet` for `reviewer`). Workers are always `--agent claude`: the lock was verified only with a Claude worker (its owner is the worker's `claude`). If the role's provider is not `claude`, tell the person and do not launch that role.
+6. Show a table (issue, title, role, model, `reason`) and say that each PR gets a `reviewer` (model from step 5). Wait for the "yes". The person can drop issues or switch one to Sonnet (to Haiku only if `routing.py` allows it). That "yes" covers the batch and its reviews; anything else (a relaunch, another round) is a new batch. Write the approved issues in `MEMORY.md` as pending until each one is launched.
 
 ## 2. Launch, one issue at a time
 
@@ -28,14 +28,15 @@ Orca wakes you when the person writes, or when one of your workers reports (`wor
 cd <root>
 .claude/skills/implement-issue/prepare.sh <n> --worktree    # with BK_HUMAN=<login of the person> if `gh api user` fails (an App token)
 scripts/agents/worktree-lock.sh handoff <worktree>         # handed-off: <token>
-orca orchestration worker-start --environment local --worktree path:<worktree> --agent <provider> --model <model> --spec-file <spec>
+orca orchestration worker-start --environment local --worktree path:<worktree> --agent claude --model <model> --spec-file <spec>
 ```
 
-- `prepare.sh` validates, assigns, creates or switches the ADR-008 worktree (`Worktree:` and `PR base:` in its output) and takes its lock as you. Issues that share a worktree (`develop/`, or the same epic `<N>/`) go one at a time: it refuses with 75 while a worker holds it, so leave the next one for when that worker settles.
-- `handoff` passes the lock to your worker (D8). Never `--name` with `path:`: Orca refuses it.
+- `prepare.sh` validates, assigns, creates or switches the ADR-008 worktree (`Worktree:` and `PR base:` in its output) and takes its lock as you.
+- **One live issue per worktree.** Issues that share one (`develop/`, or the same epic `<N>/`) never go in the same turn: until the worker claims the lock, it is still yours, and a second `prepare.sh` of yours would take it back and switch the branch under that worker. Leave the next one pending in `MEMORY.md` and launch it when that worker settles.
+- `handoff` passes the lock to your worker (D8). Launch only if it printed `handed-off: <token>`; anything else (`free`, `stale`, `held: …`) means the lock is not yours to pass: undo as below and tell the person. Never `--name` with `path:`: Orca refuses it.
 - The spec (a file outside the repo, e.g. in `$TMPDIR`) says: issue `#<n>`, worktree, `BASE=<PR base>`, role and its rules; its first step, `cd <worktree> && WORKTREE_LOCK_HANDOFF=<token> scripts/agents/worktree-lock.sh claim <worktree>`; that it follows `implement-issue` (`<worktree>/.claude/skills/implement-issue/SKILL.md`) up to the PR with CI green, asks with `orca orchestration ask` and closes as its "Close the task" says (`worker-done.sh`, release first). For `implementer-light`, also: if `agents_map.py` flags sensitive paths or the issue has `business-logic`, stop and close with `escalate "<reason>"`.
 - **If the start fails**, undo it: `scripts/agents/worktree-lock.sh release <worktree>` (you are still the owner), `gh issue edit <n> --remove-assignee <login>`, tell the person. Do not retry on your own.
-- Write the dispatch in `MEMORY.md` and end your turn.
+- Write the dispatch in `MEMORY.md` (and take its issue off the pending ones), launch the other approved issues that can go now, and end your turn.
 
 ## 3. When a worker wakes you
 
@@ -49,16 +50,18 @@ First, for an implementer's worktree: `scripts/agents/worktree-lock.sh status <w
 | `pr` / `blockers` (reviewer) | Read the file of `--report-path` and show the person the findings and the draft. Publish (`gh pr review <pr> --comment --body-file <file>`) only with their "yes", never `--approve`. With blockers, propose a round (a new batch) or hand it to the person: one extra round per PR at most. |
 | outcome `failed` without a result, or `escalation` | `worker-show`, the lock status, and tell the person. |
 
+When an implementer settles, launch the next pending issue of the approved batch, if any, as step 2 says (counting the free places again).
+
 An `ask` from a worker: answer with `orca orchestration reply --id <message id> --body "<answer>"` only if the answer is written in the issue, its epic, an ADR or the docs. Otherwise ask the person and pass their words on. Never answer for them anything under "Must ask first" of `AGENTS.md`.
 
 ## 4. Launch a review
 
-A reviewer has no issue for `prepare.sh` and does not start in `<root>` (D11). Create its worktree as `.claude/agents/reviewer.md` does, with a new `<suffix>`:
+A reviewer has no issue for `prepare.sh` and does not start in `<root>` (D11). It runs the kit scripts from `<root>`, so `<root>` has to be trusted: after `git -C <root> fetch -q origin <base>`, `git -C <root> rev-parse HEAD` must equal `origin/<base>` and `git -C <root> status --porcelain` must be empty. If not, do not launch the review: tell the person (the main checkout is theirs; you do not switch or pull it). Then create its worktree as `.claude/agents/reviewer.md` does, with a new `<suffix>`:
 
 ```bash
 git -C <root> fetch -q origin "+pull/<pr>/head:refs/review/<pr>-<suffix>"
 git -C <root> worktree add --detach "$(dirname <root>)/$(basename <root>)-wt/review-<pr>-<suffix>" refs/review/<pr>-<suffix>
-orca orchestration worker-start --environment local --worktree path:<that folder> --agent <provider> --model <model> --spec-file <spec>
+orca orchestration worker-start --environment local --worktree path:<that folder> --agent claude --model <model> --spec-file <spec>
 ```
 
 The spec carries the rules of `reviewer.md`, because the worker does not load it: PR `#<pr>`, `<root>` as the trusted checkout, that it follows `<root>/.claude/skills/review-pr/SKILL.md` and runs the kit scripts (`red.sh`, `agents_map.py`, `retro.sh`, `worker-done.sh`) from `<root>`, never publishes (the draft goes to a file outside its worktree, passed with `--report-path`), asks with `orca orchestration ask`, removes its worktree and its ref when done, and closes as review-pr's "Close the task (Orca workers)" says. If the start fails, remove the worktree and the ref yourself and tell the person.

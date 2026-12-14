@@ -208,6 +208,7 @@ They live in `.claude/skills/`.
 | 👀 | `/review-pr <n>` | A review focused on what's specific to the project: business rules, ADRs, glossary and context crossings, autonomy, docs, tests and sensitive paths. Never approves. |
 | 📊 | `/project-status` | An on-the-spot summary (version, work, epics, PRs, debt, decisions, migrations) and "what can I work on now?". |
 | 🎛️ | `/orchestrate` | Splits up to 3 available issues among agents working in parallel, each launched as a subagent or as a `bk` agent in its own tmux window per `roles.yml` (kit/ADR-004; Haiku or Sonnet per `routing.py`, Sonnet reviews), each in its own worktree, and gathers PRs, questions and escalations in a single message. Never merges or posts without confirmation. |
+| 🧑‍✈️ | `encargado` | The chat of an Orca bot «Encargado <project>» (kit/ADR-009): proposes a batch, and with your "yes" starts Orca workers that implement and review in the kit's worktrees, sharing the cap of 3 with `/orchestrate`. Wakes up with their reports, never polls, never merges or publishes without confirmation. |
 | 🔁 | `/improve-skills` | Gathers retros and objective signals (CI failures on agent branches, reverts) and proposes skill changes in a PR. Never loosens controls. |
 | 🌿 | `git-workflow` | Branches, commits and PRs. |
 | 👥 | `/add-member`, `/remove-member` | Add, edit, pause or remove the team members who receive issues. |
@@ -300,7 +301,7 @@ The prose language is chosen with `--lang en|es` (default `en`; it combines with
 | Docs | hub with `reference/`, `development/`, `guides/` | one architecture file plus the ADRs |
 | GitHub conventions | document with options and decisions | a single page with the rules |
 | Autonomy and sensitive paths | `AGENTS.md` + `docs/agents-map.json` | all in `AGENTS.md`, with the migrations checklist |
-| Left out | | epics and `plan-feature`, `review-pr`, `project-status`, blockers, labeler, issue forms, releases mode, subagents and `orchestrate` |
+| Left out | | epics and `plan-feature`, `review-pr`, `project-status`, blockers, labeler, issue forms, releases mode, subagents, `orchestrate` and `encargado` |
 
 The small mode keeps only the README in the chosen language (English by default; `--lang es` keeps the Spanish one).
 

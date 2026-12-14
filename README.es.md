@@ -210,6 +210,7 @@ Viven en `.claude/skills/`.
 | 👀 | `/review-pr <n>` | Revisión con foco en lo propio del proyecto: reglas de negocio, ADRs, glosario y cruces de contextos, autonomía, docs, tests y rutas sensibles. No aprueba. |
 | 📊 | `/project-status` | Resumen generado en el momento (versión, trabajo, épicas, PRs, deuda, decisiones, migraciones) y "¿qué puedo hacer ahora?". |
 | 🎛️ | `/orchestrate` | Reparte hasta 3 issues disponibles entre agentes en paralelo, cada uno lanzado como subagente o como agente `bk` en su ventana de tmux según `roles.yml` (kit/ADR-004; Haiku o Sonnet según `routing.py`, Sonnet revisa), cada uno en su worktree, y junta PRs, consultas y escalados en un solo mensaje. No mergea ni publica sin confirmación. |
+| 🧑‍✈️ | `encargado` | El chat de un bot de Orca «Encargado <proyecto>» (kit/ADR-009): propone una tanda y, con tu "sí", lanza workers de Orca que implementan y revisan en los worktrees del kit, compartiendo el tope de 3 con `/orchestrate`. Se despierta con sus reportes, nunca hace polling, nunca mergea ni publica sin confirmación. |
 | 🔁 | `/improve-skills` | Junta las retros y las señales objetivas (fallas de CI en ramas de agentes, reverts) y propone ajustes a las skills en un PR. Nunca afloja controles. |
 | 🌿 | `git-workflow` | Ramas, commits y PRs. |
 | 👥 | `/add-member`, `/remove-member` | Agregar, editar, pausar o quitar integrantes del equipo que recibe los issues. |
@@ -302,7 +303,7 @@ El idioma de la prosa se elige con `--lang en|es` (por defecto `en`, combina con
 | Docs | hub con `reference/`, `development/`, `guides/` | un archivo de arquitectura y los ADRs |
 | Convención de GitHub | documento con opciones y decisiones | una página con las reglas |
 | Autonomía y rutas sensibles | `AGENTS.md` + `docs/agents-map.json` | todo en `AGENTS.md`, con la checklist de migraciones |
-| No trae | | épicas y `plan-feature`, `review-pr`, `project-status`, bloqueos, labeler, formularios de issue, modo releases, subagentes y `orchestrate` |
+| No trae | | épicas y `plan-feature`, `review-pr`, `project-status`, bloqueos, labeler, formularios de issue, modo releases, subagentes, `orchestrate` y `encargado` |
 
 El modo chico deja solo el README en el idioma elegido (en inglés por defecto; `--lang es` deja el español).
 
