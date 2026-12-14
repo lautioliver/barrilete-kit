@@ -64,11 +64,11 @@ recibio --subject "escalate: toca auth"; tap_check $? "escalate: el subject llev
 recibio --outcome failed; tap_check $? "escalate: outcome failed"
 
 # Sin IDs de Orca no es un worker: no llama a orca ni a bk (el cierre de hoy, bk done, no cambia).
-: >"$LOG"; : >"$LOG.bk"; tap_run out 64 "$DONE" --body "x. y. z." pr 412
+: >"$LOG"; : >"$LOG.bk"; tap_run out 64 "$DONE" --from orca_session_id:w1 --body "x. y. z." pr 412
 [ "$TAP_RC" = 64 ]; tap_check $? "sin ids: termina con 64"
 [ ! -s "$LOG" ]; tap_check $? "sin ids: no llama a orca"
 export BK_TASK_DIR="$TMP/tarea"
-: >"$LOG"; : >"$LOG.bk"; tap_run out 64 "$DONE" --body "x. y. z." pr 412
+: >"$LOG"; : >"$LOG.bk"; tap_run out 64 "$DONE" --from orca_session_id:w1 --body "x. y. z." pr 412
 [ ! -s "$LOG" ]; tap_check $? "sin ids con BK_TASK_DIR: no llama a orca"
 [ ! -s "$LOG.bk" ]; tap_check $? "sin ids con BK_TASK_DIR: no llama a bk"
 unset BK_TASK_DIR
