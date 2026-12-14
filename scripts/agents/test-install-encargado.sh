@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2154,SC2319  # out lo asigna tap_run; el $? de una aserción es el de la aserción
+# Tests de scripts/agents/install-encargado.sh: instala el encargado en la casa de un bot de Orca (ADR-009 D7, D9, #394).
+# Todo pasa en carpetas temporales: una casa de bot falsa y un checkout falso con la skill y guardrails.py del kit.
+# La ruta del checkout lleva un espacio y un apóstrofo, para probar las comillas del hook.
+# Uso: bash scripts/agents/test-install-encargado.sh
+set -uo pipefail
+RAIZ=$(cd "$(dirname "$0")/../.." && pwd)
+# shellcheck source=/dev/null
+. "$RAIZ/scripts/agents/tap.sh"
+tap_begin "$0"
+INST="$RAIZ/scripts/agents/install-encargado.sh"
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/test-install-encargado-XXXXXX")
+TMP=$(cd "$TMP" && pwd -P)
+# shellcheck disable=SC2016  # se expande al salir, no ahora
+tap_at_exit 'chmod -R u+w "$TMP"; rm -rf "$TMP"'
+
+# Un checkout del proyecto: un repo git con la skill encargado y guardrails.py del kit.
+REPO="$TMP/mi proyecto o'neil"
+mkdir -p "$REPO/.claude/skills" "$REPO/scripts/agents"
+cp -R "$RAIZ/.claude/skills/encargado" "$REPO/.claude/skills/encargado"
+cp "$RAIZ/scripts/agents/guardrails.py" "$REPO/scripts/agents/guardrails.py"
+git -C "$REPO" init -q
+
+# nueva_casa <dir>: una casa de bot como la que crea Orca (bot.json, SOUL.md, AGENTS.md, CLAUDE.md y los symlinks de skills).
+nueva_casa() {
+  mkdir -p "$1/skills" "$1/memory" "$1/.claude" "$1/.agents"
+  ln -s "$1/skills" "$1/.claude/skills"
+  ln -s "$1/skills" "$1/.agents/skills"
+  printf '{"id":"x","name":"Encargado prueba","agent":"claude"}\n' >"$1/bot.json"
+  printf '# Encargado prueba\n\nLo que escribió la persona.\n' >"$1/SOUL.md"
+  printf 'agents de orca\n' >"$1/AGENTS.md"
+  printf 'claude de orca\n' >"$1/CLAUDE.md"
+}
+GUARD="$REPO/scripts/agents/guardrails.py"
+
+# Instala en una casa nueva: la skill, la sección de SOUL.md y el hook de guardrails.
+CASA="$TMP/casa"
+nueva_casa "$CASA"
+printf '{"_mio": 1, "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "echo otro"}]}]}}\n' >"$CASA/.claude/settings.json"
+tap_run out 0 "$INST" --home "$CASA" --root "$REPO" --project demo
+[ "$TAP_RC" = 0 ]; tap_check $? "instala: termina con 0" "$out"
+tap_run out 0 python3 -c 'import os,sys; a,b=sys.argv[1:]; print(os.path.isfile(b) and open(a,"rb").read()==open(b,"rb").read())' "$REPO/.claude/skills/encargado/SKILL.md" "$CASA/skills/encargado/SKILL.md"
+[ "$out" = True ]; tap_check $? "instala: copia la skill a skills/encargado"
+[ -f "$CASA/.claude/skills/encargado/SKILL.md" ]; tap_check $? "instala: la skill se ve por .claude/skills"
+grep -qF "Lo que escribió la persona." "$CASA/SOUL.md"; tap_check $? "instala: SOUL.md conserva lo que había"
+grep -qF "$REPO" "$CASA/SOUL.md"; tap_check $? "instala: SOUL.md nombra el checkout del proyecto"
+grep -qF "demo" "$CASA/SOUL.md"; tap_check $? "instala: SOUL.md nombra el proyecto"
+grep -qF "encargado" "$CASA/SOUL.md"; tap_check $? "instala: SOUL.md nombra la skill encargado"
+
+# hooks <settings.json>: una línea por comando de hook de PreToolUse con matcher Bash (vacío si el JSON no se lee).
+cat >"$TMP/hooks.py" <<'PY'
+import json, sys
+try:
+    data = json.load(open(sys.argv[1]))
+except Exception:
+    sys.exit(0)
+for entry in (data.get("hooks") or {}).get("PreToolUse") or []:
+    if entry.get("matcher") == "Bash":
+        for h in entry.get("hooks") or []:
+            print(h.get("command", "").replace("\n", " "))
+PY
+# cuenta <texto> <archivo>: cuántas líneas del archivo contienen el texto.
+cat >"$TMP/cuenta.py" <<'PY'
+import sys
+print(sum(sys.argv[1] in l for l in open(sys.argv[2], encoding="utf-8")))
+PY
+tap_run out 0 python3 "$TMP/hooks.py" "$CASA/.claude/settings.json"
+grep -qF "$GUARD" <<<"$out"; tap_check $? "instala: el hook de guardrails apunta a la ruta absoluta del checkout" "$out"
+grep -qF "echo otro" <<<"$out"; tap_check $? "instala: conserva los otros hooks del settings.json"
+tap_run out 0 python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("_mio"))' "$CASA/.claude/settings.json"
+[ "$out" = 1 ]; tap_check $? "instala: conserva las otras claves del settings.json"
+grep -qF '"Encargado prueba"' "$CASA/bot.json"; tap_check $? "instala: no toca AGENTS.md, CLAUDE.md ni bot.json" bot.json
+grep -qx 'agents de orca' "$CASA/AGENTS.md"; tap_check $? "instala: no toca AGENTS.md, CLAUDE.md ni bot.json" AGENTS.md
+grep -qx 'claude de orca' "$CASA/CLAUDE.md"; tap_check $? "instala: no toca AGENTS.md, CLAUDE.md ni bot.json" CLAUDE.md
+
+# Correrlo dos veces no duplica nada.
+tap_run out 0 "$INST" --home "$CASA" --root "$REPO" --project demo
+[ "$TAP_RC" = 0 ]; tap_check $? "dos veces: termina con 0" "$out"
+tap_run out 0 python3 "$TMP/hooks.py" "$CASA/.claude/settings.json"
+printf '%s\n' "$out" >"$TMP/hooks-2.txt"
+tap_run n 0 python3 "$TMP/cuenta.py" "$GUARD" "$TMP/hooks-2.txt"
+[ "$n" = 1 ]; tap_check $? "dos veces: un solo hook de guardrails" "hooks: $n"
+tap_run n 0 python3 "$TMP/cuenta.py" "$REPO" "$CASA/SOUL.md"
+[ "$n" = 1 ]; tap_check $? "dos veces: una sola sección en SOUL.md" "veces: $n"
+tap_run n 0 python3 "$TMP/cuenta.py" "Lo que escribió la persona." "$CASA/SOUL.md"
+[ "$n" = 1 ]; tap_check $? "dos veces: SOUL.md conserva lo que había una vez" "veces: $n"
+[ ! -e "$CASA/skills/encargado/encargado" ]; tap_check $? "dos veces: no anida la skill dentro de sí misma"
+
+# Si no puede escribir el settings.json, falla y no deja nada a medias: ni skill ni sección en SOUL.md.
+CASA2="$TMP/casa-ro"
+nueva_casa "$CASA2"
+cp "$CASA2/SOUL.md" "$TMP/soul-antes"
+chmod a-w "$CASA2/.claude"
+tap_run out 73 "$INST" --home "$CASA2" --root "$REPO" --project demo
+chmod u+w "$CASA2/.claude"
+[ "$TAP_RC" = 73 ]; tap_check $? "sin settings.json: termina con 73" "status $TAP_RC: $out"
+[ ! -e "$CASA2/skills/encargado" ]; tap_check $? "sin settings.json: no instala la skill"
+cmp -s "$TMP/soul-antes" "$CASA2/SOUL.md"; tap_check $? "sin settings.json: no toca SOUL.md"
+[ ! -e "$CASA2/.claude/settings.json" ]; tap_check $? "sin settings.json: no deja un settings.json"
+
+# Un settings.json que no es JSON: falla sin pisarlo y sin instalar nada.
+CASA3="$TMP/casa-json"
+nueva_casa "$CASA3"
+printf '{ esto no es json\n' >"$CASA3/.claude/settings.json"
+tap_run out 65 "$INST" --home "$CASA3" --root "$REPO" --project demo
+[ "$TAP_RC" = 65 ]; tap_check $? "settings.json roto: termina con 65" "status $TAP_RC: $out"
+grep -qxF '{ esto no es json' "$CASA3/.claude/settings.json"; tap_check $? "settings.json roto: no lo pisa"
+[ ! -e "$CASA3/skills/encargado" ]; tap_check $? "settings.json roto: no instala la skill"
+
+# --dry-run muestra qué haría y no escribe nada.
+CASA4="$TMP/casa-dry"
+nueva_casa "$CASA4"
+cp "$CASA4/SOUL.md" "$TMP/soul-dry-antes"
+tap_run antes 0 find "$CASA4" -print
+tap_run out 0 "$INST" --home "$CASA4" --root "$REPO" --project demo --dry-run
+[ "$TAP_RC" = 0 ]; tap_check $? "dry-run: termina con 0" "$out"
+grep -qF "$CASA4/.claude/settings.json" <<<"$out"; tap_check $? "dry-run: dice qué settings.json escribiría" "$out"
+grep -qF "$CASA4/skills/encargado" <<<"$out"; tap_check $? "dry-run: dice dónde copiaría la skill" "$out"
+tap_run despues 0 find "$CASA4" -print
+[ "$antes" = "$despues" ]; tap_check $? "dry-run: no crea ni borra archivos"
+[ ! -e "$CASA4/.claude/settings.json" ]; tap_check $? "dry-run: no escribe settings.json"
+cmp -s "$TMP/soul-dry-antes" "$CASA4/SOUL.md"; tap_check $? "dry-run: no toca SOUL.md"
+
+# Lo que no es una casa de bot o un checkout sin la skill: no escribe nada.
+mkdir "$TMP/no-casa"
+tap_run out 64 "$INST" --home "$TMP/no-casa" --root "$REPO" --project demo
+[ "$TAP_RC" = 64 ]; tap_check $? "sin bot.json: no es una casa de bot, termina con 64" "status $TAP_RC: $out"
+[ ! -e "$TMP/no-casa/skills" ]; tap_check $? "sin bot.json: no escribe nada"
+REPO2="$TMP/sin-skill"
+mkdir -p "$REPO2/scripts/agents"
+cp "$RAIZ/scripts/agents/guardrails.py" "$REPO2/scripts/agents/guardrails.py"
+git -C "$REPO2" init -q
+CASA5="$TMP/casa-sin-skill"
+nueva_casa "$CASA5"
+tap_run out 66 "$INST" --home "$CASA5" --root "$REPO2" --project demo
+[ "$TAP_RC" = 66 ]; tap_check $? "checkout sin la skill (modo --small): termina con 66" "status $TAP_RC: $out"
+[ ! -e "$CASA5/.claude/settings.json" ]; tap_check $? "checkout sin la skill: no escribe settings.json"
+
+tap_done
