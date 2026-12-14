@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed
+Accepted (2026-12-14). @lautioliver accepted it in the chat on 2026-12-14, D1 to D11 as they are in PR #396, including the agent's proposals listed below, with no changes.
 
 Origin: lautioliver/barrilete-kit#391, epic lautioliver/barrilete-kit#389, verification lautioliver/barrilete-kit#390 ([results](https://github.com/lautioliver/barrilete-kit/issues/390#issuecomment-7686660405)).
 
@@ -22,7 +22,7 @@ Decided by @lautioliver in the chat (2026-12-14), in the review of PR #396:
 - The encargado creates the reviewer's worktree; it amends ADR-008 D4 (D11).
 - When `implementer-light` returns `escalate`, the encargado asks the person before relaunching with `implementer` (D11).
 
-Proposed by the agent, to be confirmed in the review of the PR: that it also wakes when the person writes and reads the queue when a worker reports (D2, D4), the `path:` selector and the undo when a launch fails (D8), how the shared cap is counted (D3), the absolute path and fail-closed hook in the home (D9), how a worker closes (D10) and the role rules in the spec (D11).
+Proposed by the agent and confirmed by @lautioliver when accepting: that it also wakes when the person writes and reads the queue when a worker reports (D2, D4), the `path:` selector and the undo when a launch fails (D8), how the shared cap is counted (D3), the absolute path and fail-closed hook in the home (D9), how a worker closes (D10) and the role rules in the spec (D11).
 
 ## Context
 
@@ -81,9 +81,9 @@ Proposed by the agent, to be confirmed in the review of the PR: that it also wak
 
 ## Changes to other ADRs
 
-- **ADR-004:** gets an `## Amendment` when this ADR is accepted. The mode column of `roles.yml` does not change, and the encargado is another launcher that only reads the model per role (D11). D5 changes: the cap of 3 is shared with the encargado, and `/orchestrate` counts the held locks of `<repo>-wt/` as D3 says. `prepare.sh`'s lock keeps two agents out of the same worktree, whoever launched them.
+- **ADR-004:** gets an `## Amendment` (2026-12-14). The mode column of `roles.yml` does not change, and the encargado is another launcher that only reads the model per role (D11). D5 changes: the cap of 3 is shared with the encargado, and `/orchestrate` counts the held locks of `<repo>-wt/` as D3 says. `prepare.sh`'s lock keeps two agents out of the same worktree, whoever launched them.
 - **ADR unchanged: ADR-005.** It only applies to a session with `BK_TASK_DIR`. An Orca worker does not have it, so the hooks of ADR-005 write nothing (its D1), and it closes as D10 says.
-- **ADR-008:** gets an `## Amendment` when this ADR is accepted, only for D4: under the encargado, the encargado creates the review worktree (same name, place and ref) and the reviewer still removes it (D11). The rest does not change: `prepare.sh` still creates the worktrees with the same names and the same lock, and Orca only uses them through `path:` (D8). A worktree made by Orca (`new-child`, `~/orca/workspaces/…`) is not used.
+- **ADR-008:** gets an `## Amendment` (2026-12-14), only for D4: under the encargado, the encargado creates the review worktree (same name, place and ref) and the reviewer still removes it (D11). The rest does not change: `prepare.sh` still creates the worktrees with the same names and the same lock, and Orca only uses them through `path:` (D8). A worktree made by Orca (`new-child`, `~/orca/workspaces/…`) is not used.
 
 ## Rejected alternatives
 
@@ -103,4 +103,4 @@ Proposed by the agent, to be confirmed in the review of the PR: that it also wak
   - #393: the `encargado` skill (D2–D5, D8, D11).
   - #394: the installer in the bot's home, with guardrails (D7, D9).
   - #395: pilot and docs.
-  - `/orchestrate` counts the held locks for the shared cap (D3): an issue to open when this ADR is accepted.
+  - `/orchestrate` counts the held locks for the shared cap (D3): an issue to open after the merge.

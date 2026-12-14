@@ -2,7 +2,7 @@
 
 ## Estado
 
-Propuesto
+Aceptado (2026-12-14). @lautioliver lo aceptó en el chat el 2026-12-14, D1 a D11 tal como están en el PR #396, incluidas las propuestas del agente listadas abajo, sin cambios.
 
 Origen: lautioliver/barrilete-kit#391, épica lautioliver/barrilete-kit#389, verificación lautioliver/barrilete-kit#390 ([resultados](https://github.com/lautioliver/barrilete-kit/issues/390#issuecomment-7686660405)).
 
@@ -22,7 +22,7 @@ Decidido por @lautioliver en el chat (2026-12-14), en la revisión del PR #396:
 - El worktree del revisor lo crea el encargado; enmienda ADR-008 D4 (D11).
 - Cuando `implementer-light` devuelve `escalate`, el encargado le pregunta a la persona antes de relanzarlo con `implementer` (D11).
 
-Propuesto por el agente, a confirmar en la revisión del PR: que también se despierte cuando la persona le escribe y lea la cola cuando un worker reporta (D2, D4), el selector `path:` y la vuelta atrás si un lanzamiento falla (D8), cómo se cuenta el tope compartido (D3), la ruta absoluta y el hook que falla cerrado en la casa (D9), cómo cierra un worker (D10) y las reglas del rol en el spec (D11).
+Propuesto por el agente y confirmado por @lautioliver al aceptarlo: que también se despierte cuando la persona le escribe y lea la cola cuando un worker reporta (D2, D4), el selector `path:` y la vuelta atrás si un lanzamiento falla (D8), cómo se cuenta el tope compartido (D3), la ruta absoluta y el hook que falla cerrado en la casa (D9), cómo cierra un worker (D10) y las reglas del rol en el spec (D11).
 
 ## Contexto
 
@@ -81,9 +81,9 @@ Propuesto por el agente, a confirmar en la revisión del PR: que también se des
 
 ## Cambios a otros ADR
 
-- **ADR-004:** recibe una `## Enmienda` cuando se acepte este ADR. La columna de modo de `roles.yml` no cambia, y el encargado es otro lanzador que solo lee el modelo por rol (D11). D5 cambia: el tope de 3 se comparte con el encargado, y `/orchestrate` cuenta los candados tomados de `<repo>-wt/` como dice D3. El candado de `prepare.sh` evita dos agentes en el mismo worktree, los haya lanzado quien sea.
+- **ADR-004:** recibe una `## Enmienda` (2026-12-14). La columna de modo de `roles.yml` no cambia, y el encargado es otro lanzador que solo lee el modelo por rol (D11). D5 cambia: el tope de 3 se comparte con el encargado, y `/orchestrate` cuenta los candados tomados de `<repo>-wt/` como dice D3. El candado de `prepare.sh` evita dos agentes en el mismo worktree, los haya lanzado quien sea.
 - **ADR sin cambios: ADR-005.** Solo aplica a una sesión con `BK_TASK_DIR`. Un worker de Orca no lo tiene, así que los hooks de ADR-005 no escriben nada (su D1), y cierra como dice D10.
-- **ADR-008:** recibe una `## Enmienda` cuando se acepte este ADR, solo en D4: con el encargado, el worktree de revisión lo crea el encargado (mismo nombre, lugar y ref) y el revisor lo sigue borrando (D11). Lo demás no cambia: `prepare.sh` sigue creando los worktrees con los mismos nombres y el mismo candado, y Orca solo los usa con `path:` (D8). No se usa un worktree hecho por Orca (`new-child`, `~/orca/workspaces/…`).
+- **ADR-008:** recibe una `## Enmienda` (2026-12-14), solo en D4: con el encargado, el worktree de revisión lo crea el encargado (mismo nombre, lugar y ref) y el revisor lo sigue borrando (D11). Lo demás no cambia: `prepare.sh` sigue creando los worktrees con los mismos nombres y el mismo candado, y Orca solo los usa con `path:` (D8). No se usa un worktree hecho por Orca (`new-child`, `~/orca/workspaces/…`).
 
 ## Alternativas descartadas
 
@@ -103,4 +103,4 @@ Propuesto por el agente, a confirmar en la revisión del PR: que también se des
   - #393: la skill `encargado` (D2–D5, D8, D11).
   - #394: el instalador en la casa del bot, con guardrails (D7, D9).
   - #395: piloto y docs.
-  - `/orchestrate` cuenta los candados tomados para el tope compartido (D3): un issue a abrir cuando se acepte este ADR.
+  - `/orchestrate` cuenta los candados tomados para el tope compartido (D3): un issue a abrir después del merge.
