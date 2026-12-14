@@ -109,7 +109,7 @@ Propuesto por el agente y confirmado por @lautioliver al aceptarlo: que también
 
 Por lautioliver/barrilete-kit#392, decidido por @lautioliver en el chat. **D10 cambia en dos puntos:**
 
-- **Orden.** El worker suelta el candado justo antes de su `worker_done`, y `worker_done` es su último comando (en `develop/`, `prepare.sh --done` va antes de soltarlo). `worker_done` despierta al encargado, así que el worktree ya está libre cuando cuenta el tope (D3).
+- **Orden.** El worker suelta el candado justo antes de su `worker_done`, y `worker_done` es su último comando (en `develop/`, `prepare.sh --done` va antes de soltarlo). `worker_done` despierta al encargado, así que el worktree ya está libre cuando cuenta el tope (D3). La única excepción a "sea cual sea el resultado": si su primer `claim` con el token dice `held`, el candado no es suyo, así que no suelta nada y cierra enseguida con `dropped`.
 - **Cómo reporta.** Con `scripts/agents/worker-done.sh`, que corre una sola vez `orca orchestration send --type worker_done`. El resultado va en el subject (`pr <n>`, `blockers`, `dropped: <motivo>`, `escalate: <motivo>`). El outcome de Orca es `succeeded` cuando el trabajo terminó (`pr`, `blockers`: una revisión con bloqueantes sí terminó) y `failed` cuando no se pudo terminar (`dropped`, `escalate`), como lo define el preámbulo de worker de Orca.
 
 El texto aceptado de arriba no se reescribe.

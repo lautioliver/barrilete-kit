@@ -86,7 +86,7 @@ unset BK_TASK_DIR
 [ ! -s "$LOG" ]; tap_check $? "solo dispatch: no llama a orca"
 
 # Entradas inválidas: 64 y no manda nada.
-for args in "pr" "pr abc" "dropped" "escalate" "blockers extra" "otro" ""; do
+for args in "pr" "pr abc" "pr 412 413" "dropped" "dropped a b" "escalate" "escalate a b" "blockers extra" "otro" ""; do
   : >"$LOG"
   # shellcheck disable=SC2086  # se parte a propósito en palabras
   tap_run out 64 "$DONE" "${IDS[@]}" --body "x. y. z." $args

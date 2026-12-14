@@ -109,7 +109,7 @@ Proposed by the agent and confirmed by @lautioliver when accepting: that it also
 
 By lautioliver/barrilete-kit#392, decided by @lautioliver in the chat. **D10 changes in two points:**
 
-- **Order.** The worker releases the lock right before its `worker_done`, and `worker_done` is its last command (in `develop/`, `prepare.sh --done` goes before the release). `worker_done` wakes the encargado, so the worktree is already free when it counts the cap (D3).
+- **Order.** The worker releases the lock right before its `worker_done`, and `worker_done` is its last command (in `develop/`, `prepare.sh --done` goes before the release). `worker_done` wakes the encargado, so the worktree is already free when it counts the cap (D3). The only exception to "whatever the result": if its first `claim` with the token says `held`, the lock is not its own, so it releases nothing and closes at once with `dropped`.
 - **How it reports.** With `scripts/agents/worker-done.sh`, which runs `orca orchestration send --type worker_done` once. The result goes in the subject (`pr <n>`, `blockers`, `dropped: <reason>`, `escalate: <reason>`). Orca's outcome is `succeeded` when the work finished (`pr`, `blockers`: a review with blockers did finish) and `failed` when it could not finish (`dropped`, `escalate`), as Orca's worker preamble defines it.
 
 The accepted text above is not rewritten.
