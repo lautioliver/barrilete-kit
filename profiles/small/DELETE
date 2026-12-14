@@ -19,6 +19,7 @@ docs/agents
 scripts/agents/test-agents.sh
 scripts/agents/test-classes.sh
 .claude/skills/orchestrate
+.claude/skills/encargado
 scripts/agents/test-labels-check.sh
 scripts/agents/test-checks.sh
 scripts/agents/checks

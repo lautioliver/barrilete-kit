@@ -113,3 +113,13 @@ Por lautioliver/barrilete-kit#392, decidido por @lautioliver en el chat. **D10 c
 - **Cómo reporta.** Con `scripts/agents/worker-done.sh`, que corre una sola vez `orca orchestration send --type worker_done`. El resultado va en el subject (`pr <n>`, `blockers`, `dropped: <motivo>`, `escalate: <motivo>`). El outcome de Orca es `succeeded` cuando el trabajo terminó (`pr`, `blockers`: una revisión con bloqueantes sí terminó) y `failed` cuando no se pudo terminar (`dropped`, `escalate`), como lo define el preámbulo de worker de Orca.
 
 El texto aceptado de arriba no se reescribe.
+
+## Enmienda 2026-12-14 (#393)
+
+Por lautioliver/barrilete-kit#393, antes de escribir la skill `encargado`, con el "sí" de @lautioliver para verificarlo primero. **El último punto del D8 queda verificado para el candado**:
+- En Orca 1.4.309, un chat nativo tomó el candado de un worktree y lo pasó con `handoff`. Un worker que lanzó con `worker-start --worktree path:` lo tomó con `WORKTREE_LOCK_HANDOFF=<token> … claim`, lo soltó y cerró con `worker-done.sh` (lautioliver/barrilete-kit#393, comentario del 2026-12-14).
+- El dueño es el `claude` del worker, cuyo padre es `orca-provider-exec`, así que no necesita `WORKTREE_LOCK_PID`.
+- `worker-start` con `path:` rechaza `--name`.
+- Queda para el piloto (#395): `prepare.sh` corrido desde el chat de un bot, con `BK_HUMAN`.
+
+El texto aceptado de arriba no se reescribe.

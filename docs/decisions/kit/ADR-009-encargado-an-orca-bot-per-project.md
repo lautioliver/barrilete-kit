@@ -113,3 +113,13 @@ By lautioliver/barrilete-kit#392, decided by @lautioliver in the chat. **D10 cha
 - **How it reports.** With `scripts/agents/worker-done.sh`, which runs `orca orchestration send --type worker_done` once. The result goes in the subject (`pr <n>`, `blockers`, `dropped: <reason>`, `escalate: <reason>`). Orca's outcome is `succeeded` when the work finished (`pr`, `blockers`: a review with blockers did finish) and `failed` when it could not finish (`dropped`, `escalate`), as Orca's worker preamble defines it.
 
 The accepted text above is not rewritten.
+
+## Amendment 2026-12-14 (#393)
+
+By lautioliver/barrilete-kit#393, before writing the `encargado` skill, with @lautioliver's "yes" to verify it first. **The last point of D8 is verified for the lock**:
+- On Orca 1.4.309, a native chat took a worktree's lock and passed it with `handoff`. A worker it started with `worker-start --worktree path:` took it with `WORKTREE_LOCK_HANDOFF=<token> … claim`, released it and closed with `worker-done.sh` (lautioliver/barrilete-kit#393, comment of 2026-12-14).
+- The owner is the worker's `claude`, whose parent is `orca-provider-exec`, so it needs no `WORKTREE_LOCK_PID`.
+- `worker-start` with `path:` refuses `--name`.
+- Still for the pilot (#395): `prepare.sh` run from a bot's chat, with `BK_HUMAN`.
+
+The accepted text above is not rewritten.
