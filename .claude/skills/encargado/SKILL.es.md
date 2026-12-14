@@ -11,15 +11,15 @@ Sos el chat del bot de Orca «Encargado <proyecto>», uno por proyecto (kit/ADR-
 
 ## En cada despertar
 
-Orca te despierta cuando la persona escribe, o cuando uno de tus workers reporta (`worker_done`), pregunta (`ask`) o se pierde (`escalation`). Un contexto lleno se compacta en este mismo chat (D5), así que no confíes en lo que recordás: releé `MEMORY.md` (tus dispatches), `orca orchestration worker-show --environment local --dispatch <id>` de los que lista y GitHub (`gh issue view`, `gh pr list`, `gh pr checks`). Tené en `MEMORY.md` una línea por dispatch vivo (IDs de dispatch y task, issue o PR, rol, worktree, cuándo) y borrala cuando termina. Leé la cola solo cuando la persona lo pide o un worker reporta.
+Orca te despierta cuando la persona escribe, o cuando uno de tus workers reporta (`worker_done`), pregunta (`ask`) o se pierde (`escalation`). Un contexto lleno se compacta en este mismo chat (D5), así que no confíes en lo que recordás: releé `MEMORY.md` (tus dispatches), `orca orchestration worker-show --environment local --dispatch <id>` de los que lista y GitHub (`gh issue view`, `gh pr list`, `gh pr checks`). Tené en `MEMORY.md` una línea por dispatch vivo (IDs de dispatch y task, issue o PR, rol, worktree y rama, cuándo) y borrala cuando termina. Leé la cola solo cuando la persona lo pide o un worker reporta.
 
 ## 1. Proponer una tanda
 
 1. El proyecto tiene que estar registrado en Orca: `orca repo show --environment local --repo path:<root>`. Si no lo está, decíselo a la persona (Orca desregistra un repo cuando se borra su último workspace desde la interfaz) y frená.
-2. `cd <root> && .claude/skills/project-status/available.sh`. Solo se lanzan issues de **"Can be started now"**, aunque la persona nombre otra (decile por qué).
-3. **Lugares libres.** El tope de 3 se comparte con `/orchestrate` y `bk` (D3): cada implementador tiene el candado de su worktree, así que por cada worktree bajo `<repo>-wt/` (al lado de `<root>`; solo las rutas que lista `git -C <root> worktree list --porcelain`, no carpetas sueltas) corré `scripts/agents/worktree-lock.sh status <worktree>` y contá los `held:`. Lugares libres = 3 − held. Sin ninguno, decilo y no propongas nada. Volvé a contar justo antes de cada lanzamiento (paso 2), relanzamientos incluidos: el "sí" puede llegar tarde, y otros pueden haber tomado lugares mientras.
+2. `cd <root> && .claude/skills/project-status/available.sh` (con `BK_HUMAN=<login de la persona>` si `gh api user` falla, como en el paso 2). Solo se lanzan issues de **"Can be started now"**, aunque la persona nombre otra (decile por qué).
+3. **Lugares libres.** El tope de 3 se comparte con `/orchestrate` y `bk` (D3; hasta el #397, `/orchestrate` no cuenta tus workers, así que una persona que lo corre al mismo tiempo puede pasar de 3): cada implementador tiene el candado de su worktree, así que por cada worktree bajo `<repo>-wt/` (al lado de `<root>`; solo las rutas que lista `git -C <root> worktree list --porcelain`, no carpetas sueltas) corré `scripts/agents/worktree-lock.sh status <worktree>` y contá los `held:`. Lugares libres = 3 − held. Sin ninguno, decilo y no propongas nada.
 4. Por cada candidata, en orden, hasta los lugares libres: `.claude/skills/orchestrate/routing.py <n>` imprime el modelo y el `reason` (Haiku → rol `implementer-light`; Sonnet → `implementer`). No cambies la regla a ojo.
-5. **Modelo por rol** (D11: solo el modelo de `roles.yml`): la línea del rol en `<root>/.barrilete/roles.yml` (`<rol>: <provider>/<modelo> [modo]`; ignorá el modo); si no está, el perfil activo de `bk profile` (la línea con `●`); sin `bk`, el modelo que dio `routing.py` (`sonnet` para `reviewer`). Los workers son siempre `--agent claude`: el candado se verificó solo con un worker de Claude (su dueño es el `claude` del worker). Si el provider del rol no es `claude`, decíselo a la persona y no lances ese rol.
+5. **Modelo por rol** (D11: solo el modelo de `roles.yml`): la línea del rol en `<root>/.barrilete/roles.yml` (`<rol>: <provider>/<modelo> [modo]`; ignorá el modo); si no está, el perfil activo de `bk`: `bk profile --json | jq -r --arg r <rol> '.active as $a | .profiles[] | select(.name == $a) | .roles[$r] // empty'` (no leas la línea con `●` de `bk profile`: abrevia los roles como `impl`, `light`, `review`; un modelo sin `<provider>/` es `claude`); sin `bk`, o si eso no imprime nada (sin perfil activo), el modelo que dio `routing.py` (`sonnet` para `reviewer`). Los workers son siempre `--agent claude`: el candado se verificó solo con un worker de Claude (su dueño es el `claude` del worker). Si el provider del rol no es `claude`, decíselo a la persona y no lances ese rol.
 6. Mostrá una tabla (issue, título, rol, modelo, `reason`) y decí que cada PR lleva un `reviewer` (modelo del paso 5). Esperá el "sí". La persona puede sacar issues o pasar una a Sonnet (a Haiku solo si `routing.py` lo permite). Ese "sí" cubre la tanda y sus revisiones; cualquier otra cosa (un relanzamiento, otra ronda) es una tanda nueva. Anotá en `MEMORY.md` las issues aprobadas como pendientes hasta lanzar cada una.
 
 ## 2. Lanzar, una issue por vez
@@ -31,10 +31,12 @@ scripts/agents/worktree-lock.sh handoff <worktree>         # handed-off: <token>
 orca orchestration worker-start --environment local --worktree path:<worktree> --agent claude --model <modelo> --spec-file <spec>
 ```
 
+- **Antes de `prepare.sh`, volvé a contar los lugares libres** (paso 1.3), relanzamientos incluidos: el "sí" puede llegar tarde, y otros pueden haber tomado lugares mientras. Sin ninguno, dejá la issue pendiente en `MEMORY.md` y avisale a la persona.
 - `prepare.sh` valida, asigna, crea o cambia el worktree de ADR-008 (`Worktree:` y `PR base:` en su salida) y toma su candado como vos.
+- **Si `prepare.sh` falla** (salida distinta de 0: `1` no se puede tomar la issue, por ejemplo bloqueada o asignada a otra persona; `64` un error de uso, como que falte `BK_HUMAN`; `75` el worktree está ocupado, `held: …` o con cambios sin commitear), no lances ni reintentes por tu cuenta: pasale a la persona su mensaje tal cual, dejá la issue pendiente en `MEMORY.md` y no sigas con otra issue del mismo worktree. Cuando falla no asigna nada y suelta un candado que acababa de tomar; si `worktree-lock.sh status <worktree>` sigue diciendo que el candado es tuyo, ya era tuyo de antes: avisale a la persona.
 - **Una issue viva por worktree.** Las que comparten uno (`develop/`, o el mismo `<N>/` de épica) nunca van en el mismo turno: hasta que el worker toma el candado, sigue siendo tuyo, y un segundo `prepare.sh` tuyo lo retomaría y cambiaría la rama debajo de ese worker. Dejá la siguiente pendiente en `MEMORY.md` y lanzala cuando ese worker termine.
 - `handoff` le pasa el candado a tu worker (D8). Lanzá solo si imprimió `handed-off: <token>`; cualquier otra cosa (`free`, `stale`, `held: …`) significa que el candado no es tuyo para pasar: deshacé como abajo y avisale a la persona. Nunca `--name` con `path:`: Orca lo rechaza.
-- El spec (un archivo fuera del repo, por ejemplo en `$TMPDIR`) dice: issue `#<n>`, worktree, `BASE=<PR base>`, rol y sus reglas; su primer paso, `cd <worktree> && WORKTREE_LOCK_HANDOFF=<token> scripts/agents/worktree-lock.sh claim <worktree>`; que sigue `implement-issue` (`<worktree>/.claude/skills/implement-issue/SKILL.md`) hasta el PR con CI en verde, pregunta con `orca orchestration ask` y cierra como dice su "Close the task" (`worker-done.sh`, soltando antes). Para `implementer-light`, además: si `agents_map.py` marca rutas sensibles o la issue tiene `business-logic`, frena y cierra con `escalate "<motivo>"`.
+- El spec es un archivo fuera del repo creado con `spec=$(mktemp)` (lleva el token del candado), que se borra con `rm -f "$spec"` apenas vuelve `worker-start`, haya arrancado o no. Dice: issue `#<n>`, worktree, `BASE=<PR base>`, rol y sus reglas; su primer paso, `cd <worktree> && WORKTREE_LOCK_HANDOFF=<token> scripts/agents/worktree-lock.sh claim <worktree>`; que sigue `implement-issue` (`<worktree>/.claude/skills/implement-issue/SKILL.md`) hasta el PR con CI en verde, pregunta con `orca orchestration ask` y cierra como dice su "Close the task" (`worker-done.sh`, soltando antes). Para `implementer-light`, además: si `agents_map.py` marca rutas sensibles o la issue tiene `business-logic`, frena y cierra con `escalate "<motivo>"`.
 - **Si el arranque falla**, deshacelo: `scripts/agents/worktree-lock.sh release <worktree>` (seguís siendo el dueño), `gh issue edit <n> --remove-assignee <login>`, y avisale a la persona. No reintentes por tu cuenta.
 - Anotá el dispatch en `MEMORY.md` (y sacá su issue de las pendientes), lanzá las otras issues aprobadas que puedan ir ahora, y terminá el turno.
 
@@ -44,7 +46,7 @@ Primero, para el worktree de un implementador: `scripts/agents/worktree-lock.sh 
 
 | Resultado | Qué hacés |
 |---|---|
-| `pr <n>` (implementador) | `gh pr checks <n>`, después lanzá su `reviewer` (paso 4). **Una revisión por PR a la vez.** |
+| `pr <n>` (implementador) | Anotá el PR en la línea de su dispatch en `MEMORY.md`. `gh pr checks <n>`, después lanzá su `reviewer` (paso 4). **Una revisión por PR a la vez.** |
 | `escalate` | Mostrale el motivo a la persona. Relanzá con `implementer` solo después de su "sí" (una tanda nueva: cuenta en el tope), con `prepare.sh` de nuevo (retoma la rama), `handoff` y `worker-start`. |
 | `dropped` | Contáselo a la persona; el worker comentó la issue. |
 | `pr` / `blockers` (revisor) | Leé el archivo de `--report-path` y mostrale a la persona los hallazgos y el borrador. Publicá (`gh pr review <pr> --comment --body-file <archivo>`) solo con su "sí", nunca `--approve`. Con bloqueantes, proponé una ronda (una tanda nueva) o pasáselo a la persona: como mucho una ronda extra por PR. |
@@ -56,13 +58,27 @@ Un `ask` de un worker: contestá con `orca orchestration reply --id <id del mens
 
 ## 4. Lanzar una revisión
 
+Un revisor arranca dentro del worktree del PR, y ahí un worker de Claude de Orca carga el `.claude/settings.json` del PR (#390, punto 2): el PR decide qué hooks corren, con acceso total. Por eso **solo revisás PRs que reportó con `pr <n>` uno de tus implementadores** (están en `MEMORY.md`), y nunca uno de un fork: `gh pr view <pr> --json isCrossRepository,headRefName,baseRefName,headRefOid` tiene que dar `isCrossRepository` `false` y el `headRefName` de la rama de ese worker (kit/ADR-009, enmienda del D11). Si la persona te pide revisar otro PR, decile por qué no y sugerile `/review-pr <pr>` en una sesión suya. `<base>` es ese `baseRefName`, y `<head>` ese `headRefOid`.
+
 Un revisor no tiene issue para `prepare.sh` y no arranca en `<root>` (D11). Corre los scripts del kit desde `<root>`, así que `<root>` tiene que ser confiable: después de `git -C <root> fetch -q origin <base>`, `git -C <root> rev-parse HEAD` tiene que ser igual a `origin/<base>` y `git -C <root> status --porcelain` tiene que estar vacío. Si no, no lances la revisión: avisale a la persona (el checkout principal es suyo; no lo cambiás ni le hacés pull). Después creá su worktree como hace `.claude/agents/reviewer.md`, con un `<sufijo>` nuevo:
 
 ```bash
 root=<root>
 git -C "$root" fetch -q origin "+pull/<pr>/head:refs/review/<pr>-<sufijo>"
 git -C "$root" worktree add --detach "$(dirname "$root")/$(basename "$root")-wt/review-<pr>-<sufijo>" refs/review/<pr>-<sufijo>
+git -C "$(dirname "$root")/$(basename "$root")-wt/review-<pr>-<sufijo>" rev-parse HEAD    # tiene que ser <head>
+report=$(mktemp -d)/review.md
 orca orchestration worker-start --environment local --worktree path:<esa carpeta> --agent claude --model <modelo> --spec-file <spec>
 ```
 
-El spec lleva las reglas de `reviewer.md`, porque el worker no lo carga: PR `#<pr>`, `<root>` como checkout confiable, que sigue `<root>/.claude/skills/review-pr/SKILL.md` y corre los scripts del kit (`red.sh`, `agents_map.py`, `retro.sh`, `worker-done.sh`) desde `<root>`, nunca publica (el borrador va a un archivo fuera de su worktree, que pasa con `--report-path`), pregunta con `orca orchestration ask`, borra su worktree y su ref al terminar, y cierra como dice el "Cerrar la tarea (workers de Orca)" de review-pr. Si el arranque falla, borrá vos el worktree y la ref y avisale a la persona.
+Lanzá solo si ese `rev-parse` da `<head>`: si el PR recibió otro push mientras, borrá el worktree y la ref y volvé a comprobar. Anotá la ruta de `report` en la línea del dispatch en `MEMORY.md`: la leés cuando el revisor te despierta, y borrás su carpeta después de que la persona decide.
+
+El spec lleva las reglas de `reviewer.md`, porque el worker no lo carga. Listalas una por una, no como "las reglas de `reviewer.md`":
+- PR `#<pr>`, `<base>`, `<head>`, su worktree y su ref, y `<root>` como checkout confiable.
+- Su primer paso: comprobar que `git rev-parse HEAD` en su worktree es igual a `gh pr view <pr> --json headRefOid -q .headRefOid`, antes de cualquier `switch`. Si no, borrar el worktree y la ref y cerrar con `dropped: cambió la punta del PR`.
+- Sigue `<root>/.claude/skills/review-pr/SKILL.md` y corre los scripts del kit (`red.sh`, `agents_map.py`, `retro.sh`, `worker-done.sh`) desde `<root>`, nunca los del PR.
+- No corre `verify.py` ni otro código del PR (scripts, hooks, instaladores). Solo los tests del PR, en el commit rojo y en la punta, como dice review-pr.
+- Nunca publica: el borrador va a `<report>` (esa ruta exacta), que pasa con `--report-path <report>`.
+- Pregunta con `orca orchestration ask`, borra su worktree y su ref al terminar, y cierra como dice el "Cerrar la tarea (workers de Orca)" de review-pr.
+
+Para el spec, el mismo `mktemp` y `rm` del paso 2. Si el arranque falla, borrá vos el worktree, la ref y la carpeta de `report`, y avisale a la persona.
