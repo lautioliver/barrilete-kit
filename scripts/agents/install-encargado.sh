@@ -18,11 +18,12 @@
 # It never touches AGENTS.md, CLAUDE.md or bot.json: Orca rewrites them.
 #
 # Everything is prepared in temporary files first and then put in place, settings.json first: if settings.json
-# cannot be written, nothing is installed (D9: the skill does not go without its guardrails).
+# cannot be written, nothing is installed (D9: the skill does not go without its guardrails). If a later step
+# fails, the steps already done are undone.
 #
 # Exit: 0 installed (or dry run), 64 usage (not a bot home, not a main checkout), 65 the home's settings.json is
-# not a JSON object, 66 --root lacks the skill or guardrails.py (a --small project has no encargado),
-# 73 something in the home could not be written (nothing is left half done).
+# not a JSON object or its SOUL.md is not a UTF-8 regular file, 66 --root lacks the skill or guardrails.py (a --small
+# project has no encargado), 73 something in the home could not be written (what was there is put back).
 set -uo pipefail
 
 usage() { echo "install-encargado.sh: $1" >&2; sed -n '4p' "$0" | sed 's/^# //' >&2; exit 64; }
@@ -47,11 +48,12 @@ root_abs=$(cd "$root" 2>/dev/null && pwd -P) || usage "$root is not a folder"
 top=$(git -C "$root_abs" rev-parse --show-toplevel 2>/dev/null) || usage "$root_abs is not a git checkout"
 top=$(cd "$top" && pwd -P)
 [ "$top" = "$root_abs" ] || usage "$root_abs is not the top of its checkout ($top is)"
-git_dir=$(cd "$root_abs" && cd "$(git rev-parse --git-dir)" && pwd -P)
-common_dir=$(cd "$root_abs" && cd "$(git rev-parse --git-common-dir)" && pwd -P)
-[ "$git_dir" = "$common_dir" ] || usage "$root_abs is a worktree: pass the project's main checkout"
+git_dir=$(cd "$root_abs" && d=$(git rev-parse --git-dir) && cd "$d" && pwd -P) || usage "could not read the git dir of $root_abs"
+common_dir=$(cd "$root_abs" && d=$(git rev-parse --git-common-dir) && cd "$d" && pwd -P) || usage "could not read the git dir of $root_abs"
+[ -n "$git_dir" ] && [ "$git_dir" = "$common_dir" ] || usage "$root_abs is a worktree: pass the project's main checkout"
 [ -n "$project" ] || project=$(basename "$root_abs")
-case "$project" in *$'\n'*|*$'\r'*) usage "--project takes one line" ;; esac
+case "$project$root_abs" in *$'\n'*|*$'\r'*) usage "--project and --root take one line" ;; esac
+case "$project$root_abs" in *"<!-- encargado:"*) usage "--project and --root cannot contain the markers of the SOUL.md section" ;; esac
 
 if [ ! -f "$root_abs/.claude/skills/encargado/SKILL.md" ]; then
   echo "install-encargado.sh: $root_abs has no .claude/skills/encargado (a --small project does not install it)." >&2; exit 66
@@ -128,11 +130,21 @@ section = "\n".join([
     END,
 ])
 old = ""
-if os.path.exists(soul):
-    with open(soul, encoding="utf-8") as f:
-        old = f.read()
-b, e = old.find(BEGIN), old.find(END)
-if b != -1 and e > b:
+if os.path.lexists(soul):
+    if os.path.islink(soul) or not os.path.isfile(soul):
+        fail(65, f"{soul} is not a regular file; fix it by hand, nothing was written")
+    try:
+        with open(soul, encoding="utf-8") as f:
+            old = f.read()
+    except UnicodeDecodeError:
+        fail(65, f"{soul} is not UTF-8; fix it by hand, nothing was written")
+    except OSError as e:
+        fail(73, f"could not read {soul} ({e}); nothing was written")
+# The section is the first BEGIN and the first END after it; a stray END before it is the person's text.
+b = old.find(BEGIN)
+e = old.find(END, b + len(BEGIN)) if b != -1 else -1
+update = b != -1 and e != -1
+if update:
     soul_text = old[:b] + section + old[e + len(END):]
 else:
     soul_text = old.rstrip("\n") + ("\n\n" if old.strip() else "") + section + "\n"
@@ -140,7 +152,7 @@ else:
 if dry:
     print(f"Would write {settings}: the guardrails hook -> {os.path.join(root, 'scripts', 'agents', 'guardrails.py')}")
     print(f"Would copy {skill_src} to {skill_dst}")
-    print(f"Would {'update' if BEGIN in old else 'add'} the encargado section of {soul}")
+    print(f"Would {'update' if update else 'add'} the encargado section of {soul}")
     print("Dry run: nothing was written.")
     sys.exit(0)
 
@@ -169,28 +181,44 @@ def temp_file(target, text):
     return p
 
 
+undo = []   # what to run, in reverse, to put back what was in place before
+
+
+def rollback():
+    for step in reversed(undo):
+        try:
+            step()
+        except OSError as e:
+            print(f"install-encargado.sh: could not undo a step ({e}); check {home} by hand", file=sys.stderr)
+
+
 try:
     # Everything is prepared first, settings.json first: if it cannot be written, nothing else is.
     if os.path.exists(settings) and not os.access(settings, os.W_OK):
         raise PermissionError(f"{settings} is not writable")
     settings_tmp = temp_file(settings, settings_text)
+    settings_old = temp_file(settings, open(settings, encoding="utf-8").read()) if os.path.exists(settings) else None
     os.makedirs(os.path.dirname(skill_dst), exist_ok=True)
     skill_tmp = tempfile.mkdtemp(prefix=".encargado-", dir=os.path.dirname(skill_dst))
     made.append(skill_tmp)
     shutil.copytree(skill_src, os.path.join(skill_tmp, "encargado"), symlinks=True)
     soul_tmp = temp_file(soul, soul_text)
-    # Then put in place, in that order.
+    # Then put in place, in that order; each step leaves how to undo it.
     os.replace(settings_tmp, settings)
     made.remove(settings_tmp)
+    undo.append((lambda: os.replace(settings_old, settings)) if settings_old else (lambda: os.unlink(settings)))
     if os.path.lexists(skill_dst):
         old_skill = os.path.join(skill_tmp, "old")
         os.rename(skill_dst, old_skill)
+        undo.append(lambda: os.rename(old_skill, skill_dst))
     os.rename(os.path.join(skill_tmp, "encargado"), skill_dst)
+    undo.append(lambda: shutil.rmtree(skill_dst))
     os.replace(soul_tmp, soul)
     made.remove(soul_tmp)
 except OSError as e:
+    rollback()
     cleanup()
-    fail(73, f"could not write in {home} ({e}); nothing was left half done")
+    fail(73, f"could not write in {home} ({e}); what was there before was put back")
 cleanup()
 
 print(f"Installed the encargado of {project} in {home}:")

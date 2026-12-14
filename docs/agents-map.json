@@ -131,6 +131,7 @@
         "?Dockerfile",
         ".claude/settings.json",
         "scripts/agents/guardrails.py",
+        "scripts/agents/install-encargado.sh",
         ".codex/hooks.json",
         ".github/hooks/**",
         ".cursor/hooks.json"
