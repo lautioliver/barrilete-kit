@@ -381,6 +381,14 @@
       "run": "bash scripts/agents/test-worker-done.sh"
     },
     {
+      "name": "install-encargado",
+      "when": [
+        "scripts/agents/install-encargado.sh",
+        "scripts/agents/test-install-encargado.sh"
+      ],
+      "run": "bash scripts/agents/test-install-encargado.sh"
+    },
+    {
       "name": "guardrails",
       "when": [
         ".claude/settings.json",

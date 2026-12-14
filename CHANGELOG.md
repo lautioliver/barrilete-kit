@@ -17,7 +17,8 @@ Cambios de la plantilla por versión. `scripts/update.py` muestra las secciones 
   - Con el "sí" de la persona corre `prepare.sh --worktree`, le pasa el candado al worker con `handoff` y lo lanza con `worker-start --worktree path:`.
   - Se despierta con `worker_done`, `ask` o `escalation`, lanza la revisión en `<repo>-wt/review-<pr>-<sufijo>/` y le lleva los borradores a la persona.
   - Nunca hace polling, mergea ni publica sin el "sí".
-  - La instala en la casa del bot el #394. En el modo `--small` no se instala.
+  - En el modo `--small` no se instala.
+  - **Instalador** (#394, D7 y D9, el "sí" de @lautioliver en el chat para escribir el hook): `scripts/agents/install-encargado.sh --home <casa del bot> --root <checkout principal> [--project <nombre>] [--dry-run]` copia la skill a `skills/encargado/`, suma una sección del encargado a `SOUL.md` y escribe en `.claude/settings.json` de la casa el hook de `guardrails.py` con ruta absoluta, que falla cerrado (sin `guardrails.py`, o si termina con otro código, bloquea). No toca `AGENTS.md`, `CLAUDE.md` ni `bot.json`; correrlo de nuevo reemplaza en vez de duplicar, y si no puede escribir `settings.json` no instala nada. Qué hacer en un proyecto: correrlo para cada bot encargado, y de nuevo después de actualizar el kit.
   - Corregida con la revisión del #399 (#400; enmienda del D11 de ADR-009, decidida por @lautioliver en el chat). Solo revisa PRs que reportaron sus propios implementadores, con la punta que anotó, nunca de forks ni PRs que tocan `.claude/settings*.json`, `orca.yaml` o los scripts de los hooks: el revisor arranca en el worktree del PR y carga sus settings. El modelo por rol sale de `bk roles`. Dice qué hacer si falla `prepare.sh`, y el spec del revisor lista sus reglas (comprobar `headRefOid`, no correr código del PR, `--report-path` fijo).
 
 ## [2.2.0] - 2026-12-01
