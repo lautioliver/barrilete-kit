@@ -10,6 +10,8 @@ Cambios de la plantilla por versión. `scripts/update.py` muestra las secciones 
 
 - **ADR-009: el encargado, un bot de Orca por proyecto** (#391, aceptado por @lautioliver en el chat; épica #389, verificación #390). Un bot de Orca por proyecto que propone qué issues lanzar y, con el "sí" de la persona, lanza workers de Orca que siguen `implement-issue` y `review-pr` en los worktrees del kit (`prepare.sh`, con el candado pasado al worker), con los guardrails del kit en la casa del bot. Se despierta con los eventos de sus workers y, con el contexto lleno, Orca lo compacta en el mismo chat. El glosario (completo y chico) suma el término *encargado*. El tope de 3 implementando a la vez lo comparten el encargado y `/orchestrate` (enmienda de ADR-004 D5), y con el encargado el worktree de revisión lo crea él (enmienda de ADR-008 D4). Qué hacer en un proyecto: nada; la skill y el instalador llegan con #392–#394.
 
+- **Un worker de Orca cierra con `worker_done`** (#392, épica #389; orden y outcome decididos por @lautioliver en el chat, enmienda del D10 de ADR-009). `implement-issue` y `review-pr` dicen qué hace una sesión cuyo prompt trae un Task y un Dispatch ID de Orca: toma el candado con el token del encargado, pregunta con `orca orchestration ask` y, como último paso, suelta el candado y reporta con el script nuevo `scripts/agents/worker-done.sh` (`pr <n>`, `blockers`, `dropped "<motivo>"`, `escalate "<motivo>"`; `succeeded` para `pr` y `blockers`, `failed` para `dropped` y `escalate`). El cierre con `bk done` no cambia.
+
 ## [2.2.0] - 2026-12-01
 
 ### Agregado
