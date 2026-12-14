@@ -68,3 +68,7 @@ Decided by @lautioliver in the chat, 2026-11-30, in the work on lautioliver/barr
 - **D2:** `cleanup.sh` does not look for sub-issues to tell an epic's `<N>/` from an issue's `<n>/`: it removes both when their number closes, so the result is the same without the extra call.
 - **D6:** a `<n>/` or `<n>-<desc>/` of an issue that is still open is not loose: it is left alone until the issue closes (and while its branch has an open PR). A folder whose name starts with digits but is not an issue on GitHub (404, for example `2024-notes/`) is loose.
 - **D6:** besides uncommitted changes and unpushed commits, `cleanup.sh` never removes a worktree held by the lock of a live agent, and it checks again right before removing each one. Commits that are not on origin but are the head of one of its closed or merged PRs (a squash merge with the branch deleted, a review on `refs/review`) count as pushed.
+
+## Amendment 2026-12-14
+
+By ADR-009 D11 (lautioliver/barrilete-kit#391, PR #396), accepted by @lautioliver in the chat. **D4 changes only under the encargado:** the encargado creates the reviewer's `<repo>-wt/review-<pr>-<suffix>/` (same name, place and ref `refs/review/<pr>-<suffix>` as `reviewer.md`) before launching it as an Orca worker, because a worker needs its worktree when it starts. The reviewer still removes it, with its ref, when done. Without the encargado, D4 does not change. The accepted text above is not rewritten.

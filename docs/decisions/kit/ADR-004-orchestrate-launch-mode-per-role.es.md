@@ -63,3 +63,7 @@ Por lautioliver/barrilete-kit#263, decidido por @lautioliver en el chat. **La ta
 ## Enmienda 2026-11-16
 
 Por lautioliver/barrilete-kit#330 (PR #332), decidido por @lautioliver en el chat. **D3 cambia solo en los proyectos con `"agent_branch_type": true`** en `.agent-kit.json`: el PR de un agente `bk` se busca con las dos formas, `gh pr list --search 'head:claude/<n>-'` y `--search 'head:claude/<type>/<n>-'`, porque un issue sin label `type:` y las ramas de antes de la opción quedan en `claude/<n>-…`, y `head:` busca por prefijo. Sin la opción, D3 no cambia. El texto aceptado de arriba no se reescribe.
+
+## Enmienda 2026-12-14
+
+Por ADR-009 (lautioliver/barrilete-kit#391, PR #396), aceptado por @lautioliver en el chat. **D5 cambia: el tope de 3 implementando a la vez se comparte con el encargado** (un bot de Orca que lanza workers de Orca, ADR-009). Cada implementador tiene el candado de su worktree, así que `/orchestrate` cuenta, antes de cada tanda, los worktrees de `<repo>-wt/` cuyo candado tiene un agente vivo, además de sus propios agentes. La columna de modo de `roles.yml`, D1 a D4 y `mode.py` no cambian: el encargado es otro lanzador que solo lee el modelo por rol. El texto aceptado de arriba no se reescribe.

@@ -71,6 +71,7 @@ Regla: si un documento de producto y el código no coinciden, **gana** [architec
 - [ADR-006](decisions/kit/ADR-006-rules-store-for-agents.md) — un solo store de reglas para los agentes (`barrilete-rules`) que reemplazó el archivo de lecciones del kit y las lecciones de `bk learn` (aceptado)
 - [ADR-007](decisions/kit/ADR-007-per-project-learning.md) — los datos de aprendizaje viven en el store de cada proyecto (local por defecto), con un solo evento de metadatos, las propuestas primero al proyecto y la medición por celda (regla × modelo × harness × rol); reemplaza a ADR-006 en D1, D5, D6 y D10 (propuesto)
 - [ADR-008](decisions/kit/ADR-008-worktrees-per-epic-develop-and-test.md) — los agentes trabajan en worktrees fijos dentro de `<repo>-wt/`: `develop/` para issues sueltas y hotfix, `<N>/` y `<N>-test/` por épica, `review-<pr>-<sufijo>/`; lo demás es suelto (aceptado)
+- [ADR-009](decisions/kit/ADR-009-encargado-an-orca-bot-per-project.md) — el encargado: un bot de Orca por proyecto que, con el "sí" de la persona, lanza workers de Orca en los worktrees del kit, con los guardrails del kit en su casa (aceptado)
 - TODO: `- [ADR-001](decisions/ADR-001-....md) — resumen en una línea`
 
 ### Guías

@@ -63,3 +63,7 @@ By lautioliver/barrilete-kit#263, decided by @lautioliver in the chat. **D1's ro
 ## Amendment 2026-11-16
 
 By lautioliver/barrilete-kit#330 (PR #332), decided by @lautioliver in the chat. **D3 changes only for projects with `"agent_branch_type": true`** in `.agent-kit.json`: the PR of a `bk` agent is searched with both forms, `gh pr list --search 'head:claude/<n>-'` and `--search 'head:claude/<type>/<n>-'`, because an issue without a `type:` label and branches from before the option keep `claude/<n>-…`, and `head:` matches by prefix. Without the option D3 does not change. The accepted text above is not rewritten.
+
+## Amendment 2026-12-14
+
+By ADR-009 (lautioliver/barrilete-kit#391, PR #396), accepted by @lautioliver in the chat. **D5 changes: the cap of 3 implementing at once is shared with the encargado** (an Orca bot that launches Orca workers, ADR-009). Every implementer holds the lock of its worktree, so `/orchestrate` counts, before each batch, the worktrees of `<repo>-wt/` whose lock is held by a live agent, besides its own agents. The mode column of `roles.yml`, D1 to D4 and `mode.py` do not change: the encargado is another launcher that only reads the model per role. The accepted text above is not rewritten.

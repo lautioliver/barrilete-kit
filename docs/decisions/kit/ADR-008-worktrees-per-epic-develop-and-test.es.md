@@ -68,3 +68,7 @@ Decidido por @lautioliver en el chat, 2026-11-30, en el trabajo de lautioliver/b
 - **D2:** `cleanup.sh` no busca sub-issues para distinguir `<N>/` de una épica de `<n>/` de un issue: borra los dos cuando se cierra su número, así que el resultado es el mismo sin la llamada de más.
 - **D6:** un `<n>/` o `<n>-<desc>/` de un issue que sigue abierto no es suelto: no se toca hasta que se cierra el issue (y mientras su rama tenga un PR abierto). Una carpeta cuyo nombre empieza con dígitos pero no es un issue en GitHub (404, por ejemplo `2024-notas/`) es suelta.
 - **D6:** además de los cambios sin commitear y los commits sin pushear, `cleanup.sh` nunca borra un worktree con el candado de un agente vivo, y lo vuelve a mirar justo antes de sacar cada uno. Los commits que no están en origin pero son la cabeza de uno de sus PRs cerrados o mergeados (un squash con la rama borrada, una revisión sobre `refs/review`) cuentan como pusheados.
+
+## Enmienda 2026-12-14
+
+Por ADR-009 D11 (lautioliver/barrilete-kit#391, PR #396), aceptado por @lautioliver en el chat. **D4 cambia solo con el encargado:** el encargado crea el `<repo>-wt/review-<pr>-<sufijo>/` del revisor (mismo nombre, lugar y ref `refs/review/<pr>-<sufijo>` que `reviewer.md`) antes de lanzarlo como worker de Orca, porque un worker necesita su worktree al arrancar. El revisor lo sigue borrando, con su ref, al terminar. Sin el encargado, D4 no cambia. El texto aceptado de arriba no se reescribe.
