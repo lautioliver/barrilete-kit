@@ -15,7 +15,7 @@ Decidido por @lautioliver en el chat (2026-12-14), durante #391, después de #39
 - El encargado es un lanzador aparte de `/orchestrate`: todo va como worker de Orca, y de `roles.yml` lee solo el modelo (D11). `/orchestrate` y la columna de modo no cambian.
 - El término *encargado* va en el glosario como una fila que se instala, igual que este ADR y la skill.
 
-Propuesto por el agente, a confirmar en la revisión del PR: el paso del candado entre el encargado y su worker (D8), el selector `path:` y el chequeo del registro (D8), la ruta absoluta y el hook que falla cerrado en la casa (D9), cómo cierra un worker (D10) y las reglas del rol en el spec (D11).
+Propuesto por el agente, a confirmar en la revisión del PR: el paso del candado entre el encargado y su worker (D8), el selector `path:`, el chequeo del registro y la vuelta atrás si un lanzamiento falla (D8), el worktree del revisor (D11), la ruta absoluta y el hook que falla cerrado en la casa (D9), cómo cierra un worker (D10) y las reglas del rol en el spec (D11).
 
 ## Contexto
 
@@ -33,9 +33,9 @@ Propuesto por el agente, a confirmar en la revisión del PR: el paso del candado
 
 1. **D1. Nombre: encargado.** La skill del kit se llama `encargado`. El bot se llama «Encargado <proyecto>», y hay uno por proyecto.
 
-2. **D2. Se despierta con los eventos de Orca.** El encargado se despierta cuando uno de sus workers reporta (`worker_done`), pregunta (`ask`) o se pierde (`escalation`), o cuando la persona le escribe. No hace polling ni usa automatizaciones para mirar a sus workers (#390, punto 5).
+2. **D2. Se despierta con los eventos de Orca.** El encargado se despierta cuando uno de sus workers reporta (`worker_done`), pregunta (`ask`) o se pierde (`escalation`), o cuando la persona le escribe. No hace polling ni usa automatizaciones para mirar a sus workers. #390 (punto 5) verificó el despertar con `worker_done`; el de `ask` y `escalation` es lo que dice la guía `orchestration` de Orca ("When Orca wakes you"), y lo comprueba el piloto (#395).
 
-3. **D3. Cada tanda necesita el "sí" de la persona en el chat del bot.** El encargado propone qué issues lanzar, con rol y modelo, y espera. Nunca aprueba solo y nunca mergea. Como mucho 3 workers implementan a la vez, como en ADR-004 D5.
+3. **D3. Cada tanda necesita el "sí" de la persona en el chat del bot.** El encargado propone qué issues lanzar, con rol y modelo, y espera. Nunca aprueba solo y nunca mergea. Como mucho 3 de sus workers implementan a la vez. Si ese tope se comparte con un `/orchestrate` que corre en el mismo proyecto es una pregunta abierta (ver abajo).
 
 4. **D4. Solo actúa por sus workers y por la persona.** No revisa la cola periódicamente: lee la cola (GitHub) cuando la persona se lo pide o cuando un worker reporta.
 
@@ -46,10 +46,11 @@ Propuesto por el agente, a confirmar en la revisión del PR: el paso del candado
 7. **D7. El encargo es una skill nueva del kit.** `.claude/skills/encargado/` (en y es) se instala en la casa del bot (`skills/`) junto con su `SOUL.md`.
 
 8. **D8. Los worktrees son los del kit (ADR-008), y los crea `prepare.sh`.**
-   - El encargado corre `prepare.sh <n> --worktree` desde el checkout principal del proyecto. Eso valida y asigna el issue, crea la rama y toma el candado del worktree.
+   - Primero comprueba que el proyecto esté registrado en Orca (`orca repo show --repo path:<raíz>`). Si no lo está, se lo dice a la persona y no sigue.
+   - Corre `prepare.sh <n> --worktree` desde el checkout principal del proyecto. Eso valida y asigna el issue, crea la rama y toma el candado del worktree.
    - Le pasa el candado a su worker con `scripts/agents/worktree-lock.sh handoff <worktree>`. El primer paso del worker es `WORKTREE_LOCK_HANDOFF=<token> worktree-lock.sh claim <worktree>`.
    - Lanza el worker con `worker-start --worktree path:<ruta absoluta>`, nunca con `branch:`, `new-child` ni `new-top-level`.
-   - Antes de lanzar, comprueba que el proyecto esté registrado en Orca (`orca repo show --repo path:<raíz>`). Si no lo está, se lo dice a la persona y no lanza.
+   - Si el arranque falla, deshace lo que hizo: cancela el traspaso y libera el worktree (`worktree-lock.sh release <worktree>`, que puede hacer porque es el dueño), desasigna el issue y se lo dice a la persona. No reintenta solo.
 
 9. **D9. Los guardrails del kit van en la casa del bot, con ruta absoluta y fallando cerrado.**
    - El instalador escribe `.claude/settings.json` en la casa con el hook `PreToolUse` de `scripts/agents/guardrails.py`, apuntando a la ruta absoluta en el checkout principal del proyecto.
@@ -60,17 +61,22 @@ Propuesto por el agente, a confirmar en la revisión del PR: el paso del candado
 10. **D10. Un worker de Orca cierra con `worker_done`, no con `bk done`.**
     - Una sesión es un worker de Orca cuando su prompt trae un Task ID y un Dispatch ID (skill `orchestration` de Orca). Sin `BK_TASK_DIR`, ADR-005 no le aplica.
     - Reporta con `worker_done`, con el vocabulario del contrato de los subagentes (`pr <n>`, `blockers`, `dropped "<motivo>"`, `escalate "<motivo>"`). Pregunta con `orca orchestration ask`, no con `question`.
-    - Suelta el candado del worktree como último paso, como ya hace `implement-issue`.
+    - Tomó el candado con el token (D8), así que es su dueño, y lo suelta como último paso sea cual sea el resultado (`pr`, `blockers`, `dropped`, `escalate`), con `worktree-lock.sh release <worktree>`; en `develop/`, después de `prepare.sh --done`. No lo pasa con `handoff`. #392 lo escribe en `implement-issue` y `review-pr`.
 
 11. **D11. El encargado lanza todos los roles como workers de Orca.**
     - De `roles.yml` (el `.barrilete/roles.yml` del proyecto, después el de `bk`) lee solo el modelo de cada rol, para `--model`. La columna de modo no le aplica.
     - El worker no carga ningún `.claude/agents/<rol>.md`, así que el spec lleva las reglas de su rol. `implementer-light` para y devuelve `escalate` ante rutas sensibles o lógica de negocio, y el encargado lo relanza con `implementer`. `reviewer` devuelve su borrador y no lo publica: el encargado le pregunta a la persona.
+    - Un revisor no tiene un issue para `prepare.sh`. El encargado lo lanza en el checkout principal del proyecto (`path:<raíz>`), que no edita. El revisor crea y borra su propio `review-<pr>-<sufijo>/`, como dice ADR-008 D4.
 
 ## Cambios a otros ADR
 
-- **ADR-004:** recibe una `## Enmienda` cuando se acepte este ADR. `/orchestrate` y la columna de modo de `roles.yml` no cambian. El encargado es otro lanzador que solo lee el modelo por rol (D11). El tope de 3 (D5 de ADR-004) rige dentro de cada lanzador, y el candado de `prepare.sh` evita dos agentes en el mismo worktree.
+- **ADR-004:** recibe una `## Enmienda` cuando se acepte este ADR. `/orchestrate` y la columna de modo de `roles.yml` no cambian. El encargado es otro lanzador que solo lee el modelo por rol (D11). El candado de `prepare.sh` evita dos agentes en el mismo worktree, los haya lanzado quien sea.
 - **ADR sin cambios: ADR-005.** Solo aplica a una sesión con `BK_TASK_DIR`. Un worker de Orca no lo tiene, así que los hooks de ADR-005 no escriben nada (su D1), y cierra como dice D10.
 - **ADR sin cambios: ADR-008.** `prepare.sh` sigue creando los worktrees con los mismos nombres y el mismo candado. Orca solo los usa con `path:` (D8). No se usa un worktree hecho por Orca (`new-child`, `~/orca/workspaces/…`).
+
+## Preguntas abiertas
+
+- **El tope de 3 con dos lanzadores.** ADR-004 D5 cuenta todos los agentes de un `/orchestrate`. Si `/orchestrate` y el encargado corren a la vez en el mismo proyecto, podría haber 6 implementando. Opciones: un tope compartido (el encargado cuenta lo que lanzó `/orchestrate`, y al revés), un tope por lanzador, o no correr los dos a la vez. Lo decide la persona en la revisión de este ADR; hasta entonces, D3 cuenta solo los workers del encargado.
 
 ## Alternativas descartadas
 

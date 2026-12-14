@@ -6,6 +6,10 @@ Cambios de la plantilla por versión. `scripts/update.py` muestra las secciones 
 
 ## [Sin publicar]
 
+### Agregado
+
+- **ADR-009: el encargado, un bot de Orca por proyecto** (#391, propuesto; épica #389, verificación #390). Un bot de Orca por proyecto que propone qué issues lanzar y, con el "sí" de la persona, lanza workers de Orca que siguen `implement-issue` y `review-pr` en los worktrees del kit (`prepare.sh`, con el candado pasado al worker), con los guardrails del kit en la casa del bot. Se despierta con los eventos de sus workers y, con el contexto lleno, Orca lo compacta en el mismo chat. El glosario (completo y chico) suma el término *encargado*. Queda abierto si el tope de 3 se comparte con `/orchestrate`. Qué hacer en un proyecto: nada; la skill y el instalador llegan con #392–#394.
+
 ## [2.2.0] - 2026-12-01
 
 ### Agregado

@@ -15,7 +15,7 @@ Decided by @lautioliver in the chat (2026-12-14), during #391, after #390:
 - The encargado is a launcher apart from `/orchestrate`: everything goes as an Orca worker, and it reads only the model from `roles.yml` (D11). `/orchestrate` and the mode column do not change.
 - The term *encargado* goes in the glossary as a row that is installed, like this ADR and the skill.
 
-Proposed by the agent, to be confirmed in the review of the PR: the lock handoff between the encargado and its worker (D8), the `path:` selector and the registration check (D8), the absolute path and fail-closed hook in the home (D9), how a worker closes (D10) and the role rules in the spec (D11).
+Proposed by the agent, to be confirmed in the review of the PR: the lock handoff between the encargado and its worker (D8), the `path:` selector, the registration check and the undo when a launch fails (D8), the reviewer's worktree (D11), the absolute path and fail-closed hook in the home (D9), how a worker closes (D10) and the role rules in the spec (D11).
 
 ## Context
 
@@ -33,9 +33,9 @@ Proposed by the agent, to be confirmed in the review of the PR: the lock handoff
 
 1. **D1. Name: encargado.** The kit's skill is `encargado`. The bot is called «Encargado <project>», and there is one per project.
 
-2. **D2. It wakes up with Orca's events.** The encargado wakes when one of its workers reports (`worker_done`), asks (`ask`) or gets lost (`escalation`), or when the person writes to it. It does not poll and does not use automations to check on its workers (#390, point 5).
+2. **D2. It wakes up with Orca's events.** The encargado wakes when one of its workers reports (`worker_done`), asks (`ask`) or gets lost (`escalation`), or when the person writes to it. It does not poll and does not use automations to check on its workers. #390 (point 5) verified the wake-up with `worker_done`; the one with `ask` and `escalation` is what Orca's `orchestration` guide says ("When Orca wakes you"), and the pilot (#395) checks it.
 
-3. **D3. Each batch needs the person's "yes" in the bot's chat.** The encargado proposes which issues to launch, with role and model, and waits. It never approves on its own and never merges. At most 3 workers implement at once, as in ADR-004 D5.
+3. **D3. Each batch needs the person's "yes" in the bot's chat.** The encargado proposes which issues to launch, with role and model, and waits. It never approves on its own and never merges. At most 3 of its workers implement at once. Whether that cap is shared with a `/orchestrate` running in the same project is an open question (see below).
 
 4. **D4. It only acts on its workers and on the person.** It does not check the queue periodically: it reads the queue (GitHub) when the person asks or when a worker reports.
 
@@ -46,10 +46,11 @@ Proposed by the agent, to be confirmed in the review of the PR: the lock handoff
 7. **D7. The assignment is a new kit skill.** `.claude/skills/encargado/` (en and es) is installed in the bot's home (`skills/`) together with its `SOUL.md`.
 
 8. **D8. The worktrees are the kit's (ADR-008), and `prepare.sh` creates them.**
-   - The encargado runs `prepare.sh <n> --worktree` from the project's main checkout. That validates and assigns the issue, creates the branch and takes the worktree's lock.
+   - First it checks that the project is registered in Orca (`orca repo show --repo path:<root>`). If it is not, it tells the person and does not go on.
+   - It runs `prepare.sh <n> --worktree` from the project's main checkout. That validates and assigns the issue, creates the branch and takes the worktree's lock.
    - It passes the lock to its worker with `scripts/agents/worktree-lock.sh handoff <worktree>`. The worker's first step is `WORKTREE_LOCK_HANDOFF=<token> worktree-lock.sh claim <worktree>`.
    - It starts the worker with `worker-start --worktree path:<absolute path>`, never with `branch:`, `new-child` or `new-top-level`.
-   - Before launching, it checks that the project is registered in Orca (`orca repo show --repo path:<root>`). If it is not, it tells the person and does not launch.
+   - If the start fails, it undoes what it did: it cancels the handoff and frees the worktree (`worktree-lock.sh release <worktree>`, which as the owner it can do), unassigns the issue and tells the person. It does not retry on its own.
 
 9. **D9. The kit's guardrails go in the bot's home, with an absolute path and failing closed.**
    - The installer writes `.claude/settings.json` in the home with the `PreToolUse` hook of `scripts/agents/guardrails.py`, pointing to the absolute path in the project's main checkout.
@@ -60,17 +61,22 @@ Proposed by the agent, to be confirmed in the review of the PR: the lock handoff
 10. **D10. An Orca worker closes with `worker_done`, not with `bk done`.**
     - A session is an Orca worker when its prompt carries a Task and a Dispatch ID (Orca's `orchestration` skill). Without `BK_TASK_DIR`, ADR-005 does not apply to it.
     - It reports with `worker_done`, using the subagent contract's vocabulary (`pr <n>`, `blockers`, `dropped "<reason>"`, `escalate "<reason>"`). It asks with `orca orchestration ask`, not with `question`.
-    - It releases the worktree's lock as its last step, as `implement-issue` already does.
+    - It took the lock with the token (D8), so it is its owner, and it releases it as its last step whatever the result (`pr`, `blockers`, `dropped`, `escalate`), with `worktree-lock.sh release <worktree>`; in `develop/`, after `prepare.sh --done`. It does not pass it on with `handoff`. #392 writes this in `implement-issue` and `review-pr`.
 
 11. **D11. The encargado launches every role as an Orca worker.**
     - From `roles.yml` (`.barrilete/roles.yml` of the project, then `bk`'s) it reads only the model of each role, for `--model`. The mode column does not apply to it.
     - The worker loads no `.claude/agents/<role>.md`, so the spec carries the rules of its role. `implementer-light` stops and returns `escalate` on sensitive paths or business logic, and the encargado relaunches it with `implementer`. `reviewer` returns its draft and does not publish it: the encargado asks the person.
+    - A reviewer has no issue for `prepare.sh`. The encargado starts it in the project's main checkout (`path:<root>`), which it does not edit. The reviewer creates and removes its own `review-<pr>-<suffix>/`, as ADR-008 D4 says.
 
 ## Changes to other ADRs
 
-- **ADR-004:** gets an `## Amendment` when this ADR is accepted. `/orchestrate` and the mode column of `roles.yml` do not change. The encargado is another launcher that only reads the model per role (D11). The cap of 3 (D5 of ADR-004) applies inside each launcher, and `prepare.sh`'s lock keeps two agents out of the same worktree.
-- **ADR unchanged: ADR-005.** it only applies to a session with `BK_TASK_DIR`. An Orca worker does not have it, so the hooks of ADR-005 write nothing (its D1), and it closes as D10 says.
+- **ADR-004:** gets an `## Amendment` when this ADR is accepted. `/orchestrate` and the mode column of `roles.yml` do not change. The encargado is another launcher that only reads the model per role (D11). `prepare.sh`'s lock keeps two agents out of the same worktree, whoever launched them.
+- **ADR unchanged: ADR-005.** It only applies to a session with `BK_TASK_DIR`. An Orca worker does not have it, so the hooks of ADR-005 write nothing (its D1), and it closes as D10 says.
 - **ADR unchanged: ADR-008.** `prepare.sh` still creates the worktrees with the same names and the same lock. Orca only uses them through `path:` (D8). A worktree made by Orca (`new-child`, `~/orca/workspaces/…`) is not used.
+
+## Open questions
+
+- **The cap of 3 with two launchers.** ADR-004 D5 counts every agent of one `/orchestrate`. If `/orchestrate` and the encargado run at once in the same project, there could be 6 implementing. Options: one shared cap (the encargado counts what `/orchestrate` launched, and the other way round), a cap per launcher, or not running both at once. The person decides it in the review of this ADR; until then, D3 counts only the encargado's workers.
 
 ## Rejected alternatives
 
