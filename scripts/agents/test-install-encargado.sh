@@ -91,13 +91,19 @@ tap_run n 0 python3 "$TMP/cuenta.py" "Lo que escribió la persona." "$CASA/SOUL.
 CASA2="$TMP/casa-ro"
 nueva_casa "$CASA2"
 cp "$CASA2/SOUL.md" "$TMP/soul-antes"
-chmod a-w "$CASA2/.claude"
-tap_run out 73 "$INST" --home "$CASA2" --root "$REPO" --project demo
-chmod u+w "$CASA2/.claude"
-[ "$TAP_RC" = 73 ]; tap_check $? "sin settings.json: termina con 73" "status $TAP_RC: $out"
-[ ! -e "$CASA2/skills/encargado" ]; tap_check $? "sin settings.json: no instala la skill"
-cmp -s "$TMP/soul-antes" "$CASA2/SOUL.md"; tap_check $? "sin settings.json: no toca SOUL.md"
-[ ! -e "$CASA2/.claude/settings.json" ]; tap_check $? "sin settings.json: no deja un settings.json"
+if [ "$(id -u)" = 0 ]; then
+  for c in "sin settings.json: termina con 73" "sin settings.json: no instala la skill" "sin settings.json: no toca SOUL.md" "sin settings.json: no deja un settings.json"; do
+    tap_skip "$c" "corre como root: chmod no impide escribir"
+  done
+else
+  chmod a-w "$CASA2/.claude"
+  tap_run out 73 "$INST" --home "$CASA2" --root "$REPO" --project demo
+  chmod u+w "$CASA2/.claude"
+  [ "$TAP_RC" = 73 ]; tap_check $? "sin settings.json: termina con 73" "status $TAP_RC: $out"
+  [ ! -e "$CASA2/skills/encargado" ]; tap_check $? "sin settings.json: no instala la skill"
+  cmp -s "$TMP/soul-antes" "$CASA2/SOUL.md"; tap_check $? "sin settings.json: no toca SOUL.md"
+  [ ! -e "$CASA2/.claude/settings.json" ]; tap_check $? "sin settings.json: no deja un settings.json"
+fi
 
 # Un settings.json que no es JSON: falla sin pisarlo y sin instalar nada.
 CASA3="$TMP/casa-json"
@@ -183,5 +189,37 @@ nueva_casa "$CASA7"
 tap_run out 64 "$INST" --home "$CASA7" --root "$TMP/un-worktree"
 [ "$TAP_RC" = 64 ]; tap_check $? "worktree: no es el checkout principal, termina con 64" "status $TAP_RC: $out"
 [ ! -e "$CASA7/.claude/settings.json" ]; tap_check $? "worktree: no escribe nada"
+
+# SOUL.md con una marca de fin suelta antes de la sección: dos corridas dejan una sola sección.
+CASA8="$TMP/casa-marca"
+nueva_casa "$CASA8"
+printf '# Encargado\n\nUna nota: <!-- encargado:end -->\n' >"$CASA8/SOUL.md"
+tap_run out 0 "$INST" --home "$CASA8" --root "$REPO" --project demo
+tap_run out 0 "$INST" --home "$CASA8" --root "$REPO" --project demo
+tap_run n 0 python3 "$TMP/cuenta.py" "<!-- encargado:begin -->" "$CASA8/SOUL.md"
+[ "$n" = 1 ]; tap_check $? "SOUL.md: una marca de fin suelta antes no duplica la sección" "veces: $n"
+grep -qF "Una nota: <!-- encargado:end -->" "$CASA8/SOUL.md"; tap_check $? "SOUL.md: conserva la línea con la marca suelta"
+
+# Un --project con una marca de la sección: se rechaza sin escribir.
+CASA9="$TMP/casa-proyecto"
+nueva_casa "$CASA9"
+tap_run out 64 "$INST" --home "$CASA9" --root "$REPO" --project "x <!-- encargado:end --> y"
+[ "$TAP_RC" = 64 ]; tap_check $? "proyecto con una marca: termina con 64" "status $TAP_RC: $out"
+[ ! -e "$CASA9/.claude/settings.json" ]; tap_check $? "proyecto con una marca: no escribe nada"
+
+# Un SOUL.md que no es UTF-8, o que es un symlink: falla con 65 sin escribir nada.
+CASA10="$TMP/casa-latin1"
+nueva_casa "$CASA10"
+printf '# Encargado\n\nacci\363n\n' >"$CASA10/SOUL.md"
+tap_run out 65 "$INST" --home "$CASA10" --root "$REPO" --project demo
+[ "$TAP_RC" = 65 ]; tap_check $? "SOUL.md no UTF-8: termina con 65" "status $TAP_RC: $out"
+[ ! -e "$CASA10/.claude/settings.json" ]; tap_check $? "SOUL.md no UTF-8: no escribe nada"
+CASA11="$TMP/casa-link"
+nueva_casa "$CASA11"
+mv "$CASA11/SOUL.md" "$TMP/soul-de-otro.md"
+ln -s "$TMP/soul-de-otro.md" "$CASA11/SOUL.md"
+tap_run out 65 "$INST" --home "$CASA11" --root "$REPO" --project demo
+[ "$TAP_RC" = 65 ]; tap_check $? "SOUL.md symlink: termina con 65" "status $TAP_RC: $out"
+[ -L "$CASA11/SOUL.md" ]; tap_check $? "SOUL.md symlink: lo deja como estaba"
 
 tap_done
