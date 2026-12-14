@@ -59,8 +59,9 @@ An `ask` from a worker: answer with `orca orchestration reply --id <message id> 
 A reviewer has no issue for `prepare.sh` and does not start in `<root>` (D11). It runs the kit scripts from `<root>`, so `<root>` has to be trusted: after `git -C <root> fetch -q origin <base>`, `git -C <root> rev-parse HEAD` must equal `origin/<base>` and `git -C <root> status --porcelain` must be empty. If not, do not launch the review: tell the person (the main checkout is theirs; you do not switch or pull it). Then create its worktree as `.claude/agents/reviewer.md` does, with a new `<suffix>`:
 
 ```bash
-git -C <root> fetch -q origin "+pull/<pr>/head:refs/review/<pr>-<suffix>"
-git -C <root> worktree add --detach "$(dirname <root>)/$(basename <root>)-wt/review-<pr>-<suffix>" refs/review/<pr>-<suffix>
+root=<root>
+git -C "$root" fetch -q origin "+pull/<pr>/head:refs/review/<pr>-<suffix>"
+git -C "$root" worktree add --detach "$(dirname "$root")/$(basename "$root")-wt/review-<pr>-<suffix>" refs/review/<pr>-<suffix>
 orca orchestration worker-start --environment local --worktree path:<that folder> --agent claude --model <model> --spec-file <spec>
 ```
 

@@ -59,8 +59,9 @@ Un `ask` de un worker: contestá con `orca orchestration reply --id <id del mens
 Un revisor no tiene issue para `prepare.sh` y no arranca en `<root>` (D11). Corre los scripts del kit desde `<root>`, así que `<root>` tiene que ser confiable: después de `git -C <root> fetch -q origin <base>`, `git -C <root> rev-parse HEAD` tiene que ser igual a `origin/<base>` y `git -C <root> status --porcelain` tiene que estar vacío. Si no, no lances la revisión: avisale a la persona (el checkout principal es suyo; no lo cambiás ni le hacés pull). Después creá su worktree como hace `.claude/agents/reviewer.md`, con un `<sufijo>` nuevo:
 
 ```bash
-git -C <root> fetch -q origin "+pull/<pr>/head:refs/review/<pr>-<sufijo>"
-git -C <root> worktree add --detach "$(dirname <root>)/$(basename <root>)-wt/review-<pr>-<sufijo>" refs/review/<pr>-<sufijo>
+root=<root>
+git -C "$root" fetch -q origin "+pull/<pr>/head:refs/review/<pr>-<sufijo>"
+git -C "$root" worktree add --detach "$(dirname "$root")/$(basename "$root")-wt/review-<pr>-<sufijo>" refs/review/<pr>-<sufijo>
 orca orchestration worker-start --environment local --worktree path:<esa carpeta> --agent claude --model <modelo> --spec-file <spec>
 ```
 
