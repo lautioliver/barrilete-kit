@@ -137,4 +137,51 @@ tap_run out 66 "$INST" --home "$CASA5" --root "$REPO2" --project demo
 [ "$TAP_RC" = 66 ]; tap_check $? "checkout sin la skill (modo --small): termina con 66" "status $TAP_RC: $out"
 [ ! -e "$CASA5/.claude/settings.json" ]; tap_check $? "checkout sin la skill: no escribe settings.json"
 
+# El hook que quedó en la casa, corrido como lo corre Claude Code (con el JSON del comando por stdin), desde la casa.
+# guardrails.py del checkout falso no tiene learning.py al lado: no deja eventos fuera del tmp.
+tap_run out 0 python3 "$TMP/hooks.py" "$CASA/.claude/settings.json"
+printf '%s\n' "$out" | grep -F "kit/ADR-009 D9" >"$TMP/hook.sh"
+entrada() { printf '{"tool_name": "Bash", "tool_input": {"command": "%s"}, "cwd": "%s"}\n' "$1" "$CASA" >"$TMP/in.json"; }
+entrada "gh pr merge 12"
+tap_run out 2 bash "$TMP/hook.sh" <"$TMP/in.json"
+[ "$TAP_RC" = 2 ]; tap_check $? "hook: bloquea gh pr merge" "status $TAP_RC: $out"
+entrada "ls -la"
+tap_run out 0 bash "$TMP/hook.sh" <"$TMP/in.json"
+[ "$TAP_RC" = 0 ]; tap_check $? "hook: deja pasar un comando común" "status $TAP_RC: $out"
+mv "$GUARD" "$GUARD.lejos"
+tap_run out 2 bash "$TMP/hook.sh" <"$TMP/in.json"
+mv "$GUARD.lejos" "$GUARD"
+[ "$TAP_RC" = 2 ]; tap_check $? "hook: sin guardrails.py bloquea (falla cerrado)" "status $TAP_RC: $out"
+cp "$GUARD" "$GUARD.bien"
+printf 'import sys\nsys.exit(1)\n' >"$GUARD"
+tap_run out 2 bash "$TMP/hook.sh" <"$TMP/in.json"
+mv "$GUARD.bien" "$GUARD"
+[ "$TAP_RC" = 2 ]; tap_check $? "hook: si guardrails.py termina con otro código, bloquea" "status $TAP_RC: $out"
+
+# Una ruta hostil: el nombre del checkout no se ejecuta nunca, ni al instalar ni en el hook.
+REPO3="$TMP/raro \$(touch $TMP/pwned) \`touch $TMP/pwned2\` \"x\""
+mkdir -p "$REPO3/.claude/skills" "$REPO3/scripts/agents"
+cp -R "$RAIZ/.claude/skills/encargado" "$REPO3/.claude/skills/encargado"
+cp "$RAIZ/scripts/agents/guardrails.py" "$REPO3/scripts/agents/guardrails.py"
+git -C "$REPO3" init -q
+CASA6="$TMP/casa-rara"
+nueva_casa "$CASA6"
+tap_run out 0 "$INST" --home "$CASA6" --root "$REPO3"
+[ "$TAP_RC" = 0 ]; tap_check $? "ruta hostil: instala" "$out"
+tap_run out 0 python3 "$TMP/hooks.py" "$CASA6/.claude/settings.json"
+printf '%s\n' "$out" | grep -F "kit/ADR-009 D9" >"$TMP/hook6.sh"
+entrada "gh pr merge 12"
+tap_run out 2 bash "$TMP/hook6.sh" <"$TMP/in.json"
+[ "$TAP_RC" = 2 ]; tap_check $? "ruta hostil: el hook encuentra guardrails.py y bloquea" "status $TAP_RC: $out"
+[ ! -e "$TMP/pwned" ] && [ ! -e "$TMP/pwned2" ]; tap_check $? "ruta hostil: no ejecuta nada del nombre"
+
+# Un worktree del proyecto no es el checkout principal: el hook apuntaría a una carpeta que se borra.
+git -C "$REPO" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+git -C "$REPO" worktree add -q --detach "$TMP/un-worktree"
+CASA7="$TMP/casa-wt"
+nueva_casa "$CASA7"
+tap_run out 64 "$INST" --home "$CASA7" --root "$TMP/un-worktree"
+[ "$TAP_RC" = 64 ]; tap_check $? "worktree: no es el checkout principal, termina con 64" "status $TAP_RC: $out"
+[ ! -e "$CASA7/.claude/settings.json" ]; tap_check $? "worktree: no escribe nada"
+
 tap_done
