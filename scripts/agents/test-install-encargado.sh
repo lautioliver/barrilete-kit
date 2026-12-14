@@ -222,4 +222,82 @@ tap_run out 65 "$INST" --home "$CASA11" --root "$REPO" --project demo
 [ "$TAP_RC" = 65 ]; tap_check $? "SOUL.md symlink: termina con 65" "status $TAP_RC: $out"
 [ -L "$CASA11/SOUL.md" ]; tap_check $? "SOUL.md symlink: lo deja como estaba"
 
+# Un SOUL.md con la marca de inicio y sin la de fin (la persona la citó): 65, sin agregar otra sección.
+CASA12="$TMP/casa-inicio-suelto"
+nueva_casa "$CASA12"
+printf '# Encargado\n\nLa marca es <!-- encargado:begin -->.\n\nMás notas.\n' >"$CASA12/SOUL.md"
+cp "$CASA12/SOUL.md" "$TMP/soul-inicio-antes"
+tap_run out 65 "$INST" --home "$CASA12" --root "$REPO" --project demo
+[ "$TAP_RC" = 65 ]; tap_check $? "SOUL.md con inicio sin fin: termina con 65" "status $TAP_RC: $out"
+cmp -s "$TMP/soul-inicio-antes" "$CASA12/SOUL.md"; tap_check $? "SOUL.md con inicio sin fin: no lo toca"
+[ ! -e "$CASA12/.claude/settings.json" ]; tap_check $? "SOUL.md con inicio sin fin: no escribe nada"
+
+# Lo que la persona escribió después de la sección sobrevive a otra corrida.
+CASA13="$TMP/casa-despues"
+nueva_casa "$CASA13"
+tap_run out 0 "$INST" --home "$CASA13" --root "$REPO" --project demo
+printf '\nNota de la persona después de la sección.\n' >>"$CASA13/SOUL.md"
+tap_run out 0 "$INST" --home "$CASA13" --root "$REPO" --project demo
+tap_run n 0 python3 "$TMP/cuenta.py" "Nota de la persona después de la sección." "$CASA13/SOUL.md"
+[ "$n" = 1 ]; tap_check $? "SOUL.md: conserva el texto de después de la sección" "veces: $n"
+
+# Un settings.json que es un symlink: 65, sin tocar el archivo al que apunta.
+CASA14="$TMP/casa-settings-link"
+nueva_casa "$CASA14"
+printf '{"de": "otro"}\n' >"$TMP/settings-de-otro.json"
+ln -s "$TMP/settings-de-otro.json" "$CASA14/.claude/settings.json"
+tap_run out 65 "$INST" --home "$CASA14" --root "$REPO" --project demo
+[ "$TAP_RC" = 65 ]; tap_check $? "settings.json symlink: termina con 65" "status $TAP_RC: $out"
+grep -qxF '{"de": "otro"}' "$TMP/settings-de-otro.json"; tap_check $? "settings.json symlink: no toca el archivo al que apunta"
+[ ! -e "$CASA14/skills/encargado" ]; tap_check $? "settings.json symlink: no instala la skill"
+
+# Un settings.json que no es un objeto, o con hooks de otra forma: 65, sin pisarlo.
+CASA15="$TMP/casa-lista"
+nueva_casa "$CASA15"
+printf '[]\n' >"$CASA15/.claude/settings.json"
+tap_run out 65 "$INST" --home "$CASA15" --root "$REPO" --project demo
+[ "$TAP_RC" = 65 ]; tap_check $? "settings.json no objeto: termina con 65" "status $TAP_RC: $out"
+grep -qx '\[\]' "$CASA15/.claude/settings.json"; tap_check $? "settings.json no objeto: no lo pisa"
+CASA16="$TMP/casa-hooks-lista"
+nueva_casa "$CASA16"
+printf '{"hooks": []}\n' >"$CASA16/.claude/settings.json"
+tap_run out 65 "$INST" --home "$CASA16" --root "$REPO" --project demo
+[ "$TAP_RC" = 65 ]; tap_check $? "hooks no objeto: termina con 65" "status $TAP_RC: $out"
+CASA17="$TMP/casa-pretooluse"
+nueva_casa "$CASA17"
+printf '{"hooks": {"PreToolUse": {}}}\n' >"$CASA17/.claude/settings.json"
+tap_run out 65 "$INST" --home "$CASA17" --root "$REPO" --project demo
+[ "$TAP_RC" = 65 ]; tap_check $? "PreToolUse no lista: termina con 65" "status $TAP_RC: $out"
+
+# Un settings.json de solo lectura: 73, sin pisarlo y sin instalar nada.
+CASA18="$TMP/casa-settings-ro"
+nueva_casa "$CASA18"
+printf '{"_mio": 2}\n' >"$CASA18/.claude/settings.json"
+chmod 0444 "$CASA18/.claude/settings.json"
+if [ "$EUID" = 0 ]; then
+  for c in "settings.json solo lectura: termina con 73" "settings.json solo lectura: no lo pisa" "settings.json solo lectura: no instala la skill"; do
+    tap_skip "$c" "corre como root: chmod no impide escribir"
+  done
+else
+  tap_run out 73 "$INST" --home "$CASA18" --root "$REPO" --project demo
+  [ "$TAP_RC" = 73 ]; tap_check $? "settings.json solo lectura: termina con 73" "status $TAP_RC: $out"
+  grep -qxF '{"_mio": 2}' "$CASA18/.claude/settings.json"; tap_check $? "settings.json solo lectura: no lo pisa"
+  [ ! -e "$CASA18/skills/encargado" ]; tap_check $? "settings.json solo lectura: no instala la skill"
+fi
+
+# Un --project con un salto de línea: 64, sin escribir.
+CASA19="$TMP/casa-salto"
+nueva_casa "$CASA19"
+tap_run out 64 "$INST" --home "$CASA19" --root "$REPO" --project $'dos\nlíneas'
+[ "$TAP_RC" = 64 ]; tap_check $? "proyecto con salto de línea: termina con 64" "status $TAP_RC: $out"
+[ ! -e "$CASA19/.claude/settings.json" ]; tap_check $? "proyecto con salto de línea: no escribe nada"
+
+# Volver a instalar no deja grupos de hooks vacíos: la casa del primer caso tiene el grupo de "echo otro" y el del kit.
+tap_run out 0 python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["hooks"]["PreToolUse"]))' "$CASA/.claude/settings.json"
+[ "$out" = 2 ]; tap_check $? "dos veces: no deja grupos de hooks vacíos" "grupos: $out"
+
+# -h muestra la ayuda entera, hasta la última línea de los códigos de salida.
+tap_run out 0 "$INST" -h
+grep -qF "73 something in the home could not be written" <<<"$out"; tap_check $? "ayuda: muestra todos los códigos de salida" "$out"
+
 tap_done
