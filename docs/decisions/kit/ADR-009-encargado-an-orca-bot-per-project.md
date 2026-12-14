@@ -15,7 +15,14 @@ Decided by @lautioliver in the chat (2026-12-14), during #391, after #390:
 - The encargado is a launcher apart from `/orchestrate`: everything goes as an Orca worker, and it reads only the model from `roles.yml` (D11). `/orchestrate` and the mode column do not change.
 - The term *encargado* goes in the glossary as a row that is installed, like this ADR and the skill.
 
-Proposed by the agent, to be confirmed in the review of the PR: that it also wakes when the person writes and reads the queue when a worker reports (D2, D4), the lock handoff between the encargado and its worker (D8), the `path:` selector, the registration check, the undo when a launch fails and the release of a lock nobody claimed (D8), the reviewer's worktree (D11), the absolute path and fail-closed hook in the home (D9), how a worker closes (D10) and the role rules in the spec (D11).
+Decided by @lautioliver in the chat (2026-12-14), in the review of PR #396:
+- The cap of 3 is shared by the encargado and `/orchestrate` (D3); it amends ADR-004 D5.
+- The lock passes from the encargado to its worker with a token (`handoff`/`claim`). If the worker never claims it, the encargado releases it, unassigns the issue and tells the person (D8).
+- If the project is not registered in Orca, the encargado tells the person and does not launch (D8).
+- The encargado creates the reviewer's worktree; it amends ADR-008 D4 (D11).
+- When `implementer-light` returns `escalate`, the encargado asks the person before relaunching with `implementer` (D11).
+
+Proposed by the agent, to be confirmed in the review of the PR: that it also wakes when the person writes and reads the queue when a worker reports (D2, D4), the `path:` selector and the undo when a launch fails (D8), how the shared cap is counted (D3), the absolute path and fail-closed hook in the home (D9), how a worker closes (D10) and the role rules in the spec (D11).
 
 ## Context
 
@@ -35,7 +42,7 @@ Proposed by the agent, to be confirmed in the review of the PR: that it also wak
 
 2. **D2. It wakes up with Orca's events.** The encargado wakes when one of its workers reports (`worker_done`), asks (`ask`) or gets lost (`escalation`), or when the person writes to it. It does not poll and does not use automations to check on its workers. #390 (point 5) verified the wake-up with `worker_done`; the one with `ask` and `escalation` is what Orca's `orchestration` guide says ("When Orca wakes you"), and the pilot (#395) checks it.
 
-3. **D3. Each batch needs the person's "yes" in the bot's chat.** The encargado proposes which issues to launch, with role and model, and waits. It never approves on its own and never merges. At most 3 of its workers implement at once. Whether that cap is shared with a `/orchestrate` running in the same project is an open question (see below).
+3. **D3. Each batch needs the person's "yes" in the bot's chat.** The encargado proposes which issues to launch, with role and model, and waits. It never approves on its own and never merges. At most 3 agents implement at once in the project, counting the encargado's workers and what `/orchestrate` launched (subagents and `bk` agents): the cap is shared. Every implementer holds the lock of its worktree, so before each batch the encargado counts the worktrees of `<repo>-wt/` whose lock is held by a live agent (`worktree-lock.sh status`), and `/orchestrate` does the same.
 
 4. **D4. It only acts on its workers and on the person.** It does not check the queue periodically: it reads the queue (GitHub) when the person asks or when a worker reports.
 
@@ -68,19 +75,15 @@ Proposed by the agent, to be confirmed in the review of the PR: that it also wak
 
 11. **D11. The encargado launches every role as an Orca worker.**
     - From `roles.yml` (`.barrilete/roles.yml` of the project, then `bk`'s) it reads only the model of each role, for `--model`. The mode column does not apply to it.
-    - The worker loads no `.claude/agents/<role>.md`, so the spec carries the rules of its role. `implementer-light` stops and returns `escalate` on sensitive paths or business logic, and the encargado relaunches it with `implementer`. `reviewer` returns its draft and does not publish it: the encargado asks the person.
+    - The worker loads no `.claude/agents/<role>.md`, so the spec carries the rules of its role. `implementer-light` stops and returns `escalate` on sensitive paths or business logic; the encargado shows the person the reason and relaunches it with `implementer` only after the person's "yes" (a new batch, D3). `reviewer` returns its draft and does not publish it: the encargado asks the person.
     - A reviewer has no issue for `prepare.sh`, and it does not start in the project's main checkout (the person works there, and it may not be on the base branch). The encargado creates its `<repo>-wt/review-<pr>-<suffix>/` before launching, with the commands of `reviewer.md` (its own ref `refs/review/<pr>-<suffix>`, detached at the PR's tip), and starts it there with `path:`. The reviewer removes it and its ref when done, as ADR-008 D4 says. The kit scripts it runs (`red.sh`, `agents_map.py`, `retro.sh`) come from the base branch, as in `reviewer.md`. Not verified in Orca: the pilot checks it.
     - "Never publish" rests on the spec only: `guardrails.py` stops merging and approving, but not `gh pr review --comment`.
 
 ## Changes to other ADRs
 
-- **ADR-004:** gets an `## Amendment` when this ADR is accepted. `/orchestrate` and the mode column of `roles.yml` do not change. The encargado is another launcher that only reads the model per role (D11). `prepare.sh`'s lock keeps two agents out of the same worktree, whoever launched them.
+- **ADR-004:** gets an `## Amendment` when this ADR is accepted. The mode column of `roles.yml` does not change, and the encargado is another launcher that only reads the model per role (D11). D5 changes: the cap of 3 is shared with the encargado, and `/orchestrate` counts the held locks of `<repo>-wt/` as D3 says. `prepare.sh`'s lock keeps two agents out of the same worktree, whoever launched them.
 - **ADR unchanged: ADR-005.** It only applies to a session with `BK_TASK_DIR`. An Orca worker does not have it, so the hooks of ADR-005 write nothing (its D1), and it closes as D10 says.
 - **ADR-008:** gets an `## Amendment` when this ADR is accepted, only for D4: under the encargado, the encargado creates the review worktree (same name, place and ref) and the reviewer still removes it (D11). The rest does not change: `prepare.sh` still creates the worktrees with the same names and the same lock, and Orca only uses them through `path:` (D8). A worktree made by Orca (`new-child`, `~/orca/workspaces/…`) is not used.
-
-## Open questions
-
-- **The cap of 3 with two launchers.** ADR-004 D5 counts every agent of one `/orchestrate`. If `/orchestrate` and the encargado run at once in the same project, there could be 6 implementing. Options: one shared cap (the encargado counts what `/orchestrate` launched, and the other way round), a cap per launcher, or not running both at once. The person decides it in the review of this ADR; until then, D3 counts only the encargado's workers.
 
 ## Rejected alternatives
 
@@ -100,3 +103,4 @@ Proposed by the agent, to be confirmed in the review of the PR: that it also wak
   - #393: the `encargado` skill (D2–D5, D8, D11).
   - #394: the installer in the bot's home, with guardrails (D7, D9).
   - #395: pilot and docs.
+  - `/orchestrate` counts the held locks for the shared cap (D3): an issue to open when this ADR is accepted.
