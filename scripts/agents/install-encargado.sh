@@ -22,8 +22,9 @@
 # fails, the steps already done are undone.
 #
 # Exit: 0 installed (or dry run), 64 usage (not a bot home, not a main checkout), 65 the home's settings.json is
-# not a JSON object or its SOUL.md is not a UTF-8 regular file, 66 --root lacks the skill or guardrails.py (a --small
-# project has no encargado), 73 something in the home could not be written (what was there is put back).
+# not a JSON object, or its SOUL.md is not a UTF-8 regular file or has the begin marker with no end marker after
+# it, 66 --root lacks the skill or guardrails.py (a --small project has no encargado), 73 something in the home
+# could not be written (what was there is put back).
 set -uo pipefail
 
 usage() { echo "install-encargado.sh: $1" >&2; sed -n '4p' "$0" | sed 's/^# //' >&2; exit 64; }
@@ -35,7 +36,7 @@ while [ $# -gt 0 ]; do
     --root) [ $# -ge 2 ] && [ -n "$2" ] || usage "--root needs a folder"; root=$2; shift 2 ;;
     --project) [ $# -ge 2 ] && [ -n "$2" ] || usage "--project needs a name"; project=$2; shift 2 ;;
     --dry-run) dry=yes; shift ;;
-    -h|--help) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) usage "unknown argument $1" ;;
   esac
 done
@@ -143,7 +144,9 @@ if os.path.lexists(soul):
 # The section is the first BEGIN and the first END after it; a stray END before it is the person's text.
 b = old.find(BEGIN)
 e = old.find(END, b + len(BEGIN)) if b != -1 else -1
-update = b != -1 and e != -1
+if b != -1 and e == -1:
+    fail(65, f"{soul} has {BEGIN} with no {END} after it; fix it by hand, nothing was written")
+update = b != -1
 if update:
     soul_text = old[:b] + section + old[e + len(END):]
 else:

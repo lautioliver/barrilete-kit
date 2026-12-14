@@ -298,6 +298,6 @@ tap_run out 0 python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1])
 
 # -h muestra la ayuda entera, hasta la última línea de los códigos de salida.
 tap_run out 0 "$INST" -h
-grep -qF "73 something in the home could not be written" <<<"$out"; tap_check $? "ayuda: muestra todos los códigos de salida" "$out"
+grep -qF "could not be written (what was there is put back)." <<<"$out"; tap_check $? "ayuda: muestra todos los códigos de salida" "$out"
 
 tap_done
