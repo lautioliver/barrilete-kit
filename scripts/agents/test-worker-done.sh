@@ -15,14 +15,10 @@ tap_at_exit 'rm -rf "$TMP"'
 mkdir "$TMP/bin"
 cat >"$TMP/bin/orca" <<'FAKE'
 #!/usr/bin/env bash
-printf '%s\n' "$@" >"$LOG"
+printf '%s\n' "$@" >>"$LOG"
 exit "${ORCA_FALSO_RC:-0}"
 FAKE
-cat >"$TMP/bin/bk" <<'FAKE'
-#!/usr/bin/env bash
-printf '%s\n' "$@" >"$LOG.bk"
-FAKE
-chmod +x "$TMP/bin/orca" "$TMP/bin/bk"
+chmod +x "$TMP/bin/orca"
 export PATH="$TMP/bin:$PATH" LOG="$TMP/orca.log"
 unset BK_TASK_DIR ORCA_FALSO_RC
 IDS=(--task task_1 --dispatch ctx_1 --from orca_session_id:w1)
@@ -36,6 +32,12 @@ recibio() {
   done <"$LOG"
   [ "$hit" = yes ]
 }
+# Cuántas líneas de $LOG son exactamente "$1".
+veces() {
+  local n=0 l
+  while IFS= read -r l; do case "$l" in "$1") n=$((n + 1)) ;; esac; done <"$LOG"
+  echo "$n"
+}
 
 # pr <n>: el trabajo terminó, worker_done con succeeded y el resultado en el subject.
 : >"$LOG"; tap_run out 0 "$DONE" "${IDS[@]}" --body "Hice X. Encontré Y. Falta Z." pr 412
@@ -47,7 +49,9 @@ recibio --task-id task_1; tap_check $? "pr: pasa el task id"
 recibio --dispatch-id ctx_1; tap_check $? "pr: pasa el dispatch id"
 recibio --from orca_session_id:w1; tap_check $? "pr: pasa el from"
 recibio --body "Hice X. Encontré Y. Falta Z."; tap_check $? "pr: pasa el body"
-recibio --environment local; tap_check $? "pr: corre contra el Orca local"
+[ "$(veces --environment)" = 0 ]; tap_check $? "pr: no fuerza un environment (usa el comando del preámbulo)"
+[ "$(veces orchestration)" = 1 ]; tap_check $? "pr: manda worker_done una sola vez"
+[ "$(veces --report-path)" = 0 ]; tap_check $? "pr: sin --report-path no lo pasa"
 head -n2 "$LOG" | tr '\n' ' ' | grep -qxF "orchestration send "; tap_check $? "pr: usa orca orchestration send"
 
 # blockers: la revisión terminó, aunque con bloqueantes: succeeded.
@@ -63,15 +67,23 @@ recibio --outcome failed; tap_check $? "dropped: outcome failed"
 recibio --subject "escalate: toca auth"; tap_check $? "escalate: el subject lleva el motivo"
 recibio --outcome failed; tap_check $? "escalate: outcome failed"
 
-# Sin IDs de Orca no es un worker: no llama a orca ni a bk (el cierre de hoy, bk done, no cambia).
-: >"$LOG"; : >"$LOG.bk"; tap_run out 64 "$DONE" --from orca_session_id:w1 --body "x. y. z." pr 412
+# --report-path: el revisor dice dónde dejó el texto de la revisión (campo del payload de Orca).
+: >"$LOG"; tap_run out 0 "$DONE" "${IDS[@]}" --body "Revisé. Sin bloqueantes. Nada." --report-path /tmp/revision-412.md pr 412
+recibio --report-path /tmp/revision-412.md; tap_check $? "report-path: lo pasa a orca"
+
+# Sin IDs de Orca no es un worker: no llama a orca (el cierre de hoy, bk done, no cambia).
+: >"$LOG"; tap_run out 64 "$DONE" --from orca_session_id:w1 --body "x. y. z." pr 412
 [ "$TAP_RC" = 64 ]; tap_check $? "sin ids: termina con 64"
 [ ! -s "$LOG" ]; tap_check $? "sin ids: no llama a orca"
 export BK_TASK_DIR="$TMP/tarea"
-: >"$LOG"; : >"$LOG.bk"; tap_run out 64 "$DONE" --from orca_session_id:w1 --body "x. y. z." pr 412
+: >"$LOG"; tap_run out 64 "$DONE" --from orca_session_id:w1 --body "x. y. z." pr 412
 [ ! -s "$LOG" ]; tap_check $? "sin ids con BK_TASK_DIR: no llama a orca"
-[ ! -s "$LOG.bk" ]; tap_check $? "sin ids con BK_TASK_DIR: no llama a bk"
 unset BK_TASK_DIR
+# Con uno solo de los dos IDs tampoco.
+: >"$LOG"; tap_run out 64 "$DONE" --task task_1 --from orca_session_id:w1 --body "x. y. z." pr 412
+[ ! -s "$LOG" ]; tap_check $? "solo task: no llama a orca"
+: >"$LOG"; tap_run out 64 "$DONE" --dispatch ctx_1 --from orca_session_id:w1 --body "x. y. z." pr 412
+[ ! -s "$LOG" ]; tap_check $? "solo dispatch: no llama a orca"
 
 # Entradas inválidas: 64 y no manda nada.
 for args in "pr" "pr abc" "dropped" "escalate" "blockers extra" "otro" ""; do
@@ -83,6 +95,9 @@ for args in "pr" "pr abc" "dropped" "escalate" "blockers extra" "otro" ""; do
 done
 : >"$LOG"; tap_run out 64 "$DONE" "${IDS[@]}" --body "x. y. z." dropped ""
 [ ! -s "$LOG" ]; tap_check $? "motivo vacío: no manda nada"
+: >"$LOG"; tap_run out 64 "$DONE" "${IDS[@]}" --body "x. y. z." escalate "toca auth
+y pagos"
+[ ! -s "$LOG" ]; tap_check $? "motivo con salto de línea: no manda nada"
 : >"$LOG"; tap_run out 64 "$DONE" "${IDS[@]}" pr 412
 [ ! -s "$LOG" ]; tap_check $? "sin body: no manda nada"
 : >"$LOG"; tap_run out 64 "$DONE" --task task_1 --dispatch ctx_1 --body "x. y. z." pr 412
