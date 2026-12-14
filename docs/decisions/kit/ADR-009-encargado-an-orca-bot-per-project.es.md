@@ -15,7 +15,7 @@ Decidido por @lautioliver en el chat (2026-12-14), durante #391, después de #39
 - El encargado es un lanzador aparte de `/orchestrate`: todo va como worker de Orca, y de `roles.yml` lee solo el modelo (D11). `/orchestrate` y la columna de modo no cambian.
 - El término *encargado* va en el glosario como una fila que se instala, igual que este ADR y la skill.
 
-Propuesto por el agente, a confirmar en la revisión del PR: el paso del candado entre el encargado y su worker (D8), el selector `path:`, el chequeo del registro y la vuelta atrás si un lanzamiento falla (D8), el worktree del revisor (D11), la ruta absoluta y el hook que falla cerrado en la casa (D9), cómo cierra un worker (D10) y las reglas del rol en el spec (D11).
+Propuesto por el agente, a confirmar en la revisión del PR: que también se despierte cuando la persona le escribe y lea la cola cuando un worker reporta (D2, D4), el paso del candado entre el encargado y su worker (D8), el selector `path:`, el chequeo del registro, la vuelta atrás si un lanzamiento falla y la liberación de un candado que nadie tomó (D8), el worktree del revisor (D11), la ruta absoluta y el hook que falla cerrado en la casa (D9), cómo cierra un worker (D10) y las reglas del rol en el spec (D11).
 
 ## Contexto
 
@@ -51,6 +51,9 @@ Propuesto por el agente, a confirmar en la revisión del PR: el paso del candado
    - Le pasa el candado a su worker con `scripts/agents/worktree-lock.sh handoff <worktree>`. El primer paso del worker es `WORKTREE_LOCK_HANDOFF=<token> worktree-lock.sh claim <worktree>`.
    - Lanza el worker con `worker-start --worktree path:<ruta absoluta>`, nunca con `branch:`, `new-child` ni `new-top-level`.
    - Si el arranque falla, deshace lo que hizo: cancela el traspaso y libera el worktree (`worktree-lock.sh release <worktree>`, que puede hacer porque es el dueño), desasigna el issue y se lo dice a la persona. No reintenta solo.
+   - El chat del encargado no se cierra, así que un candado que pasó nunca queda vencido. Cuando un worker reporta (`worker_done`) o se pierde (`escalation`), el encargado corre `worktree-lock.sh status <worktree>`. Si el candado sigue siendo suyo (el worker nunca lo tomó), lo suelta, desasigna el issue si no se abrió un PR y se lo dice a la persona.
+   - En el bot, `prepare.sh` necesita `BK_HUMAN` cuando su token de `gh` no tiene usuario (un token de GitHub App), como en el contrato de los subagentes.
+   - Sin verificar todavía: #390 no corrió `prepare.sh` ni el candado bajo Orca. `worktree-lock.sh` toma como dueño el `claude` más cercano entre los ancestros; nadie comprobó qué proceso corre el chat del bot y sus workers, ni si necesitan `WORKTREE_LOCK_PID`. El piloto (#395) comprueba `prepare.sh` → `handoff` → el `claim` del worker con el token. Si falla, este ADR se enmienda antes de que #393 dependa de eso.
 
 9. **D9. Los guardrails del kit van en la casa del bot, con ruta absoluta y fallando cerrado.**
    - El instalador escribe `.claude/settings.json` en la casa con el hook `PreToolUse` de `scripts/agents/guardrails.py`, apuntando a la ruta absoluta en el checkout principal del proyecto.
@@ -66,13 +69,14 @@ Propuesto por el agente, a confirmar en la revisión del PR: el paso del candado
 11. **D11. El encargado lanza todos los roles como workers de Orca.**
     - De `roles.yml` (el `.barrilete/roles.yml` del proyecto, después el de `bk`) lee solo el modelo de cada rol, para `--model`. La columna de modo no le aplica.
     - El worker no carga ningún `.claude/agents/<rol>.md`, así que el spec lleva las reglas de su rol. `implementer-light` para y devuelve `escalate` ante rutas sensibles o lógica de negocio, y el encargado lo relanza con `implementer`. `reviewer` devuelve su borrador y no lo publica: el encargado le pregunta a la persona.
-    - Un revisor no tiene un issue para `prepare.sh`. El encargado lo lanza en el checkout principal del proyecto (`path:<raíz>`), que no edita. El revisor crea y borra su propio `review-<pr>-<sufijo>/`, como dice ADR-008 D4.
+    - Un revisor no tiene un issue para `prepare.sh`, y no arranca en el checkout principal del proyecto (ahí trabaja la persona, y puede no estar en la rama base). El encargado crea su `<repo>-wt/review-<pr>-<sufijo>/` antes de lanzarlo, con los comandos de `reviewer.md` (su propio ref `refs/review/<pr>-<sufijo>`, con HEAD suelto en la punta del PR), y lo lanza ahí con `path:`. El revisor lo borra junto con su ref al terminar, como dice ADR-008 D4. Los scripts del kit que corre (`red.sh`, `agents_map.py`, `retro.sh`) salen de la rama base, como en `reviewer.md`. Sin verificar en Orca: lo comprueba el piloto.
+    - "Nunca publicar" depende solo del spec: `guardrails.py` frena el merge y la aprobación, pero no `gh pr review --comment`.
 
 ## Cambios a otros ADR
 
 - **ADR-004:** recibe una `## Enmienda` cuando se acepte este ADR. `/orchestrate` y la columna de modo de `roles.yml` no cambian. El encargado es otro lanzador que solo lee el modelo por rol (D11). El candado de `prepare.sh` evita dos agentes en el mismo worktree, los haya lanzado quien sea.
 - **ADR sin cambios: ADR-005.** Solo aplica a una sesión con `BK_TASK_DIR`. Un worker de Orca no lo tiene, así que los hooks de ADR-005 no escriben nada (su D1), y cierra como dice D10.
-- **ADR sin cambios: ADR-008.** `prepare.sh` sigue creando los worktrees con los mismos nombres y el mismo candado. Orca solo los usa con `path:` (D8). No se usa un worktree hecho por Orca (`new-child`, `~/orca/workspaces/…`).
+- **ADR-008:** recibe una `## Enmienda` cuando se acepte este ADR, solo en D4: con el encargado, el worktree de revisión lo crea el encargado (mismo nombre, lugar y ref) y el revisor lo sigue borrando (D11). Lo demás no cambia: `prepare.sh` sigue creando los worktrees con los mismos nombres y el mismo candado, y Orca solo los usa con `path:` (D8). No se usa un worktree hecho por Orca (`new-child`, `~/orca/workspaces/…`).
 
 ## Preguntas abiertas
 

@@ -15,7 +15,7 @@ Decided by @lautioliver in the chat (2026-12-14), during #391, after #390:
 - The encargado is a launcher apart from `/orchestrate`: everything goes as an Orca worker, and it reads only the model from `roles.yml` (D11). `/orchestrate` and the mode column do not change.
 - The term *encargado* goes in the glossary as a row that is installed, like this ADR and the skill.
 
-Proposed by the agent, to be confirmed in the review of the PR: the lock handoff between the encargado and its worker (D8), the `path:` selector, the registration check and the undo when a launch fails (D8), the reviewer's worktree (D11), the absolute path and fail-closed hook in the home (D9), how a worker closes (D10) and the role rules in the spec (D11).
+Proposed by the agent, to be confirmed in the review of the PR: that it also wakes when the person writes and reads the queue when a worker reports (D2, D4), the lock handoff between the encargado and its worker (D8), the `path:` selector, the registration check, the undo when a launch fails and the release of a lock nobody claimed (D8), the reviewer's worktree (D11), the absolute path and fail-closed hook in the home (D9), how a worker closes (D10) and the role rules in the spec (D11).
 
 ## Context
 
@@ -51,6 +51,9 @@ Proposed by the agent, to be confirmed in the review of the PR: the lock handoff
    - It passes the lock to its worker with `scripts/agents/worktree-lock.sh handoff <worktree>`. The worker's first step is `WORKTREE_LOCK_HANDOFF=<token> worktree-lock.sh claim <worktree>`.
    - It starts the worker with `worker-start --worktree path:<absolute path>`, never with `branch:`, `new-child` or `new-top-level`.
    - If the start fails, it undoes what it did: it cancels the handoff and frees the worktree (`worktree-lock.sh release <worktree>`, which as the owner it can do), unassigns the issue and tells the person. It does not retry on its own.
+   - The encargado's chat does not close, so a lock it handed over never goes stale. When a worker reports (`worker_done`) or gets lost (`escalation`), the encargado runs `worktree-lock.sh status <worktree>`. If the lock is still its own (the worker never claimed it), it releases it, unassigns the issue if no PR was opened, and tells the person.
+   - In the bot, `prepare.sh` needs `BK_HUMAN` when its `gh` token has no user (a GitHub App token), as in the subagent contract.
+   - Not verified yet: #390 did not run `prepare.sh` or the lock under Orca. `worktree-lock.sh` takes as owner the nearest `claude` ancestor; nobody checked which process runs the bot's chat and its workers, or whether they need `WORKTREE_LOCK_PID`. The pilot (#395) checks `prepare.sh` → `handoff` → the worker's `claim` with the token. If it fails, this ADR is amended before #393 relies on it.
 
 9. **D9. The kit's guardrails go in the bot's home, with an absolute path and failing closed.**
    - The installer writes `.claude/settings.json` in the home with the `PreToolUse` hook of `scripts/agents/guardrails.py`, pointing to the absolute path in the project's main checkout.
@@ -66,13 +69,14 @@ Proposed by the agent, to be confirmed in the review of the PR: the lock handoff
 11. **D11. The encargado launches every role as an Orca worker.**
     - From `roles.yml` (`.barrilete/roles.yml` of the project, then `bk`'s) it reads only the model of each role, for `--model`. The mode column does not apply to it.
     - The worker loads no `.claude/agents/<role>.md`, so the spec carries the rules of its role. `implementer-light` stops and returns `escalate` on sensitive paths or business logic, and the encargado relaunches it with `implementer`. `reviewer` returns its draft and does not publish it: the encargado asks the person.
-    - A reviewer has no issue for `prepare.sh`. The encargado starts it in the project's main checkout (`path:<root>`), which it does not edit. The reviewer creates and removes its own `review-<pr>-<suffix>/`, as ADR-008 D4 says.
+    - A reviewer has no issue for `prepare.sh`, and it does not start in the project's main checkout (the person works there, and it may not be on the base branch). The encargado creates its `<repo>-wt/review-<pr>-<suffix>/` before launching, with the commands of `reviewer.md` (its own ref `refs/review/<pr>-<suffix>`, detached at the PR's tip), and starts it there with `path:`. The reviewer removes it and its ref when done, as ADR-008 D4 says. The kit scripts it runs (`red.sh`, `agents_map.py`, `retro.sh`) come from the base branch, as in `reviewer.md`. Not verified in Orca: the pilot checks it.
+    - "Never publish" rests on the spec only: `guardrails.py` stops merging and approving, but not `gh pr review --comment`.
 
 ## Changes to other ADRs
 
 - **ADR-004:** gets an `## Amendment` when this ADR is accepted. `/orchestrate` and the mode column of `roles.yml` do not change. The encargado is another launcher that only reads the model per role (D11). `prepare.sh`'s lock keeps two agents out of the same worktree, whoever launched them.
 - **ADR unchanged: ADR-005.** It only applies to a session with `BK_TASK_DIR`. An Orca worker does not have it, so the hooks of ADR-005 write nothing (its D1), and it closes as D10 says.
-- **ADR unchanged: ADR-008.** `prepare.sh` still creates the worktrees with the same names and the same lock. Orca only uses them through `path:` (D8). A worktree made by Orca (`new-child`, `~/orca/workspaces/…`) is not used.
+- **ADR-008:** gets an `## Amendment` when this ADR is accepted, only for D4: under the encargado, the encargado creates the review worktree (same name, place and ref) and the reviewer still removes it (D11). The rest does not change: `prepare.sh` still creates the worktrees with the same names and the same lock, and Orca only uses them through `path:` (D8). A worktree made by Orca (`new-child`, `~/orca/workspaces/…`) is not used.
 
 ## Open questions
 
