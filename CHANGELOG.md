@@ -18,6 +18,7 @@ Cambios de la plantilla por versión. `scripts/update.py` muestra las secciones 
   - Se despierta con `worker_done`, `ask` o `escalation`, lanza la revisión en `<repo>-wt/review-<pr>-<sufijo>/` y le lleva los borradores a la persona.
   - Nunca hace polling, mergea ni publica sin el "sí".
   - La instala en la casa del bot el #394. En el modo `--small` no se instala.
+  - Corregida con la revisión del #399 (#400; enmienda del D11 de ADR-009, decidida por @lautioliver en el chat). Solo revisa PRs que reportaron sus propios implementadores, con la punta que anotó, nunca de forks ni PRs que tocan `.claude/settings*.json`, `orca.yaml` o los scripts de los hooks: el revisor arranca en el worktree del PR y carga sus settings. El modelo por rol sale de `bk roles`. Dice qué hacer si falla `prepare.sh`, y el spec del revisor lista sus reglas (comprobar `headRefOid`, no correr código del PR, `--report-path` fijo).
 
 ## [2.2.0] - 2026-12-01
 
