@@ -372,6 +372,14 @@
       "run": "bash scripts/agents/test-git-quiet.sh"
     },
     {
+      "name": "worker-done",
+      "when": [
+        "scripts/agents/worker-done.sh",
+        "scripts/agents/test-worker-done.sh"
+      ],
+      "run": "bash scripts/agents/test-worker-done.sh"
+    },
+    {
       "name": "guardrails",
       "when": [
         ".claude/settings.json",
