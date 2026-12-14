@@ -12,6 +12,13 @@ Cambios de la plantilla por versión. `scripts/update.py` muestra las secciones 
 
 - **Un worker de Orca cierra con `worker_done`** (#392, épica #389; orden y outcome decididos por @lautioliver en el chat, enmienda del D10 de ADR-009). `implement-issue` y `review-pr` dicen qué hace una sesión cuyo prompt trae un Task y un Dispatch ID de Orca: toma el candado con el token del encargado, pregunta con `orca orchestration ask` y, como último paso, suelta el candado y reporta con el script nuevo `scripts/agents/worker-done.sh` (`pr <n>`, `blockers`, `dropped "<motivo>"`, `escalate "<motivo>"`; `succeeded` para `pr` y `blockers`, `failed` para `dropped` y `escalate`). El cierre con `bk done` no cambia.
 
+- **La skill `encargado`** (#393, épica #389; ADR-009). `.claude/skills/encargado/` (en y es) es el chat de un bot de Orca «Encargado <proyecto>»:
+  - Propone una tanda con `available.sh` y `routing.py`, contando el tope de 3 compartido con los candados tomados de `<repo>-wt/`.
+  - Con el "sí" de la persona corre `prepare.sh --worktree`, le pasa el candado al worker con `handoff` y lo lanza con `worker-start --worktree path:`.
+  - Se despierta con `worker_done`, `ask` o `escalation`, lanza la revisión en `<repo>-wt/review-<pr>-<sufijo>/` y le lleva los borradores a la persona.
+  - Nunca hace polling, mergea ni publica sin el "sí".
+  - La instala en la casa del bot el #394. En el modo `--small` no se instala.
+
 ## [2.2.0] - 2026-12-01
 
 ### Agregado
