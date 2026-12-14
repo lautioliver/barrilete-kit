@@ -5,5 +5,6 @@
 | Term | Definition | Name in the code | Context |
 |---|---|---|---|
 | TODO: term | TODO: what it means in this domain, in one sentence | TODO: class, table or function | TODO: context |
+| encargado | The Orca bot of a project that proposes which issues to launch and, with the person's "yes", starts Orca workers that follow `implement-issue` and `review-pr` in the kit's worktrees (ADR-009) | skill `encargado`, bot «Encargado <project>» | kit |
 
 TODO: fill in. A term that is not here is proposed in the PR that introduces it.

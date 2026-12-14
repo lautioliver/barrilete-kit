@@ -71,6 +71,7 @@ Rule: if a product document and the code do not match, [architecture.md](develop
 - [ADR-006](decisions/kit/ADR-006-rules-store-for-agents.md) — one rules store for the agents (`barrilete-rules`) that replaced the kit's lessons file and the `bk learn` lessons (accepted)
 - [ADR-007](decisions/kit/ADR-007-per-project-learning.md) — learning data lives in each project's store (local by default), with one metadata-only event, proposals to the project first and per-cell measurement (rule × model × harness × role); replaces ADR-006 D1, D5, D6 and D10 (proposed)
 - [ADR-008](decisions/kit/ADR-008-worktrees-per-epic-develop-and-test.md) — agents work in fixed worktrees inside `<repo>-wt/`: `develop/` for standalone issues and hotfixes, `<N>/` and `<N>-test/` per epic, `review-<pr>-<suffix>/`; the rest is loose (accepted)
+- [ADR-009](decisions/kit/ADR-009-encargado-an-orca-bot-per-project.md) — the encargado: one Orca bot per project that, with the person's "yes", starts Orca workers in the kit's worktrees, with the kit's guardrails in its home (proposed)
 - TODO: `- [ADR-001](decisions/ADR-001-....md) — one-line summary`
 
 ### Guides

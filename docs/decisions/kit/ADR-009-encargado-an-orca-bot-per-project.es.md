@@ -1,0 +1,92 @@
+# ADR-009 — El encargado: un bot de Orca por proyecto que orquesta con las reglas del kit
+
+## Estado
+
+Propuesto
+
+Origen: lautioliver/barrilete-kit#391, épica lautioliver/barrilete-kit#389, verificación lautioliver/barrilete-kit#390 ([resultados](https://github.com/lautioliver/barrilete-kit/issues/390#issuecomment-7686660405)).
+
+Decidido por @lautioliver en el chat (2026-12-14), anotado en el cuerpo de la épica (lo escribió un agente, así que cuenta como aprobado cuando se acepte este ADR):
+- Nombre, despertar, autonomía, disparos, dónde corre y la skill (D1, D2, D3, D4, D6, D7).
+- Los worktrees del kit, que crea `prepare.sh` (D8), y el hook de guardrails en la casa del bot (D9).
+
+Decidido por @lautioliver en el chat (2026-12-14), durante #391, después de #390:
+- El contexto lleno lo compacta Orca en el mismo chat, sin rotación (D5). Reemplaza la "rotación sola" de la épica: Orca no abre otro chat.
+- El encargado es un lanzador aparte de `/orchestrate`: todo va como worker de Orca, y de `roles.yml` lee solo el modelo (D11). `/orchestrate` y la columna de modo no cambian.
+- El término *encargado* va en el glosario como una fila que se instala, igual que este ADR y la skill.
+
+Propuesto por el agente, a confirmar en la revisión del PR: el paso del candado entre el encargado y su worker (D8), el selector `path:` y el chequeo del registro (D8), la ruta absoluta y el hook que falla cerrado en la casa (D9), cómo cierra un worker (D10) y las reglas del rol en el spec (D11).
+
+## Contexto
+
+- `/orchestrate` (ADR-004) reparte hasta 3 issues entre subagentes o agentes `bk`, con el "sí" de la persona, pero es una corrida que termina: cuando se cierra la sesión, nadie sigue a los workers.
+- Orca 1.4.309 tiene bots con un chat que no se cierra. La casa de un bot es `~/.orca/bots/<nombre>/` (`SOUL.md`, `MEMORY.md`, `memory/`, `skills/`). Orca reescribe `AGENTS.md`, `CLAUDE.md` y `bot.json`. Un bot lanza workers con `orca orchestration worker-start`, y estos reportan con `worker_done`.
+- La casa del bot no es el proyecto: no carga el `.claude/settings.json` del proyecto, así que no tiene guardrails.
+- Lo que verificó #390 en Orca 1.4.309:
+  1. `worker-start --worktree path:<ruta absoluta>` acepta un worktree hecho por `prepare.sh --worktree` (`<repo>-wt/develop`, `<repo>-wt/<N>`). Funciona aunque Orca lo oculte de `worktree list` (`externalWorktreeVisibility: hide`). `branch:` puede salir ambiguo (`selector_ambiguous`). El repo tiene que estar registrado en Orca: borrar desde la interfaz el workspace de un worker sacó del registro el repo de prueba, y el siguiente arranque falló con `selector_not_found`.
+  2. Un worker de Claude en ese worktree carga el `.claude/settings.json` del repo, y el hook de guardrails frena `gh pr merge`. En la shell del worker `CLAUDE_PROJECT_DIR` sale vacío, pero el hook igual encuentra `guardrails.py`.
+  3. Orca no pisa un `.claude/settings.json` escrito en la casa del bot, ni al reiniciar ni al editar el bot, y el chat del bot lo carga.
+  4. Cuando se llena el contexto, Orca no abre otro chat. El agente compacta durante un turno ("Context compacted"). Orca además compacta un chat inactivo con ≥200k tokens unos 54 minutos después de su último turno ("Context compacted while idle", setting `nativeChatIdleCompaction`, activo por defecto).
+  5. A un bot que terminó su turno lo despierta el `worker_done` de un worker que lanzó, en el mismo chat.
+
+## Decisión
+
+1. **D1. Nombre: encargado.** La skill del kit se llama `encargado`. El bot se llama «Encargado <proyecto>», y hay uno por proyecto.
+
+2. **D2. Se despierta con los eventos de Orca.** El encargado se despierta cuando uno de sus workers reporta (`worker_done`), pregunta (`ask`) o se pierde (`escalation`), o cuando la persona le escribe. No hace polling ni usa automatizaciones para mirar a sus workers (#390, punto 5).
+
+3. **D3. Cada tanda necesita el "sí" de la persona en el chat del bot.** El encargado propone qué issues lanzar, con rol y modelo, y espera. Nunca aprueba solo y nunca mergea. Como mucho 3 workers implementan a la vez, como en ADR-004 D5.
+
+4. **D4. Solo actúa por sus workers y por la persona.** No revisa la cola periódicamente: lee la cola (GitHub) cuando la persona se lo pide o cuando un worker reporta.
+
+5. **D5. El contexto lleno se compacta en el mismo chat; no hay rotación.** El encargado sobrevive a una compactación (#390, punto 4). Nunca confía en lo que recuerda del contexto. En cada despertar vuelve a leer su estado de GitHub (issues, PRs, CI), de `orca orchestration worker-show` y de su `MEMORY.md`. Anota en `MEMORY.md` lo que necesita entre despertares, como los dispatches que lanzó y para qué issue.
+
+6. **D6. Todo corre en Orca, en esta máquina.** El encargado y sus workers corren en el Orca local. Otras máquinas (`--on`) quedan fuera de la v1.
+
+7. **D7. El encargo es una skill nueva del kit.** `.claude/skills/encargado/` (en y es) se instala en la casa del bot (`skills/`) junto con su `SOUL.md`.
+
+8. **D8. Los worktrees son los del kit (ADR-008), y los crea `prepare.sh`.**
+   - El encargado corre `prepare.sh <n> --worktree` desde el checkout principal del proyecto. Eso valida y asigna el issue, crea la rama y toma el candado del worktree.
+   - Le pasa el candado a su worker con `scripts/agents/worktree-lock.sh handoff <worktree>`. El primer paso del worker es `WORKTREE_LOCK_HANDOFF=<token> worktree-lock.sh claim <worktree>`.
+   - Lanza el worker con `worker-start --worktree path:<ruta absoluta>`, nunca con `branch:`, `new-child` ni `new-top-level`.
+   - Antes de lanzar, comprueba que el proyecto esté registrado en Orca (`orca repo show --repo path:<raíz>`). Si no lo está, se lo dice a la persona y no lanza.
+
+9. **D9. Los guardrails del kit van en la casa del bot, con ruta absoluta y fallando cerrado.**
+   - El instalador escribe `.claude/settings.json` en la casa con el hook `PreToolUse` de `scripts/agents/guardrails.py`, apuntando a la ruta absoluta en el checkout principal del proyecto.
+   - La casa no es un repo de git, así que el comando del proyecto (ruta relativa, después `git rev-parse`, si no `exit 0`) dejaría al bot sin guardrails. En la casa, si `guardrails.py` no existe, el hook bloquea (exit 2) en vez de dejar pasar el comando.
+   - Orca no pisa ese archivo (#390, punto 3). El instalador falla si no puede escribirlo, y la skill no se instala sin él.
+   - Los workers llevan el hook propio del repo (#390, punto 2).
+
+10. **D10. Un worker de Orca cierra con `worker_done`, no con `bk done`.**
+    - Una sesión es un worker de Orca cuando su prompt trae un Task ID y un Dispatch ID (skill `orchestration` de Orca). Sin `BK_TASK_DIR`, ADR-005 no le aplica.
+    - Reporta con `worker_done`, con el vocabulario del contrato de los subagentes (`pr <n>`, `blockers`, `dropped "<motivo>"`, `escalate "<motivo>"`). Pregunta con `orca orchestration ask`, no con `question`.
+    - Suelta el candado del worktree como último paso, como ya hace `implement-issue`.
+
+11. **D11. El encargado lanza todos los roles como workers de Orca.**
+    - De `roles.yml` (el `.barrilete/roles.yml` del proyecto, después el de `bk`) lee solo el modelo de cada rol, para `--model`. La columna de modo no le aplica.
+    - El worker no carga ningún `.claude/agents/<rol>.md`, así que el spec lleva las reglas de su rol. `implementer-light` para y devuelve `escalate` ante rutas sensibles o lógica de negocio, y el encargado lo relanza con `implementer`. `reviewer` devuelve su borrador y no lo publica: el encargado le pregunta a la persona.
+
+## Cambios a otros ADR
+
+- **ADR-004:** recibe una `## Enmienda` cuando se acepte este ADR. `/orchestrate` y la columna de modo de `roles.yml` no cambian. El encargado es otro lanzador que solo lee el modelo por rol (D11). El tope de 3 (D5 de ADR-004) rige dentro de cada lanzador, y el candado de `prepare.sh` evita dos agentes en el mismo worktree.
+- **ADR sin cambios: ADR-005.** Solo aplica a una sesión con `BK_TASK_DIR`. Un worker de Orca no lo tiene, así que los hooks de ADR-005 no escriben nada (su D1), y cierra como dice D10.
+- **ADR sin cambios: ADR-008.** `prepare.sh` sigue creando los worktrees con los mismos nombres y el mismo candado. Orca solo los usa con `path:` (D8). No se usa un worktree hecho por Orca (`new-child`, `~/orca/workspaces/…`).
+
+## Alternativas descartadas
+
+- **Los worktrees de Orca (`--worktree new-child`).** Se saltean `prepare.sh`: sin asignación, sin chequeo de bloqueos, sin candado, y con carpetas fuera de `<repo>-wt/` que `cleanup.sh` no ve.
+- **Un bot sin los guardrails del kit.** Orca le da `full-access`: podría mergear o pushear a `main`.
+- **Rotar a un chat nuevo cuando se llena el contexto.** Orca ya compacta en el mismo chat. La rotación la tendría que construir y probar el kit sin ganar nada, si el estado vive en GitHub y en `MEMORY.md` (D5). Decisión de la persona.
+- **Polling o automatizaciones para seguir a los workers.** Orca ya despierta al bot (#390, punto 5), y el polling gasta tokens de Opus mientras no pasa nada.
+- **Un cuarto modo `orca` en `roles.yml`.** Tocaría `mode.py`, su test y `/orchestrate`, que no lo necesitan. Decisión de la persona.
+- **Correr `/orchestrate` tal como está dentro del bot.** Es una corrida que termina, y sus subagentes no le pueden preguntar a la persona.
+
+## Consecuencias
+
+- Se gana: un orquestador que no termina con la sesión, que se despierta solo con los eventos de sus workers y que mantiene las reglas del kit (asignación, candado, guardrails, sin merge).
+- Cuesta: un chat de Opus por proyecto y el paso de instalación en la casa del bot. Un contexto compactado pierde detalle, que el encargado recupera de GitHub y de `MEMORY.md`.
+- Lo implementan, en la épica #389:
+  - #392: `implement-issue` y `review-pr` cierran como worker de Orca (D10).
+  - #393: la skill `encargado` (D2–D5, D8, D11).
+  - #394: el instalador en la casa del bot, con guardrails (D7, D9).
+  - #395: piloto y docs.
