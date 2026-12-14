@@ -123,3 +123,15 @@ Por lautioliver/barrilete-kit#393, antes de escribir la skill `encargado`, con e
 - Queda para el piloto (#395): `prepare.sh` corrido desde el chat de un bot, con `BK_HUMAN`.
 
 El texto aceptado de arriba no se reescribe.
+
+## Enmienda 2026-12-14 (#400)
+
+Por lautioliver/barrilete-kit#400, decidido por @lautioliver en el chat ([comentario](https://github.com/lautioliver/barrilete-kit/issues/400#issuecomment-7713798617) y los siguientes de ese día). **El D11 suma un límite a qué PRs revisa el encargado, y dice de dónde sale el modelo:**
+
+- El riesgo que el D11 no trató: el revisor arranca dentro del worktree del PR, y un worker de Claude de Orca carga el `.claude/settings.json` que encuentra ahí (#390, punto 2). Entonces el PR decide qué hooks corren, con acceso total, y eso choca con "el revisor nunca corre código del PR" de `reviewer.md`.
+- El encargado revisa solo los PRs que reportaron con `pr <n>` sus propios implementadores (anotados en su `MEMORY.md`), y nunca un PR de un fork: antes de crear el worktree de revisión, `gh pr view <pr> --json isCrossRepository,headRefName,headRefOid` tiene que dar `false`, la rama de ese worker y la punta que el encargado anotó cuando el worker reportó (si alguien más pusheó después, el encargado no lanza y le avisa a la persona). Cualquier otro PR lo revisa la persona con `/review-pr` en una sesión suya.
+- Tampoco revisa un PR cuyo diff toca lo que el revisor cargaría o correría al arrancar: `.claude/settings.json`, `.claude/settings.local.json`, `orca.yaml` o los scripts que corren los hooks de `.claude/settings.json`. Un worker propio podría commitear uno malo (por ejemplo después de una inyección de prompt), y el revisor sería la primera sesión que lo carga, porque el implementador arrancó con los settings de la base. Ese PR lo revisa la persona en una sesión suya.
+- Verificado en Orca 1.4.309 (lautioliver/barrilete-kit#400): un worker lanzado con `path:` no corrió el `scripts.setup` del `orca.yaml` del worktree, y `--setup` se rechaza con `path:` (`invalid_argument`: solo aplica a `new-child` y `new-top-level`). Es una razón más para el `path:` del D8.
+- El modelo por rol (D11) sale de `bk roles`, corrido en el checkout principal del proyecto: aplica el orden de `bk` (el `.barrilete/roles.yml` del proyecto, el perfil activo, el `roles.yml` del workspace de `bk`). Sin `bk`, el `roles.yml` del proyecto y después `routing.py`.
+
+El texto aceptado de arriba no se reescribe.

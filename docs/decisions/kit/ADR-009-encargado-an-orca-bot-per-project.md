@@ -123,3 +123,15 @@ By lautioliver/barrilete-kit#393, before writing the `encargado` skill, with @la
 - Still for the pilot (#395): `prepare.sh` run from a bot's chat, with `BK_HUMAN`.
 
 The accepted text above is not rewritten.
+
+## Amendment 2026-12-14 (#400)
+
+By lautioliver/barrilete-kit#400, decided by @lautioliver in the chat ([comment](https://github.com/lautioliver/barrilete-kit/issues/400#issuecomment-7713798617) and the later ones of that day). **D11 adds a limit on which PRs the encargado reviews, and says where the model comes from:**
+
+- The risk D11 did not cover: the reviewer starts inside the PR's worktree, and an Orca worker of Claude loads the `.claude/settings.json` it finds there (#390, point 2). So the PR decides which hooks run, with full access, which clashes with "the reviewer never runs PR code" of `reviewer.md`.
+- The encargado reviews only the PRs that its own implementers reported with `pr <n>` (written in its `MEMORY.md`), and never a PR from a fork: before creating the review worktree, `gh pr view <pr> --json isCrossRepository,headRefName,headRefOid` has to give `false`, that worker's branch and the tip the encargado wrote down when the worker reported (if someone else pushed after it, the encargado does not launch and tells the person). Any other PR is reviewed by the person with `/review-pr` in a session of their own.
+- Nor does it review a PR whose diff touches what the reviewer would load or run on starting: `.claude/settings.json`, `.claude/settings.local.json`, `orca.yaml` or the scripts the hooks of `.claude/settings.json` run. A worker of its own could commit a bad one (for example after a prompt injection), and the reviewer would be the first session that loads it, since the implementer started on the base's settings. The person reviews that PR in a session of their own.
+- Verified on Orca 1.4.309 (lautioliver/barrilete-kit#400): a worker started with `path:` did not run the `scripts.setup` of the worktree's `orca.yaml`, and `--setup` is refused with `path:` (`invalid_argument`: it only applies to `new-child` and `new-top-level`). That is one more reason for the `path:` of D8.
+- The model per role (D11) comes from `bk roles`, run in the project's main checkout: it applies `bk`'s order (the project's `.barrilete/roles.yml`, the active profile, `bk`'s workspace `roles.yml`). Without `bk`, the project's `roles.yml` and then `routing.py`.
+
+The accepted text above is not rewritten.
