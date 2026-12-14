@@ -123,3 +123,13 @@ By lautioliver/barrilete-kit#393, before writing the `encargado` skill, with @la
 - Still for the pilot (#395): `prepare.sh` run from a bot's chat, with `BK_HUMAN`.
 
 The accepted text above is not rewritten.
+
+## Amendment 2026-12-14 (#400)
+
+By lautioliver/barrilete-kit#400, decided by @lautioliver in the chat ([comment](https://github.com/lautioliver/barrilete-kit/issues/400#issuecomment-7713798617)). **D11 adds a limit on which PRs the encargado reviews:**
+
+- The risk D11 did not cover: the reviewer starts inside the PR's worktree, and an Orca worker of Claude loads the `.claude/settings.json` it finds there (#390, point 2). So the PR decides which hooks run, with full access, which clashes with "the reviewer never runs PR code" of `reviewer.md`.
+- The encargado reviews only the PRs that its own implementers reported with `pr <n>` (written in its `MEMORY.md`), and never a PR from a fork: before creating the review worktree, `gh pr view <pr> --json isCrossRepository,headRefName` has to give `false` and that worker's branch. Any other PR is reviewed by the person with `/review-pr` in a session of their own.
+- What is left: a worker of its own could still commit a bad `.claude/settings.json`. That is accepted: it is the same code the implementer already ran with the same access.
+
+The accepted text above is not rewritten.

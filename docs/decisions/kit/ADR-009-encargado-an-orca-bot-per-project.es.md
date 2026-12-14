@@ -123,3 +123,13 @@ Por lautioliver/barrilete-kit#393, antes de escribir la skill `encargado`, con e
 - Queda para el piloto (#395): `prepare.sh` corrido desde el chat de un bot, con `BK_HUMAN`.
 
 El texto aceptado de arriba no se reescribe.
+
+## Enmienda 2026-12-14 (#400)
+
+Por lautioliver/barrilete-kit#400, decidido por @lautioliver en el chat ([comentario](https://github.com/lautioliver/barrilete-kit/issues/400#issuecomment-7713798617)). **El D11 suma un límite a qué PRs revisa el encargado:**
+
+- El riesgo que el D11 no trató: el revisor arranca dentro del worktree del PR, y un worker de Claude de Orca carga el `.claude/settings.json` que encuentra ahí (#390, punto 2). Entonces el PR decide qué hooks corren, con acceso total, y eso choca con "el revisor nunca corre código del PR" de `reviewer.md`.
+- El encargado revisa solo los PRs que reportaron con `pr <n>` sus propios implementadores (anotados en su `MEMORY.md`), y nunca un PR de un fork: antes de crear el worktree de revisión, `gh pr view <pr> --json isCrossRepository,headRefName` tiene que dar `false` y la rama de ese worker. Cualquier otro PR lo revisa la persona con `/review-pr` en una sesión suya.
+- Lo que queda: un worker propio igual podría commitear un `.claude/settings.json` malo. Se acepta: es el mismo código que el implementador ya corrió con el mismo acceso.
+
+El texto aceptado de arriba no se reescribe.
