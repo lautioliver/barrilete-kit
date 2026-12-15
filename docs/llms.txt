@@ -23,7 +23,7 @@ Instructions for models: read this file and AGENTS.md. Aspirational spec = /READ
 - [ADR-006: rules store for agents](decisions/kit/ADR-006-rules-store-for-agents.md)
 - [ADR-007: per-project learning](decisions/kit/ADR-007-per-project-learning.md)
 - [ADR-008: worktrees per epic, develop and test](decisions/kit/ADR-008-worktrees-per-epic-develop-and-test.md)
-- [ADR-009: the encargado, one Orca bot per project](decisions/kit/ADR-009-encargado-an-orca-bot-per-project.md)
+- [ADR-009: the encargado, one Orca bot per project](decisions/kit/ADR-009-encargado-an-orca-bot-per-project.md) — skill `encargado`, installed in the bot's home with `scripts/agents/install-encargado.sh`
 - [Map for agents: docs by change, sensitive paths](agents-map.json)
 - [Subagent contract: common rules and output](agents/subagent-contract.md)
 - [Project log, split by month: what it is for, /bitacora, components and design tokens](agents/bitacora.md)

@@ -226,6 +226,22 @@ In `.claude/agents/`, each role with its model:
 
 `/orchestrate` launches them from the main session. They share the rules and the output format of `docs/agents/subagent-contract.md`, and each one works in the worktree `prepare.sh <n> --worktree` gives it (ADR-008: `../<repo>-wt/develop` for standalone issues and hotfixes, `../<repo>-wt/<N>` per epic, one issue at a time; a second agent on the same one is refused by the lock and waits). With `bk`, `roles.yml` can launch only the `implementer` as a `bk` agent (`bk run`); `reviewer` and `implementer-light` always run as subagents. A `bk` agent is a normal `/implement-issue` session that asks the person at the moment, outside that contract. `check-docs.py` checks that each one has a model, tools and the contract.
 
+### 🧑‍✈️ The encargado, an Orca bot per project
+
+`/orchestrate` is a run that ends. The encargado is a chat that stays open: it takes the queue of issues, proposes a batch and, with your "yes", starts Orca workers and brings you their PRs and reviews. It needs [Orca](https://orca.dev) with the project registered in it. It is not part of `--small`.
+
+1. Create a bot in Orca, with Claude as its agent («Encargado <project>», or the name you like). Its home is `~/.orca/bots/<name>/`.
+2. From the project's main checkout, see what the installer would write and then install it:
+   ```bash
+   scripts/agents/install-encargado.sh --home ~/.orca/bots/<name> --root "$PWD" --dry-run
+   scripts/agents/install-encargado.sh --home ~/.orca/bots/<name> --root "$PWD"
+   ```
+   It copies the skill, adds a section to the bot's `SOUL.md` and writes the guardrails hook: the bot's home is outside the repo, so it does not load the project's. Run it again after updating the kit.
+3. Open a new chat with the bot, so it loads the hook and the skill, and ask it what can be launched. It answers with a table and waits; your "yes" can name only some of the issues, and it covers their reviews too. When the review is ready it shows you the draft, and you decide whether it is published. You do the merge.
+4. Keep the main checkout clean and up to date with the base branch: the encargado runs the kit's scripts from there, and it does not launch reviews if it is not.
+
+What it decides and what it never does: [kit/ADR-009](docs/decisions/kit/ADR-009-encargado-an-orca-bot-per-project.md).
+
 ### 🌱 How they learn
 
 > [!NOTE]

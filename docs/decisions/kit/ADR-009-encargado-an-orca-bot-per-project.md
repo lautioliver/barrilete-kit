@@ -135,3 +135,14 @@ By lautioliver/barrilete-kit#400, decided by @lautioliver in the chat ([comment]
 - The model per role (D11) comes from `bk roles`, run in the project's main checkout: it applies `bk`'s order (the project's `.barrilete/roles.yml`, the active profile, `bk`'s workspace `roles.yml`). Without `bk`, the project's `roles.yml` and then `routing.py`.
 
 The accepted text above is not rewritten.
+
+## Verified in the pilot 2026-12-15 (#395)
+
+By lautioliver/barrilete-kit#395, with @lautioliver present ([result](https://github.com/lautioliver/barrilete-kit/issues/395#issuecomment-7743927352)). It changes no decision; it closes what D2, D8 and D11 left for the pilot, on Orca 1.4.309:
+- **D8:** from the bot's chat, `prepare.sh --worktree`, `handoff` and the worker's `claim` worked, and the worker freed `develop/` when it finished.
+- **D11:** the reviewer ran in its `<repo>-wt/review-<pr>-<suffix>/`, at the tip its PR line had, and removed that worktree and its ref.
+- **D2:** both `worker_done` (implementer and reviewer) woke the encargado with no message from the person.
+- **Not verified yet:** waking up with `ask` and `escalation`, and whether `prepare.sh` needs `BK_HUMAN` in a bot's chat (the pilot did not record it).
+- **Found:** a `stale` lock makes a worktree with unfinished work look free (lautioliver/barrilete-kit#407).
+
+The accepted text above is not rewritten.

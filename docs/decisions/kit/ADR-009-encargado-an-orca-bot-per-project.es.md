@@ -135,3 +135,14 @@ Por lautioliver/barrilete-kit#400, decidido por @lautioliver en el chat ([coment
 - El modelo por rol (D11) sale de `bk roles`, corrido en el checkout principal del proyecto: aplica el orden de `bk` (el `.barrilete/roles.yml` del proyecto, el perfil activo, el `roles.yml` del workspace de `bk`). Sin `bk`, el `roles.yml` del proyecto y después `routing.py`.
 
 El texto aceptado de arriba no se reescribe.
+
+## Verificado en el piloto 2026-12-15 (#395)
+
+Por lautioliver/barrilete-kit#395, con @lautioliver presente ([resultado](https://github.com/lautioliver/barrilete-kit/issues/395#issuecomment-7743927352)). No cambia ninguna decisión; cierra lo que D2, D8 y D11 dejaban para el piloto, en Orca 1.4.309:
+- **D8:** desde el chat del bot anduvieron `prepare.sh --worktree`, `handoff` y el `claim` del worker, y el worker dejó `develop/` libre al terminar.
+- **D11:** el revisor corrió en su `<repo>-wt/review-<pr>-<sufijo>/`, en la punta que tenía la línea del PR, y borró ese worktree y su ref.
+- **D2:** los dos `worker_done` (implementador y revisor) despertaron al encargado sin un mensaje de la persona.
+- **Sin verificar todavía:** el despertar con `ask` y con `escalation`, y si `prepare.sh` necesita `BK_HUMAN` en el chat de un bot (el piloto no lo anotó).
+- **Hallado:** un candado `stale` hace pasar por libre un worktree con trabajo sin terminar (lautioliver/barrilete-kit#407).
+
+El texto aceptado de arriba no se reescribe.
