@@ -24,7 +24,7 @@ First count the **free places**. The cap of 3 implementing at once is shared wit
 .claude/skills/orchestrate/busy.sh <root>      # <root>: your checkout; one line per worktree of <repo>-wt/ held by a live agent
 ```
 
-Free places = 3 − those lines − your own running agents whose worktree is not in them (one just launched has not taken its lock yet). The lock of a dead process does not come out, so it takes no place. If the script fails, do not launch: tell the person. With no free places, say who holds them and propose nothing.
+Free places = 3 − those lines − your own running implementers whose worktree is not in them (one just launched has not taken its lock yet; a reviewer takes no place). Before counting, release the lock that a `sub` agent of yours left when it ended, whatever its result (step 3, "on its behalf"): the process is yours and stays alive, so that lock would keep a place with nobody implementing. The same gap exists for the others: they do not see an agent of yours until it takes its lock, so if the encargado launches in those seconds the cap can be passed. If the count after launching gives more than 3, tell the person. The lock of a dead process does not come out, so it takes no place. If the script fails, do not launch: tell the person. With no free places, say who holds them and propose nothing.
 
 Pick from "Can be started now" as many issues as there are free places, in the order they appear (priority). For each one run:
 

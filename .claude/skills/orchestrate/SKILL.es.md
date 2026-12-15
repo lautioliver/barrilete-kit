@@ -24,7 +24,7 @@ Primero contá los **lugares libres**. El tope de 3 implementando a la vez se co
 .claude/skills/orchestrate/busy.sh <root>      # <root>: tu checkout; una línea por worktree de <repo>-wt/ que tiene un agente vivo
 ```
 
-Lugares libres = 3 − esas líneas − tus agentes corriendo cuyo worktree no está en ellas (uno recién lanzado todavía no tomó su candado). El candado de un proceso muerto no sale, así que no ocupa lugar. Si el script falla, no lances: avisale a la persona. Sin lugares libres, decí quién los tiene y no propongas nada.
+Lugares libres = 3 − esas líneas − tus implementadores corriendo cuyo worktree no está en ellas (uno recién lanzado todavía no tomó su candado; un revisor no ocupa lugar). Antes de contar, soltá el candado que dejó un agente `sub` tuyo al terminar, sea cual sea su resultado (paso 3, "en su nombre"): el proceso es tuyo y sigue vivo, así que ese candado ocuparía un lugar sin nadie implementando. A los demás les pasa lo mismo: no ven a un agente tuyo hasta que toma su candado, así que si el encargado lanza en esos segundos el tope se puede pasar. Si la cuenta después de lanzar da más de 3, avisale a la persona. El candado de un proceso muerto no sale, así que no ocupa lugar. Si el script falla, no lances: avisale a la persona. Sin lugares libres, decí quién los tiene y no propongas nada.
 
 Elegí de "Can be started now" tantos issues como lugares libres haya, en el orden en que aparecen (prioridad). Para cada uno corré:
 

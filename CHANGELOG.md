@@ -24,7 +24,7 @@ Cambios de la plantilla por versión. `scripts/update.py` muestra las secciones 
 
 ### Cambiado
 
-- **El tope de 3 implementando se cuenta compartido con el encargado** (#397, épica #389; ADR-009 D3 y la enmienda del D5 de ADR-004). `/orchestrate` y la herramienta `subagent` de `barrilete-pi` contaban solo sus propios agentes. Ahora suman los worktrees de `<repo>-wt/` cuyo candado tiene un agente vivo, que lista el script nuevo `.claude/skills/orchestrate/busy.sh`; el candado de un proceso muerto no ocupa lugar. `/orchestrate` propone solo lo que entra en los lugares libres y vuelve a contar antes de cada tanda y relanzamiento. En pi, la herramienta rechaza la llamada que se pasaría, no lanza nada si no puede leer los candados, y en un proyecto sin `busy.sh` cuenta solo la sesión.
+- **El tope de 3 implementando se cuenta compartido con el encargado** (#397, épica #389; ADR-009 D3 y la enmienda del D5 de ADR-004). `/orchestrate` y la herramienta `subagent` de `barrilete-pi` contaban solo sus propios agentes. Ahora suman los worktrees de `<repo>-wt/` cuyo candado tiene un agente vivo, que lista el script nuevo `.claude/skills/orchestrate/busy.sh`; el candado de un proceso muerto no ocupa lugar. El encargado usa el mismo script. `/orchestrate` propone solo lo que entra en los lugares libres y vuelve a contar antes de cada tanda y relanzamiento. En pi, la herramienta rechaza la llamada que se pasaría, no lanza nada si no puede leer los candados, y en un proyecto sin `busy.sh` cuenta solo la sesión.
 
 ### Corregido
 

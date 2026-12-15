@@ -215,16 +215,25 @@ export interface Task {
 	cwd?: string;
 }
 
+export interface Busy {
+	path: string;
+	/** "held: <agent> (pid…)" or "unreadable lock", as busy.sh prints it. */
+	lock: string;
+}
+
 /**
  * The worktrees of <repo>-wt/ whose lock a live agent holds, whoever launched it (orchestrate's busy.sh). Throws if
  * they cannot be read. A project from before busy.sh has none to count: only the session's own.
  */
-export function busyWorktrees(root: string): string[] {
+export function busyWorktrees(root: string): Busy[] {
 	const script = join(root, ".claude/skills/orchestrate/busy.sh");
 	if (!existsSync(script)) return [];
 	const r = spawnSync("bash", [script, root], { encoding: "utf8", timeout: 30_000 });
 	if (r.status !== 0) throw new Error(r.error?.message || r.stderr?.trim() || `busy.sh ended with ${r.status ?? r.signal}`);
-	return r.stdout.split("\n").filter(Boolean).map((l) => l.split("\t")[0]);
+	return r.stdout.split("\n").filter(Boolean).map((l) => {
+		const [path, lock = ""] = l.split("\t");
+		return { path, lock };
+	});
 }
 
 function real(path: string): string {
@@ -245,13 +254,13 @@ export class Slots {
 		return this.tasks.length;
 	}
 	/** `tasks` with each `cwd` already absolute. Returns why not, or takes the places. */
-	take(tasks: Task[], busy: string[] = []): string | undefined {
+	take(tasks: Task[], busy: Busy[] = []): string | undefined {
 		const asked = tasks.filter((t) => t.agent !== "reviewer");
 		const own = [...this.tasks, ...asked].flatMap((t) => (t.cwd ? [real(t.cwd)] : []));
-		const others = busy.filter((w) => !own.some((c) => c === w || c.startsWith(w + sep)));
+		const others = busy.filter((w) => !own.some((c) => c === w.path || c.startsWith(w.path + sep)));
 		if (this.running + asked.length + others.length > MAX_IMPLEMENTING) {
-			const locked = others.length ? `, ${others.length} more in worktrees whose lock a live agent holds (${others.join(", ")})` : "";
-			return `At most ${MAX_IMPLEMENTING} implementing at once (orchestrate): ${this.running} running, ${asked.length} asked${locked}.`;
+			const locked = others.length ? `, ${others.length} more in worktrees in use:${others.map((w) => `\n- ${w.path} — ${w.lock}`).join("")}` : "";
+			return `At most ${MAX_IMPLEMENTING} implementing at once (orchestrate): ${this.running} running, ${asked.length} asked${locked || "."}`;
 		}
 		this.tasks.push(...asked);
 		return undefined;
