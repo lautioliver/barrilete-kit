@@ -384,6 +384,14 @@ printf '\n## Extra\n' >>"$TMP/r/.claude/i18n/agents/reviewer.es.md"
 s=$(check)
 grep -q '.claude/i18n/agents/reviewer.es.md.*headings.*.claude/agents/reviewer.md' <<<"$s"; tap_check $? "agentes: encabezados distintos entre el agente y su hermano: falla con los dos archivos"
 copia
+sed -i.bak 's#refs/review/#refs/revision/#g' "$TMP/r/.claude/agents/reviewer.md"
+s=$(check)
+grep -q 'reviewer.es.md: ref names .*differ from .claude/agents/reviewer.md' <<<"$s"; tap_check $? "agentes: el hermano en español con otro nombre de ref que el inglés falla (los identificadores no se traducen)"
+copia
+sed -i.bak 's#-wt/review-<pr>#-wt/revision-<pr>#g' "$TMP/r/.claude/i18n/agents/reviewer.es.md"
+s=$(check)
+grep -q 'reviewer.es.md: worktree names .*differ from .claude/agents/reviewer.md' <<<"$s"; tap_check $? "agentes: el hermano en español con otro nombre de worktree que el inglés falla"
+copia
 cp "$TMP/r/.claude/i18n/agents/reviewer.es.md" "$TMP/r/.claude/agents/reviewer.es.md"
 s=$(check)
 grep -q '.claude/agents/reviewer.es.md.*second agent' <<<"$s"; tap_check $? "agentes: un .es.md dentro de .claude/agents/ falla (sería un segundo agente con el mismo name)"

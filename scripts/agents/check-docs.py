@@ -822,6 +822,13 @@ for carpeta, es in ((AGENTES, False), (AGENTES_ES, True)):
                 for campo in ("name", "model", "tools"):
                     if campos.get(campo) != campos_en.get(campo):
                         errores.append(f"{ruta}: '{campo}:' is '{campos.get(campo, '')}' but {en} has '{campos_en.get(campo, '')}'.")
+                # The identifiers are not translated: the Spanish copy describes the same refs and worktrees the agent creates.
+                texto_en = open(en, encoding="utf-8").read()
+                for que, patron in (("ref", r"refs/([\w-]+)/<pr>"), ("worktree", r"-wt/([\w-]+)-<pr>")):
+                    en_ids, es_ids = set(re.findall(patron, texto_en)), set(re.findall(patron, texto))
+                    if en_ids != es_ids:
+                        errores.append(f"{ruta}: {que} names {sorted(es_ids)} differ from {en} {sorted(en_ids)} "
+                                       "(identifiers are not translated).")
 
 for a in avisos:
     print(f"Warning: {a}")
