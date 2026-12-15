@@ -131,6 +131,7 @@
         "?Dockerfile",
         ".claude/settings.json",
         "scripts/agents/guardrails.py",
+        "scripts/agents/install-encargado.sh",
         ".codex/hooks.json",
         ".github/hooks/**",
         ".cursor/hooks.json"
@@ -379,6 +380,14 @@
         "scripts/agents/test-worker-done.sh"
       ],
       "run": "bash scripts/agents/test-worker-done.sh"
+    },
+    {
+      "name": "install-encargado",
+      "when": [
+        "scripts/agents/install-encargado.sh",
+        "scripts/agents/test-install-encargado.sh"
+      ],
+      "run": "bash scripts/agents/test-install-encargado.sh"
     },
     {
       "name": "guardrails",
