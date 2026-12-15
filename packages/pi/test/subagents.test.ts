@@ -153,7 +153,7 @@ describe("subagent tool", () => {
 		const r = await execute({ tasks: two }, root, new Slots(), { env: env() });
 		assert.equal(r.isError, true);
 		assert.match(r.content[0].text, /At most 3 implementing at once .*: 0 running, 2 asked, 2 more /);
-		for (const n of ["develop", "10"]) assert.ok(r.content[0].text.includes(join(`${root}-wt`, n)), n);
+		for (const n of ["develop", "10"]) assert.ok(r.content[0].text.includes(`${join(`${root}-wt`, n)} — held: encargado (pid ${process.pid}`), n);
 		assert.equal(launches().length, 0);
 
 		const one = await execute({ tasks: two.slice(0, 1) }, root, new Slots(), { env: env() });

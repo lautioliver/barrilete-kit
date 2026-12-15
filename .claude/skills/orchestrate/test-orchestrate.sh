@@ -607,5 +607,6 @@ kill "$vivo"
 tap_run out 64 bash "$AQUI/busy.sh" "$TMP/no-existe"
 [ "$TAP_RC" = 64 ]; tap_check $? "397: fuera de un repo sale con 64, no con una lista vacía"
 [ "$(cada '.claude/skills/orchestrate/busy.sh <root>|.claude/skills/orchestrate/busy.sh <root>' "$OS")" = ok ]; tap_check $? "397: orquestar cuenta los lugares con busy.sh, en inglés y en español"
+[ "$(cada '<root>/.claude/skills/orchestrate/busy.sh <root>' "$RAIZ/.claude/skills/encargado/SKILL.md")" = ok ]; tap_check $? "397: el encargado cuenta los lugares con el mismo busy.sh"
 
 tap_done
