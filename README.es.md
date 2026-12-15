@@ -232,14 +232,15 @@ Los lanza `/orchestrate` desde la sesión principal. Comparten las reglas y el f
 
 `/orchestrate` es una corrida que termina. El encargado es un chat que queda abierto: toma la cola de issues, propone una tanda y, con tu "sí", lanza workers de Orca y te trae sus PRs y revisiones. Necesita [Orca](https://orca.dev) con el proyecto registrado. No viene en `--small`.
 
-1. Creá un bot en Orca, con Claude como agente, que se llame «Encargado <proyecto>». Su casa es `~/.orca/bots/<nombre>/`.
+1. Creá un bot en Orca, con Claude como agente («Encargado <proyecto>», o el nombre que quieras). Su casa es `~/.orca/bots/<nombre>/`.
 2. Desde el checkout principal del proyecto, mirá qué escribiría el instalador y después instalalo:
    ```bash
    scripts/agents/install-encargado.sh --home ~/.orca/bots/<nombre> --root "$PWD" --dry-run
    scripts/agents/install-encargado.sh --home ~/.orca/bots/<nombre> --root "$PWD"
    ```
    Copia la skill, suma una sección al `SOUL.md` del bot y escribe el hook de guardrails: la casa del bot está fuera del repo y no carga el del proyecto. Volvé a correrlo después de actualizar el kit.
-3. Abrí el chat del bot y preguntale qué se puede lanzar. Mantené el checkout principal limpio y al día con la rama base: el encargado corre desde ahí los scripts del kit, y si no lo está no lanza revisiones.
+3. Abrí un chat nuevo con el bot, para que cargue el hook y la skill, y preguntale qué se puede lanzar. Te contesta con una tabla y espera; tu "sí" puede nombrar solo algunos issues, y cubre también sus revisiones. Cuando la revisión está lista te muestra el borrador, y vos decidís si se publica. El merge lo hacés vos.
+4. Mantené el checkout principal limpio y al día con la rama base: el encargado corre desde ahí los scripts del kit, y si no lo está no lanza revisiones.
 
 Qué decide y qué no hace nunca: [kit/ADR-009](docs/decisions/kit/ADR-009-encargado-an-orca-bot-per-project.md).
 
