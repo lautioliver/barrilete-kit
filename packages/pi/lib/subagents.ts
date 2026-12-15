@@ -7,12 +7,13 @@
 //     guardrails use the orchestrator's checkout (BARRILETE_TRUSTED_ROOT), never the worktree's copy, which
 //     is the PR's unreviewed code (the same rule the contract gives retro.sh);
 //   - it cannot launch other subagents: the child gets BARRILETE_SUBAGENT=1 and the tool is not registered;
-//   - never more than 3 implementing at once (orchestrate): enforced here, not left to the model.
+//   - never more than 3 implementing at once (orchestrate), a cap shared with the encargado and bk (kit/ADR-009 D3):
+//     enforced here, not left to the model.
 // No pi imports, so the tests run with plain Node.
-import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const ROLES = ["implementer", "implementer-light", "reviewer"] as const;
@@ -214,19 +215,50 @@ export interface Task {
 	cwd?: string;
 }
 
-/** Counts the implementers running in this session (orchestrate: never more than 3 at once). */
+/**
+ * The worktrees of <repo>-wt/ whose lock a live agent holds, whoever launched it (orchestrate's busy.sh). Throws if
+ * they cannot be read. A project from before busy.sh has none to count: only the session's own.
+ */
+export function busyWorktrees(root: string): string[] {
+	const script = join(root, ".claude/skills/orchestrate/busy.sh");
+	if (!existsSync(script)) return [];
+	const r = spawnSync("bash", [script, root], { encoding: "utf8", timeout: 30_000 });
+	if (r.status !== 0) throw new Error(r.error?.message || r.stderr?.trim() || `busy.sh ended with ${r.status ?? r.signal}`);
+	return r.stdout.split("\n").filter(Boolean).map((l) => l.split("\t")[0]);
+}
+
+function real(path: string): string {
+	try {
+		return realpathSync(path); // git lists the worktrees by their real path
+	} catch {
+		return path;
+	}
+}
+
+/**
+ * Counts who is implementing (orchestrate: never more than 3 at once): the tasks of this session plus the worktrees
+ * other agents hold (`busy`). A task and the lock its subagent takes on its own worktree are one place.
+ */
 export class Slots {
-	running = 0;
-	take(tasks: Task[]): string | undefined {
-		const n = tasks.filter((t) => t.agent !== "reviewer").length;
-		if (this.running + n > MAX_IMPLEMENTING) {
-			return `At most ${MAX_IMPLEMENTING} implementing at once (orchestrate): ${this.running} running, ${n} asked.`;
+	private tasks: Task[] = [];
+	get running() {
+		return this.tasks.length;
+	}
+	/** `tasks` with each `cwd` already absolute. Returns why not, or takes the places. */
+	take(tasks: Task[], busy: string[] = []): string | undefined {
+		const asked = tasks.filter((t) => t.agent !== "reviewer");
+		if (!asked.length) return undefined;
+		const own = [...this.tasks, ...asked].flatMap((t) => (t.cwd ? [real(t.cwd)] : []));
+		const others = busy.filter((w) => !own.some((c) => c === w || c.startsWith(w + sep)));
+		if (this.running + asked.length + others.length > MAX_IMPLEMENTING) {
+			const locked = others.length ? `, ${others.length} more in worktrees whose lock a live agent holds (${others.join(", ")})` : "";
+			return `At most ${MAX_IMPLEMENTING} implementing at once (orchestrate): ${this.running} running, ${asked.length} asked${locked}.`;
 		}
-		this.running += n;
+		this.tasks.push(...asked);
 		return undefined;
 	}
 	give(tasks: Task[]) {
-		this.running -= tasks.filter((t) => t.agent !== "reviewer").length;
+		this.tasks = this.tasks.filter((t) => !tasks.includes(t));
 	}
 }
 
@@ -264,7 +296,7 @@ export async function execute(
 ): Promise<ToolResult> {
 	const fail = (text: string): ToolResult => ({ content: [{ type: "text", text }], details: { results: [] }, isError: true });
 	const single = params.agent && params.task ? [{ agent: params.agent, task: params.task, cwd: params.cwd }] : [];
-	const tasks = params.tasks?.length ? params.tasks : single;
+	const tasks = (params.tasks?.length ? params.tasks : single).map((t) => ({ ...t, cwd: t.cwd ? resolve(root, t.cwd) : undefined }));
 	if (!tasks.length || (single.length && params.tasks?.length)) {
 		return fail(`Give either agent + task, or tasks (several in parallel). Roles: ${ROLES.join(", ")}.`);
 	}
@@ -274,8 +306,14 @@ export async function execute(
 	} catch (e) {
 		return fail((e as Error).message);
 	}
-	const busy = slots.take(tasks);
-	if (busy) return fail(busy);
+	let refused: string | undefined;
+	try {
+		// Synchronous from the count to the take: two calls in parallel cannot both see the same free place.
+		refused = slots.take(tasks, tasks.some((t) => t.agent !== "reviewer") ? busyWorktrees(root) : []);
+	} catch (e) {
+		refused = `Nothing launched: could not count the worktrees in use (the cap of ${MAX_IMPLEMENTING} is shared). ${(e as Error).message}`;
+	}
+	if (refused) return fail(refused);
 	const results: RunResult[] = tasks.map((t) => ({ role: t.agent, output: "", exitCode: 0, stderr: "", turns: 0, cost: 0 }));
 	const progress = () =>
 		opts.onUpdate?.({
@@ -287,7 +325,7 @@ export async function execute(
 			tasks.map(async (t, i) => {
 				results[i] = await runAgent(agents[i], t.task, {
 					trustedRoot: root,
-					cwd: t.cwd ? resolve(root, t.cwd) : root,
+					cwd: t.cwd ?? root,
 					signal: opts.signal,
 					env: opts.env,
 					onProgress: (r) => {
