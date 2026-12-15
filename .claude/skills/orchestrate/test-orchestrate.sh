@@ -568,4 +568,41 @@ s=$(ruteo_real 47); es "$(head -1 <<<"$s")" = sonnet; tap_check $? "303: un issu
 issue 43 open "type:docs" "Corregir un link del README."
 s=$(ruteo_real 43); es "$(head -1 <<<"$s")" = haiku; tap_check $? "mapa real: un issue sin rutas sensibles sigue yendo a haiku"
 
+# busy.sh (#397): los worktrees de <repo>-wt/ con el candado tomado por un agente vivo, que ocupan el tope de 3.
+B="$TMP/cupo"; mkdir "$B"
+git init -q -b main "$B/app"
+git -C "$B/app" commit -q --allow-empty -m base
+for w in develop 10 11 "12 con espacio"; do git -C "$B/app" worktree add -q --detach "$B/app-wt/$w"; done
+git -C "$B/app" worktree add -q --detach "$B/otro"
+mkdir "$B/app-wt/suelta"
+CANDADO="$RAIZ/scripts/agents/worktree-lock.sh"
+tomar() { WORKTREE_LOCK_PID=$1 WORKTREE_LOCK_AGENT=$2 bash "$CANDADO" claim "$3" >>"$TMP/tomar.log"; }
+rutas() { cut -f1 <<<"$1" | sort; }
+tap_run out 0 bash "$AQUI/busy.sh" "$B/app"
+[ -z "$out" ]; tap_check $? "397: sin candados no hay worktrees ocupados"
+sleep 300 >/dev/null 2>&1 & vivo=$!
+sleep 0 & muerto=$!
+tomar "$vivo" encargado "$B/app-wt/10"
+tomar "$vivo" implementer-12 "$B/app-wt/12 con espacio"
+tomar "$vivo" ajeno "$B/otro"
+tomar "$vivo" persona "$B/app"
+wait "$muerto"
+tomar "$muerto" caido "$B/app-wt/11"
+[ "$(grep -cx claimed "$TMP/tomar.log")" = 5 ]; tap_check $? "397: la prueba tomó los cinco candados"
+esperado="$B/app-wt/10
+$B/app-wt/12 con espacio"
+tap_run out 0 bash "$AQUI/busy.sh" "$B/app"
+[ "$(rutas "$out")" = "$esperado" ]; tap_check $? "397: cuenta los candados vivos de <repo>-wt/, no el de un proceso muerto, el checkout principal ni un worktree de afuera"
+grep -q "held: encargado (pid $vivo" <<<"$out"; tap_check $? "397: dice quién tiene cada candado"
+tap_run out 0 bash "$AQUI/busy.sh" "$B/app-wt/develop"
+[ "$(rutas "$out")" = "$esperado" ]; tap_check $? "397: desde un worktree enlazado cuenta lo mismo"
+printf 'pid=%s\n' "$vivo" >"$(git -C "$B/app-wt/develop" rev-parse --absolute-git-dir)/agent-lock"
+rm -rf "$B/app-wt/10"
+tap_run out 0 bash "$AQUI/busy.sh" "$B/app"
+[ "$(rutas "$out")" = "$B/app-wt/12 con espacio" ]; tap_check $? "397: no ocupan lugar un worktree borrado a mano ni un candado cuyo pid reusó otro proceso"
+kill "$vivo"
+tap_run out 64 bash "$AQUI/busy.sh" "$TMP/no-existe"
+[ "$TAP_RC" = 64 ]; tap_check $? "397: fuera de un repo sale con 64, no con una lista vacía"
+[ "$(cada '.claude/skills/orchestrate/busy.sh <root>|.claude/skills/orchestrate/busy.sh <root>' "$OS")" = ok ]; tap_check $? "397: orquestar cuenta los lugares con busy.sh, en inglés y en español"
+
 tap_done
