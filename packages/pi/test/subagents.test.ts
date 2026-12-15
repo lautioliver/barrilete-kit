@@ -2,7 +2,7 @@
 // (.claude/agents/), with test/fake-pi.mjs in place of the child pi. Run: node --test packages/pi/test/*.test.ts
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, cpSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { after, beforeEach, describe, test } from "node:test";
@@ -179,7 +179,11 @@ describe("subagent tool", () => {
 		const root = project();
 		const slots = new Slots();
 		const [a, b, c] = ["1", "2", "3"].map((n) => locked(root, n, process.pid));
-		const running = execute({ tasks: [{ agent: "implementer", task: "a", cwd: a }, { agent: "implementer", task: "b", cwd: join(b, ".") }] }, root, slots, {
+		// One through a symlink and one in a subfolder: they are still those two worktrees.
+		const link = join(dirname(root), "link");
+		symlinkSync(a, link);
+		mkdirSync(join(b, "sub"));
+		const running = execute({ tasks: [{ agent: "implementer", task: "a", cwd: link }, { agent: "implementer", task: "b", cwd: join(b, "sub") }] }, root, slots, {
 			env: env({ FAKE_PI_SLEEP_MS: "1500" }),
 		});
 		const third = await execute({ agent: "implementer", task: "c", cwd: c }, root, slots, { env: env() });

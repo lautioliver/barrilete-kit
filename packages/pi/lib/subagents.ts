@@ -247,7 +247,6 @@ export class Slots {
 	/** `tasks` with each `cwd` already absolute. Returns why not, or takes the places. */
 	take(tasks: Task[], busy: string[] = []): string | undefined {
 		const asked = tasks.filter((t) => t.agent !== "reviewer");
-		if (!asked.length) return undefined;
 		const own = [...this.tasks, ...asked].flatMap((t) => (t.cwd ? [real(t.cwd)] : []));
 		const others = busy.filter((w) => !own.some((c) => c === w || c.startsWith(w + sep)));
 		if (this.running + asked.length + others.length > MAX_IMPLEMENTING) {
