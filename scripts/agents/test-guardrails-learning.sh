@@ -124,4 +124,40 @@ PATH="$TMP/bin:$PATH" hook "$P/.codex/hooks.json" hooks PreToolUse 0 hooks 0 com
 [ -s "$TMP/h.err" ]; tap_check $? "con el store colgado el motivo sale igual"
 rm -f "$P/.barrilete/learning.json"
 
+# --- la casa de un bot de Orca no es un repo (#402, ADR-009 D9): el evento va al proyecto de ese guardrails.py ---
+CASA="$TMP/bots/barrilete"
+mkdir -p "$CASA" "$P/.claude/skills"
+cp -R "$RAIZ/.claude/skills/encargado" "$P/.claude/skills/"
+echo '{}' >"$CASA/bot.json"; echo '# Alma' >"$CASA/SOUL.md"
+tap_run out 0 bash "$P/scripts/agents/install-encargado.sh" --home "$CASA" --root "$P"
+tap_run out 128 git -C "$CASA" rev-parse --show-toplevel
+[ "$TAP_RC" = 128 ]; tap_check $? "402: la casa del bot no está en un repo"
+en() { printf '{"tool_name": "Bash", "tool_input": {"command": "%s"}, "cwd": "%s"}' "$CMD" "$1"; }
+HOOK_CWD="$CASA" HOOK_CLAUDECODE=1 hook "$CASA/.claude/settings.json" hooks PreToolUse 0 hooks 0 command "$(en "$CASA")"
+[ "$(cat "$TMP/h.rc")" = 2 ]; tap_check $? "402: en la casa del bot frena con 2"
+diff -q "$TMP/bueno.err" "$TMP/h.err" >/dev/null; tap_check $? "402: en la casa del bot el motivo es el mismo que en el proyecto"
+[ "$(campo class)" = "1 guardrail-block" ]; tap_check $? "402: un bloqueo en la casa del bot deja su evento en el store del proyecto"
+[ "$(campo project)" = "1 proyecto" ]; tap_check $? "402: el evento de la casa lleva el nombre del proyecto, no el de la casa"
+[ "$(campo harness)" = "1 claude-code" ]; tap_check $? "402: el evento de la casa lleva el harness"
+[ ! -e "$CASA/.barrilete" ]; tap_check $? "402: en la casa del bot no se escribe un store"
+HOOK_CWD="$CASA" hook "$CASA/.claude/settings.json" hooks PreToolUse 0 hooks 0 command "$(en "$TMP/borrada")"
+[ "$(campo class)" = "1 guardrail-block" ]; tap_check $? "402: un cwd que ya no existe también deja el evento en el proyecto"
+
+# Con el cwd en otro repo, el evento sigue yendo a ese repo.
+git init -q "$TMP/otro"
+HOOK_CWD="$TMP/otro" hook "$CASA/.claude/settings.json" hooks PreToolUse 0 hooks 0 command "$(en "$TMP/otro")"
+[ ! -e "$EVL" ]; tap_check $? "402: con el cwd en otro repo el evento no va al del guardrails.py"
+[ -s "$TMP/otro/.barrilete/learning/events.jsonl" ]; tap_check $? "402: con el cwd en otro repo el evento va a ese repo"
+
+# Un git lento al buscar el repo también entra en el límite de tiempo.
+cat >"$TMP/bin/git" <<SH
+#!/bin/sh
+case "\$*" in *--show-toplevel*) sleep 30 ;; esac
+exec "$REAL_GIT" "\$@"
+SH
+SECONDS=0
+PATH="$TMP/bin:$PATH" HOOK_CWD="$CASA" hook "$CASA/.claude/settings.json" hooks PreToolUse 0 hooks 0 command "$(en "$CASA")"
+[ "$SECONDS" -lt 12 ]; tap_check $? "402: con un git colgado la casa del bot no demora el hook más de unos segundos"
+[ "$(cat "$TMP/h.rc")" = 2 ]; tap_check $? "402: con un git colgado la casa del bot sigue frenando con 2"
+
 tap_done
