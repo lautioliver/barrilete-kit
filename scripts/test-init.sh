@@ -51,6 +51,7 @@ mapa_lista() {
 # #415: la plantilla registra rls.fyi en .mcp.json con versión fija y la clave del entorno, nunca escrita.
 # Imprime yes, o qué le falta (un archivo que falta o ilegible es una aserción que falla, no un crash).
 mcp_rlsfyi() {
+  # shellcheck disable=SC2016  # ${RLSFYI_API_KEY:-} literal: es lo que .mcp.json tiene que decir
   python3 -c '
 import json, re, sys
 try:
