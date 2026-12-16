@@ -247,7 +247,8 @@ describe("guardrails inside a subagent", () => {
 		const handlers: any[] = [];
 		guardrails({ on: (_n: string, h: any) => handlers.push(h) } as any);
 		const before = process.env.BARRILETE_TRUSTED_ROOT;
-		process.env.BARRILETE_TRUSTED_ROOT = KIT;
+		// Blocking leaves a learning event in the store of that checkout: the test project, not the real one.
+		process.env.BARRILETE_TRUSTED_ROOT = ROOT;
 		try {
 			const v = await handlers[0]({ toolName: "bash", input: { command: "git push origin main" } }, { cwd: TMP });
 			assert.equal(v?.block, true);

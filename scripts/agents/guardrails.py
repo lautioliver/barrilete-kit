@@ -393,7 +393,8 @@ def comando_de(entrada):
 
 
 def registrar_desvio(cwd):
-    """Leaves one `deviation` learning event (ADR-007 D3) in the project's store. It runs after the verdict is out and with
+    """Leaves one `deviation` learning event (ADR-007 D3) in the store of the project `cwd` is in or, if it is in no repo
+    (the home of an Orca bot, ADR-009 D9, or a folder that is gone), in the one this guardrails.py belongs to. It runs after the verdict is out and with
     a time budget, and it never changes what the hook answers: any failure (no learning.py, a broken or slow store) is
     swallowed. harness, model and provider come from the environment (BK_HARNESS, which each hook registration sets for
     its tool, and BK_MODEL)."""
@@ -413,6 +414,15 @@ def registrar_desvio(cwd):
         signal.signal(signal.SIGALRM, vencio)
         signal.alarm(3)
         try:
+            # Only when there is no repo: any other git error (a repo of another owner…) loses the event, as before,
+            # rather than leaving it in a project it is not from.
+            try:
+                r = learning._git("rev-parse", "--git-dir", cwd=cwd, env={**os.environ, "LC_ALL": "C"})
+                sin_repo = r.returncode != 0 and "not a git repository" in r.stderr
+            except (FileNotFoundError, NotADirectoryError):
+                sin_repo = True
+            if sin_repo:
+                cwd = os.path.dirname(ruta)
             learning.escribir([learning.evento("deviation", {"class": "guardrail-block"}, cwd=cwd)], cwd=cwd)
         finally:
             signal.alarm(0)
