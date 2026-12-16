@@ -29,6 +29,7 @@ Cambios de la plantilla por versión. `scripts/update.py` muestra las secciones 
 ### Corregido
 
 - **Los bloqueos de `guardrails.py` en la casa de un bot de Orca dejan su evento** (#402, épica #389; con el "sí" de @lautioliver en el chat). La casa no es un repo, así que el evento `deviation` (`class=guardrail-block`, ADR-007 D3) se perdía. Si el `cwd` no está en un repo, o ya no existe, va al store del proyecto del que es ese `guardrails.py`. No cambia qué bloquea, ni la respuesta del hook ni su límite de tiempo.
+- **`review-pr` y el contrato de subagentes en español nombran la ref `refs/review/…`** (#405). `SKILL.es.md` y `subagent-contract.es.md` decían `refs/revision/…`, una ref que el revisor no crea; ahora coinciden con sus pares en inglés. Solo texto: no se extendió `check-docs.py`.
 - **`reviewer.es.md` usa los mismos nombres de ref y worktree que `reviewer.md`** (#306). Decía `refs/revision/…` y el revisor crea `refs/review/…`. `check-docs.py` falla si un agente en español y el inglés difieren en esos nombres.
 
 ## [2.2.0] - 2026-12-01
