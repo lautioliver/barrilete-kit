@@ -414,11 +414,14 @@ def registrar_desvio(cwd):
         signal.signal(signal.SIGALRM, vencio)
         signal.alarm(3)
         try:
+            # Only when there is no repo: any other git error (a repo of another owner…) loses the event, as before,
+            # rather than leaving it in a project it is not from.
             try:
-                learning.raiz(cwd)
-            except (learning.LearningError, OSError) as e:
-                if isinstance(e, TimeoutError):   # the alarm: there is no time left for another store
-                    raise
+                r = learning._git("rev-parse", "--git-dir", cwd=cwd, env={**os.environ, "LC_ALL": "C"})
+                sin_repo = r.returncode != 0 and "not a git repository" in r.stderr
+            except (FileNotFoundError, NotADirectoryError):
+                sin_repo = True
+            if sin_repo:
                 cwd = os.path.dirname(ruta)
             learning.escribir([learning.evento("deviation", {"class": "guardrail-block"}, cwd=cwd)], cwd=cwd)
         finally:
