@@ -85,7 +85,7 @@ What the contract (`docs/agents/subagent-contract.md`) requires holds in pi:
 
 - **Guardrails always on.** The child loads only this package (`--no-extensions -e <package>`), and its guardrails use `guardrails.py` from the orchestrator's checkout, never the worktree's copy, which is the PR's unreviewed code.
 - **They cannot launch other subagents.** Inside a subagent the tool is not registered.
-- **Never more than 3 implementing at once.** The tool refuses the call that would go over, counting the ones already running.
+- **Never more than 3 implementing at once.** The tool refuses the call that would go over. The cap is shared with the encargado and `bk` (kit/ADR-009 D3), so it counts the ones already running in the session plus the worktrees of `<repo>-wt/` whose lock a live agent holds (`.claude/skills/orchestrate/busy.sh`); the lock of a dead process takes no place, and neither does a reviewer. If it cannot read the locks, it launches nothing. In a project from before `busy.sh` it counts only the session.
 
 The roles' models are aliases (`opus`, `sonnet`, `haiku`). pi resolves them as patterns among your models: with Anthropic, the latest of each family. For another provider, map them:
 

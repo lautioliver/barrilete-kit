@@ -85,7 +85,7 @@ Lo que pide el contrato (`docs/agents/subagent-contract.md`) se mantiene en pi:
 
 - **Barandas siempre prendidas.** El hijo carga solo este paquete (`--no-extensions -e <paquete>`), y sus barandas usan el `guardrails.py` del checkout del orquestador, nunca la copia del worktree, que es código del PR sin revisar.
 - **No pueden lanzar otros subagentes.** Dentro de un subagente la herramienta no se registra.
-- **Nunca más de 3 implementando a la vez.** La herramienta rechaza la llamada que se pasaría, contando los que ya corren.
+- **Nunca más de 3 implementando a la vez.** La herramienta rechaza la llamada que se pasaría. El tope se comparte con el encargado y `bk` (kit/ADR-009 D3), así que cuenta los que ya corren en la sesión más los worktrees de `<repo>-wt/` cuyo candado tiene un agente vivo (`.claude/skills/orchestrate/busy.sh`); el candado de un proceso muerto no ocupa lugar, y un revisor tampoco. Si no puede leer los candados, no lanza nada. En un proyecto anterior a `busy.sh` cuenta solo la sesión.
 
 Los modelos de los roles son alias (`opus`, `sonnet`, `haiku`). pi los resuelve como patrones entre tus modelos: con Anthropic, el último de cada familia. Para otro proveedor, mapealos:
 

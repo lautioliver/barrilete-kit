@@ -22,6 +22,10 @@ Cambios de la plantilla por versión. `scripts/update.py` muestra las secciones 
   - Documentado (#395) en README (cómo se crea el bot y se instala), AGENTS (qué reglas le valen al bot y a sus workers) y `llms.txt`, en y es.
   - Corregida con la revisión del #399 (#400; enmienda del D11 de ADR-009, decidida por @lautioliver en el chat). Solo revisa PRs que reportaron sus propios implementadores, con la punta que anotó, nunca de forks ni PRs que tocan `.claude/settings*.json`, `orca.yaml` o los scripts de los hooks: el revisor arranca en el worktree del PR y carga sus settings. El modelo por rol sale de `bk roles`. Dice qué hacer si falla `prepare.sh`, y el spec del revisor lista sus reglas (comprobar `headRefOid`, no correr código del PR, `--report-path` fijo).
 
+### Cambiado
+
+- **El tope de 3 implementando se cuenta compartido con el encargado** (#397, épica #389; ADR-009 D3 y la enmienda del D5 de ADR-004). `/orchestrate` y la herramienta `subagent` de `barrilete-pi` contaban solo sus propios agentes. Ahora suman los worktrees de `<repo>-wt/` cuyo candado tiene un agente vivo, que lista el script nuevo `.claude/skills/orchestrate/busy.sh`; el candado de un proceso muerto no ocupa lugar. El encargado usa el mismo script. `/orchestrate` propone solo lo que entra en los lugares libres y vuelve a contar antes de cada tanda y relanzamiento. En pi, la herramienta rechaza la llamada que se pasaría, no lanza nada si no puede leer los candados, y en un proyecto sin `busy.sh` cuenta solo la sesión.
+
 ### Corregido
 
 - **`reviewer.es.md` usa los mismos nombres de ref y worktree que `reviewer.md`** (#306). Decía `refs/revision/…` y el revisor crea `refs/review/…`. `check-docs.py` falla si un agente en español y el inglés difieren en esos nombres.
