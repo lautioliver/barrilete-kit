@@ -1,4 +1,9 @@
 {
+  "permissions": {
+    "ask": [
+      "mcp__rlsfyi"
+    ]
+  },
   "hooks": {
     "PreToolUse": [
       {

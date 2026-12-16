@@ -2,13 +2,13 @@
 
 Cambios de la plantilla por versión. `scripts/update.py` muestra las secciones nuevas al actualizar un proyecto. Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones: [SemVer](https://semver.org/lang/es/). Este archivo es de la plantilla: el init lo borra.
 
-**Publicar una versión** (lo hace una persona): un PR que sube `VERSION` y agrega su sección acá; después del merge, `git tag vX.Y.Z` sobre ese commit y `git push origin vX.Y.Z`. Así `VERSION` en `main` coincide con el último tag. Después, solo si la persona lo pide, un agente la publica en [rls.fyi](https://rls.fyi) con la herramienta `publish_release` del servidor `rlsfyi` (`.mcp.json`; la clave sale de `RLSFYI_API_KEY` en el entorno): `project` es el slug del kit en rls.fyi, `version` es `X.Y.Z`, y `summary` y `changes` salen de la sección de esa versión. Esta sección sigue siendo la fuente: rls.fyi publica una copia.
+**Publicar una versión** (lo hace una persona): un PR que sube `VERSION` y agrega su sección acá; después del merge, `git tag vX.Y.Z` sobre ese commit y `git push origin vX.Y.Z`. Así `VERSION` en `main` coincide con el último tag. Después, solo si la persona lo pide, un agente la publica en [rls.fyi](https://rls.fyi) con la herramienta `publish_release` del servidor `rlsfyi` (`.mcp.json`; la clave sale de `RLSFYI_API_KEY` en el entorno): `project` es `barrilete-kit`, `version` es `X.Y.Z`, y `summary` y `changes` salen de la sección de esa versión. Esta sección sigue siendo la fuente: rls.fyi publica una copia.
 
 ## [Sin publicar]
 
 ### Agregado
 
-- **Las versiones del kit se publican también en rls.fyi** (#415, con el "sí" de @lautioliver en el chat para sumar el servidor MCP `@rlsfyi/mcp`). `.mcp.json` registra el servidor `rlsfyi` con versión fija (`@rlsfyi/mcp@0.3.0`, por `npx`) y toma la clave de `RLSFYI_API_KEY` del entorno, nunca escrita en el repo; sin la variable, el servidor arranca igual y su herramienta responde que falta la clave. El encabezado de este archivo dice cuándo y cómo publicar una versión ahí. `.mcp.json` es de la plantilla, como `VERSION` y este archivo: el init lo borra. Qué hacer en un proyecto: nada.
+- **Las versiones del kit se publican también en rls.fyi** (#415, con el "sí" de @lautioliver en el chat para sumar el servidor MCP `@rlsfyi/mcp`). `.mcp.json` registra el servidor `rlsfyi` con versión fija (`@rlsfyi/mcp@0.3.0`, por `npx`) y toma la clave de `RLSFYI_API_KEY` del entorno, nunca escrita en el repo; sin la variable, el servidor arranca igual y su herramienta responde que falta la clave. Como el hook de `guardrails.py` solo ve `Bash`, `.claude/settings.json` pide el "sí" de la persona antes de cada herramienta de rls.fyi (`permissions.ask`: `mcp__rlsfyi`; sin una persona, como en `claude -p`, la llamada se deniega). El encabezado de este archivo dice cuándo y cómo publicar una versión ahí. `.mcp.json` es de la plantilla, como `VERSION` y este archivo: el init lo borra. La regla de `settings.json` sí llega a los proyectos y, sin el servidor, no hace nada. Qué hacer en un proyecto: nada; `update.py` trae `settings.json`.
 
 ## [2.3.0] - 2026-12-15
 

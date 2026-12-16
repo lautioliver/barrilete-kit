@@ -134,7 +134,8 @@
         "scripts/agents/install-encargado.sh",
         ".codex/hooks.json",
         ".github/hooks/**",
-        ".cursor/hooks.json"
+        ".cursor/hooks.json",
+        "?.mcp.json"
       ]
     },
     {
@@ -414,7 +415,8 @@
       "when": [
         "scripts/agents/git-quiet.sh",
         "?scripts/init-template.sh",
-        "?scripts/test-init.sh"
+        "?scripts/test-init.sh",
+        "?.mcp.json"
       ],
       "run": "bash scripts/test-init.sh"
     },
