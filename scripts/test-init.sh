@@ -71,6 +71,19 @@ else:
 }
 out=$(mcp_rlsfyi "$RAIZ/.mcp.json")
 [ "$out" = yes ]; tap_check $? ".mcp.json registra rlsfyi con versión fija y la clave del entorno, sin clave escrita"
+# #415: guardrails.py solo ve Bash; publicar, cambiar o borrar una release en rls.fyi pide el "sí" de una persona (permissions.ask).
+pide_rlsfyi() {
+  python3 -c '
+import json, sys
+try:
+    ask = json.load(open(sys.argv[1], encoding="utf-8")).get("permissions", {}).get("ask", [])
+except (OSError, ValueError, AttributeError) as e:
+    print("no se lee:", type(e).__name__); sys.exit()
+print("yes" if "mcp__rlsfyi" in ask else "sin mcp__rlsfyi en permissions.ask: %s" % (ask,))
+' "$1"
+}
+out=$(pide_rlsfyi "$RAIZ/.claude/settings.json")
+[ "$out" = yes ]; tap_check $? "las herramientas de rls.fyi piden confirmación (permissions.ask en .claude/settings.json)"
 
 for modo in completo chico; do
   p="$TMP/$modo"
