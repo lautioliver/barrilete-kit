@@ -126,10 +126,9 @@ rm -f "$P/.barrilete/learning.json"
 
 # --- la casa de un bot de Orca no es un repo (#402, ADR-009 D9): el evento va al proyecto de ese guardrails.py ---
 CASA="$TMP/bots/barrilete"
-mkdir -p "$CASA" "$P/.claude/skills"
-cp -R "$RAIZ/.claude/skills/encargado" "$P/.claude/skills/"
-echo '{}' >"$CASA/bot.json"; echo '# Alma' >"$CASA/SOUL.md"
-tap_run out 0 bash "$P/scripts/agents/install-encargado.sh" --home "$CASA" --root "$P"
+mkdir -p "$CASA/.claude"
+# El hook con ruta absoluta, como el que escribe install-encargado.sh (que no viene en --small; lo prueba su test).
+printf '{"hooks": {"PreToolUse": [{"hooks": [{"command": "python3 \\"%s\\""}]}]}}\n' "$P/scripts/agents/guardrails.py" >"$CASA/.claude/settings.json"
 tap_run out 128 git -C "$CASA" rev-parse --show-toplevel
 [ "$TAP_RC" = 128 ]; tap_check $? "402: la casa del bot no está en un repo"
 en() { printf '{"tool_name": "Bash", "tool_input": {"command": "%s"}, "cwd": "%s"}' "$CMD" "$1"; }
@@ -148,16 +147,29 @@ git init -q "$TMP/otro"
 HOOK_CWD="$TMP/otro" hook "$CASA/.claude/settings.json" hooks PreToolUse 0 hooks 0 command "$(en "$TMP/otro")"
 [ ! -e "$EVL" ]; tap_check $? "402: con el cwd en otro repo el evento no va al del guardrails.py"
 [ -s "$TMP/otro/.barrilete/learning/events.jsonl" ]; tap_check $? "402: con el cwd en otro repo el evento va a ese repo"
+rm -rf "$TMP/otro/.barrilete"
+HOOK_CWD="$TMP/otro/.git" hook "$CASA/.claude/settings.json" hooks PreToolUse 0 hooks 0 command "$(en "$TMP/otro/.git")"
+[ ! -e "$EVL" ]; tap_check $? "402: con el cwd en el .git de otro repo el evento no va al del guardrails.py"
+[ -s "$TMP/otro/.barrilete/learning/events.jsonl" ]; tap_check $? "402: con el cwd en el .git de otro repo el evento va a ese repo"
+cat >"$TMP/bin/git" <<SH
+#!/bin/sh
+[ "\$PWD" != "$TMP/otro" ] || { echo "fatal: detected dubious ownership in repository at '$TMP/otro'" >&2; exit 128; }
+exec "$REAL_GIT" "\$@"
+SH
+PATH="$TMP/bin:$PATH" HOOK_CWD="$TMP/otro" hook "$CASA/.claude/settings.json" hooks PreToolUse 0 hooks 0 command "$(en "$TMP/otro")"
+[ ! -e "$EVL" ]; tap_check $? "402: si git no puede leer el otro repo, el evento no va al del guardrails.py"
+[ "$(cat "$TMP/h.rc")" = 2 ]; tap_check $? "402: si git no puede leer el otro repo, sigue frenando con 2"
 
 # Un git lento al buscar el repo también entra en el límite de tiempo.
 cat >"$TMP/bin/git" <<SH
 #!/bin/sh
-case "\$*" in *--show-toplevel*) sleep 30 ;; esac
+case "\$*" in *--git-dir*|*--show-toplevel*) sleep 30 ;; esac
 exec "$REAL_GIT" "\$@"
 SH
 SECONDS=0
 PATH="$TMP/bin:$PATH" HOOK_CWD="$CASA" hook "$CASA/.claude/settings.json" hooks PreToolUse 0 hooks 0 command "$(en "$CASA")"
 [ "$SECONDS" -lt 12 ]; tap_check $? "402: con un git colgado la casa del bot no demora el hook más de unos segundos"
 [ "$(cat "$TMP/h.rc")" = 2 ]; tap_check $? "402: con un git colgado la casa del bot sigue frenando con 2"
+[ ! -e "$EVL" ]; tap_check $? "402: pasado el límite de tiempo no prueba con otro store"
 
 tap_done
