@@ -199,10 +199,11 @@ rm -f scripts/agents/test-i18n.sh  # tests the kit's own docs (it assumes the te
 # The corpus of red.sh (842 fixtures) and test-red.sh, which runs it, are the kit regression: a project does not need them (#191).
 rm -rf .claude/skills/implement-issue/corpus
 rm -f .claude/skills/implement-issue/test-red.sh
-# The template version stays in .agent-kit.json; VERSION and CHANGELOG.md belong to the template.
+# The template version stays in .agent-kit.json; VERSION and CHANGELOG.md belong to the template, and so does .mcp.json
+# (it registers rls.fyi, where the kit publishes its versions, #415).
 V=$(cat VERSION 2>/dev/null || true)
 export V
-rm -f VERSION CHANGELOG.md
+rm -f VERSION CHANGELOG.md .mcp.json
 # The "init" check of the map runs that test: without it, it is a dead rule. Same for the kit-only entries.
 # --small: its map has only `red` (ADR-002 D2), there is nothing of the full map to adjust.
 if [ -z "$CHICO" ] && [ -f docs/agents-map.json ]; then

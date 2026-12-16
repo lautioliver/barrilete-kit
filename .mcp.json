@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "rlsfyi": {
+      "command": "npx",
+      "args": ["-y", "@rlsfyi/mcp@0.3.0"],
+      "env": {
+        "RLSFYI_API_KEY": "${RLSFYI_API_KEY:-}"
+      }
+    }
+  }
+}
