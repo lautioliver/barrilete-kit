@@ -48,6 +48,30 @@ mapa_lista() {
   python3 -c "import json, sys; m = json.load(open(sys.argv[1])); l = m['required'] if sys.argv[2] == 'required' else [x for e in m['docs'] for x in e.get('review', [])]; print(sys.argv[3] in l)" "$1" "$2" "$3"
 }
 
+# #415: la plantilla registra rls.fyi en .mcp.json con versión fija y la clave del entorno, nunca escrita.
+# Imprime yes, o qué le falta (un archivo que falta o ilegible es una aserción que falla, no un crash).
+mcp_rlsfyi() {
+  python3 -c '
+import json, re, sys
+try:
+    texto = open(sys.argv[1], encoding="utf-8").read()
+    s = json.loads(texto).get("mcpServers", {}).get("rlsfyi", {})
+except (OSError, ValueError, AttributeError) as e:
+    print("no se lee:", type(e).__name__); sys.exit()
+args = s.get("args") or []
+if s.get("command") != "npx" or len(args) != 2 or args[0] != "-y" or not re.fullmatch(r"@rlsfyi/mcp@\d+\.\d+\.\d+", args[1]):
+    print("sin npx -y @rlsfyi/mcp@X.Y.Z:", s.get("command"), args)
+elif s.get("env") != {"RLSFYI_API_KEY": "${RLSFYI_API_KEY:-}"}:
+    print("la clave no sale del entorno:", s.get("env"))
+elif re.search(r"rls_[0-9a-zA-Z]{8,}", texto):
+    print("tiene una clave escrita")
+else:
+    print("yes")
+' "$1"
+}
+out=$(mcp_rlsfyi "$RAIZ/.mcp.json")
+[ "$out" = yes ]; tap_check $? ".mcp.json registra rlsfyi con versión fija y la clave del entorno, sin clave escrita"
+
 for modo in completo chico; do
   p="$TMP/$modo"
   copiar "$p"
@@ -62,6 +86,8 @@ for modo in completo chico; do
   [ -f "$p/scripts/agents/flow.py" ] && ! grep -q statusLine "$p/.claude/settings.json" \
     && python3 -c "import json,sys; sys.exit(json.load(open(sys.argv[1]))['flow_line'] is not False)" "$p/.agent-kit.json"
   tap_check $? "[<modo>] sin --flow-line no hay statusLine y .agent-kit.json registra flow_line: false" "[$modo] sin --flow-line no hay statusLine y .agent-kit.json registra flow_line: false"
+  # #415: .mcp.json registra rls.fyi para publicar las versiones del kit; es de la plantilla, como VERSION y CHANGELOG.md.
+  ! [ -e "$p/.mcp.json" ]; tap_check $? "[<modo>] el init borra .mcp.json (publica las versiones del kit en rls.fyi)" "[$modo] el init borra .mcp.json (publica las versiones del kit en rls.fyi)"
   ! [ -e "$p/.claude/skills/implement-issue/corpus" ]; tap_check $? "[<modo>] el init borra el corpus de red.sh (son fixtures del kit)" "[$modo] el init borra el corpus de red.sh (son fixtures del kit)"
   ! [ -e "$p/.claude/skills/implement-issue/test-red.sh" ]; tap_check $? "[<modo>] el init borra test-red.sh (corre el corpus: sin él no sirve)" "[$modo] el init borra test-red.sh (corre el corpus: sin él no sirve)"
   ! [ -e "$p/docs/try-the-template.md" ] && ! [ -e "$p/.github/ISSUE_TEMPLATE/5-trial.yml" ]
