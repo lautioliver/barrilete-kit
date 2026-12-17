@@ -32,7 +32,7 @@ Proposed by the agent, for the person to accept or change when merging: the form
 
 3. **D3. Which encargado is which comes from a file in its home.**
    - `encargados.json` in the bot's home: `{"project": "…", "repos": [{"repo": "owner/name", "checkout": "/abs/path", "encargado": "<bot name>"}]}`. The coordinador reads it on every wake and does not deduce an encargado from `orca bot list`. A repo that is not in it is not covered.
-   - `scripts/agents/install-coordinador.sh` writes it (and the skill, the guardrails hook and a section of `SOUL.md`, as `install-encargado.sh` does for the encargado). Adding a repo is creating its encargado and running the installer again with `--repo <owner/name> --checkout <path> --encargado <bot name>`; a repo already in the list is replaced, not repeated.
+   - `install-coordinador.sh` writes it (and the skill, the guardrails hook and a section of `SOUL.md`, as `install-encargado.sh` does for the encargado). Adding a repo is creating its encargado and running the installer again with `--repo <owner/name> --checkout <path> --encargado <bot name>`; a repo already in the list is replaced, not repeated.
 
 4. **D4. The cap of 3 is per encargado.** Each encargado keeps its own 3 implementing at once (ADR-009 D3), counted over its repo's worktrees. The coordinador launches no workers and adds nothing to any cap, and nothing is counted across repos.
 

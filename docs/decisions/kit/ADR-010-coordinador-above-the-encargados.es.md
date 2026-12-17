@@ -32,7 +32,7 @@ Propuesto por el agente, para que la persona lo acepte o lo cambie al mergear: e
 
 3. **D3. Qué encargado es cuál sale de un archivo en su casa.**
    - `encargados.json` en la casa del bot: `{"project": "…", "repos": [{"repo": "dueño/nombre", "checkout": "/ruta/abs", "encargado": "<nombre del bot>"}]}`. El coordinador lo lee en cada despertar y no deduce un encargado de `orca bot list`. Un repo que no está no está cubierto.
-   - `scripts/agents/install-coordinador.sh` lo escribe (y la skill, el hook de guardrails y una sección de `SOUL.md`, como `install-encargado.sh` con el encargado). Agregar un repo es crear su encargado y correr el instalador otra vez con `--repo <dueño/nombre> --checkout <ruta> --encargado <nombre del bot>`; un repo que ya está en la lista se reemplaza, no se repite.
+   - `install-coordinador.sh` lo escribe (y la skill, el hook de guardrails y una sección de `SOUL.md`, como `install-encargado.sh` con el encargado). Agregar un repo es crear su encargado y correr el instalador otra vez con `--repo <dueño/nombre> --checkout <ruta> --encargado <nombre del bot>`; un repo que ya está en la lista se reemplaza, no se repite.
 
 4. **D4. El tope de 3 es por encargado.** Cada encargado conserva sus 3 implementando a la vez (ADR-009 D3), contados sobre los worktrees de su repo. El coordinador no lanza workers y no le suma nada a ningún tope, y nada se cuenta entre repos.
 
