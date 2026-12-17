@@ -302,31 +302,34 @@ tap_run out 0 "$INST" -h
 grep -qF "could not be written (what was there is put back)." <<<"$out"; tap_check $? "ayuda: muestra todos los códigos de salida" "$out"
 
 # --- La skill: lo que decide el ADR-010 está escrito, en los dos idiomas.
+# Solo en la plantilla, donde conviven X.md (en) y X.es.md (es): en un proyecto con --lang el init deja un solo idioma.
 SK="$RAIZ/.claude/skills/coordinador"
-for f in SKILL.md SKILL.es.md; do
-  grep -qF -- "--type handoff" "$SK/$f"; tap_check $? "skill: pasa el trabajo con un handoff al encargado" "$f"
-  grep -qF "encargados.json" "$SK/$f"; tap_check $? "skill: lee qué encargado es de cada repo en encargados.json" "$f"
-  grep -qF "orca bot list" "$SK/$f"; tap_check $? "skill: dice que no deduce el encargado de orca bot list" "$f"
-  grep -qF "worker-start" "$SK/$f"; tap_check $? "skill: nombra worker-start para prohibirlo" "$f"
-  grep -qF "worktree" "$SK/$f"; tap_check $? "skill: nombra los worktrees para prohibir tocarlos" "$f"
-  grep -qF "ADR-010" "$SK/$f"; tap_check $? "skill: cita el ADR-010" "$f"
-  grep -qF "install-coordinador.sh" "$SK/$f"; tap_check $? "skill: dice cómo se instala" "$f"
-  grep -qF "MEMORY.md" "$SK/$f"; tap_check $? "skill: guarda lo que espera en MEMORY.md" "$f"
-done
-grep -qF "3 implementing per encargado" "$SK/SKILL.md"; tap_check $? "skill: el límite de 3 se cuenta por encargado (en)"
-grep -qF "3 implementando por encargado" "$SK/SKILL.es.md"; tap_check $? "skill: el límite de 3 se cuenta por encargado (es)"
+if [ -f "$SK/SKILL.es.md" ]; then
+  for f in SKILL.md SKILL.es.md; do
+    grep -qF -- "--type handoff" "$SK/$f"; tap_check $? "skill: pasa el trabajo con un handoff al encargado" "$f"
+    grep -qF "encargados.json" "$SK/$f"; tap_check $? "skill: lee qué encargado es de cada repo en encargados.json" "$f"
+    grep -qF "orca bot list" "$SK/$f"; tap_check $? "skill: dice que no deduce el encargado de orca bot list" "$f"
+    grep -qF "worker-start" "$SK/$f"; tap_check $? "skill: nombra worker-start para prohibirlo" "$f"
+    grep -qF "worktree" "$SK/$f"; tap_check $? "skill: nombra los worktrees para prohibir tocarlos" "$f"
+    grep -qF "ADR-010" "$SK/$f"; tap_check $? "skill: cita el ADR-010" "$f"
+    grep -qF "install-coordinador.sh" "$SK/$f"; tap_check $? "skill: dice cómo se instala" "$f"
+    grep -qF "MEMORY.md" "$SK/$f"; tap_check $? "skill: guarda lo que espera en MEMORY.md" "$f"
+  done
+  grep -qF "3 implementing per encargado" "$SK/SKILL.md"; tap_check $? "skill: el límite de 3 se cuenta por encargado (en)"
+  grep -qF "3 implementando por encargado" "$SK/SKILL.es.md"; tap_check $? "skill: el límite de 3 se cuenta por encargado (es)"
 
-# La enmienda de ADR-009 D3 (decidida por la persona): el «sí» pasa por el coordinador citado, nunca uno propio.
-grep -qF "word for word" "$SK/SKILL.md"; tap_check $? "skill coordinador: pasa el «sí» de la persona palabra por palabra (en)"
-grep -qF "palabra por palabra" "$SK/SKILL.es.md"; tap_check $? "skill coordinador: pasa el «sí» de la persona palabra por palabra (es)"
-grep -qF "Never write a «yes» of your own" "$SK/SKILL.md"; tap_check $? "skill coordinador: nunca escribe un «sí» propio (en)"
-grep -qF "Nunca escribas un «sí» tuyo" "$SK/SKILL.es.md"; tap_check $? "skill coordinador: nunca escribe un «sí» propio (es)"
-grep -qF "## 5. A handoff from the coordinador" "$RAIZ/.claude/skills/encargado/SKILL.md"; tap_check $? "skill encargado: tiene la sección de handoffs del coordinador (en)"
-grep -qF "## 5. Un handoff del coordinador" "$RAIZ/.claude/skills/encargado/SKILL.es.md"; tap_check $? "skill encargado: tiene la sección de handoffs del coordinador (es)"
-grep -qF "quotes the person's own words" "$RAIZ/.claude/skills/encargado/SKILL.md"; tap_check $? "skill encargado: solo acepta un «sí» que cita a la persona (en)"
-grep -qF "cita las palabras de la persona" "$RAIZ/.claude/skills/encargado/SKILL.es.md"; tap_check $? "skill encargado: solo acepta un «sí» que cita a la persona (es)"
-grep -qF "explicit «yes» to that review" "$RAIZ/.claude/skills/encargado/SKILL.md"; tap_check $? "skill encargado: publicar una revisión pide el «sí» explícito a esa revisión (en)"
-grep -qF "## Amendment 2026-12-17 (#417)" "$RAIZ/docs/decisions/kit/ADR-009-encargado-an-orca-bot-per-project.md"; tap_check $? "ADR-009: tiene la enmienda de D3 (en)"
-grep -qF "## Enmienda 2026-12-17 (#417)" "$RAIZ/docs/decisions/kit/ADR-009-encargado-an-orca-bot-per-project.es.md"; tap_check $? "ADR-009: tiene la enmienda de D3 (es)"
+  # La enmienda de ADR-009 D3 (decidida por la persona): el «sí» pasa por el coordinador citado, nunca uno propio.
+  grep -qF "word for word" "$SK/SKILL.md"; tap_check $? "skill coordinador: pasa el «sí» de la persona palabra por palabra (en)"
+  grep -qF "palabra por palabra" "$SK/SKILL.es.md"; tap_check $? "skill coordinador: pasa el «sí» de la persona palabra por palabra (es)"
+  grep -qF "Never write a «yes» of your own" "$SK/SKILL.md"; tap_check $? "skill coordinador: nunca escribe un «sí» propio (en)"
+  grep -qF "Nunca escribas un «sí» tuyo" "$SK/SKILL.es.md"; tap_check $? "skill coordinador: nunca escribe un «sí» propio (es)"
+  grep -qF "## 5. A handoff from the coordinador" "$RAIZ/.claude/skills/encargado/SKILL.md"; tap_check $? "skill encargado: tiene la sección de handoffs del coordinador (en)"
+  grep -qF "## 5. Un handoff del coordinador" "$RAIZ/.claude/skills/encargado/SKILL.es.md"; tap_check $? "skill encargado: tiene la sección de handoffs del coordinador (es)"
+  grep -qF "quotes the person's own words" "$RAIZ/.claude/skills/encargado/SKILL.md"; tap_check $? "skill encargado: solo acepta un «sí» que cita a la persona (en)"
+  grep -qF "cita las palabras de la persona" "$RAIZ/.claude/skills/encargado/SKILL.es.md"; tap_check $? "skill encargado: solo acepta un «sí» que cita a la persona (es)"
+  grep -qF "explicit «yes» to that review" "$RAIZ/.claude/skills/encargado/SKILL.md"; tap_check $? "skill encargado: publicar una revisión pide el «sí» explícito a esa revisión (en)"
+  grep -qF "## Amendment 2026-12-17 (#417)" "$RAIZ/docs/decisions/kit/ADR-009-encargado-an-orca-bot-per-project.md"; tap_check $? "ADR-009: tiene la enmienda de D3 (en)"
+  grep -qF "## Enmienda 2026-12-17 (#417)" "$RAIZ/docs/decisions/kit/ADR-009-encargado-an-orca-bot-per-project.es.md"; tap_check $? "ADR-009: tiene la enmienda de D3 (es)"
+fi
 
 tap_done

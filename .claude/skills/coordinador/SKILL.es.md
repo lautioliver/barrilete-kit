@@ -44,4 +44,4 @@ Si un encargado no contesta, no hagas polling ni reenvíes: avisale a la persona
 
 ## Docs
 
-Kit/ADR-010 (`docs/decisions/kit/ADR-010-coordinador-above-the-encargados.es.md`) explica la relación entre el coordinador y los encargados.
+Kit/ADR-010 (`docs/decisions/kit/ADR-010-coordinador-above-the-encargados.md`) explica la relación entre el coordinador y los encargados.
