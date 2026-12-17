@@ -211,6 +211,7 @@ Viven en `.claude/skills/`.
 | 📊 | `/project-status` | Resumen generado en el momento (versión, trabajo, épicas, PRs, deuda, decisiones, migraciones) y "¿qué puedo hacer ahora?". |
 | 🎛️ | `/orchestrate` | Reparte los issues disponibles entre agentes en paralelo (como mucho 3 implementando a la vez, un tope compartido con el encargado y `bk`), cada uno lanzado como subagente o como agente `bk` en su ventana de tmux según `roles.yml` (kit/ADR-004; Haiku o Sonnet según `routing.py`, Sonnet revisa), cada uno en su worktree, y junta PRs, consultas y escalados en un solo mensaje. No mergea ni publica sin confirmación. |
 | 🧑‍✈️ | `encargado` | El chat de un bot de Orca «Encargado <proyecto>» (kit/ADR-009): propone una tanda y, con tu "sí", lanza workers de Orca que implementan y revisan en los worktrees del kit, compartiendo el tope de 3 con `/orchestrate`. Se despierta con sus reportes, nunca hace polling, nunca mergea ni publica sin confirmación. `scripts/agents/install-encargado.sh` lo instala en la casa del bot, con el hook de guardrails. |
+| 🧭 | `coordinador` | El chat de un bot de Orca «Coordinador <proyecto>» (kit/ADR-010), por encima de los encargados de los repos de un proyecto: responde sobre cualquiera leyendo sus checkouts, pasa el trabajo de código al encargado del repo con un handoff y te trae lo que vuelve. No lanza workers, nunca mergea ni publica. `scripts/agents/install-coordinador.sh` lo instala y mantiene su lista de repos y encargados. |
 | 🔁 | `/improve-skills` | Junta las retros y las señales objetivas (fallas de CI en ramas de agentes, reverts) y propone ajustes a las skills en un PR. Nunca afloja controles. |
 | 🌿 | `git-workflow` | Ramas, commits y PRs. |
 | 👥 | `/add-member`, `/remove-member` | Agregar, editar, pausar o quitar integrantes del equipo que recibe los issues. |
@@ -243,6 +244,18 @@ Los lanza `/orchestrate` desde la sesión principal. Comparten las reglas y el f
 4. Mantené el checkout principal limpio y al día con la rama base: el encargado corre desde ahí los scripts del kit, y si no lo está no lanza revisiones.
 
 Qué decide y qué no hace nunca: [kit/ADR-009](docs/decisions/kit/ADR-009-encargado-an-orca-bot-per-project.md).
+
+#### 🧭 El coordinador, un bot por encima de los encargados
+
+Si un proyecto tiene varios repos, cada uno con su encargado, no hace falta hablar con cada uno: creá un bot más («Coordinador <proyecto>») e instalale la skill `coordinador` en su casa. Le preguntás por cualquier repo y responde desde sus checkouts principales; para el trabajo de código le pasa un pedido al encargado del repo, que propone y lanza como siempre. No lanza workers ni toca worktrees. Un proyecto con un solo repo no lo necesita.
+
+```bash
+scripts/agents/install-coordinador.sh --home ~/.orca/bots/<nombre> --project <proyecto> \
+  --repo <dueño>/<repo-a> --checkout <checkout principal de repo-a> --encargado "<nombre del bot de repo-a>" \
+  --repo <dueño>/<repo-b> --checkout <checkout principal de repo-b> --encargado "<nombre del bot de repo-b>"
+```
+
+Escribe `encargados.json` en la casa del bot (qué encargado es de qué repo), la skill, el hook de guardrails y una sección de `SOUL.md`. Agregar un repo es crear su encargado y correrlo de nuevo con un `--repo` más. Tu "sí" a una tanda se lo podés dar al coordinador: le pasa tus palabras al encargado, citadas, y nunca dice "sí" por vos. [kit/ADR-010](docs/decisions/kit/ADR-010-coordinador-above-the-encargados.md).
 
 ### 🌱 Cómo aprenden
 
@@ -319,7 +332,7 @@ El idioma de la prosa se elige con `--lang en|es` (por defecto `en`, combina con
 | Docs | hub con `reference/`, `development/`, `guides/` | un archivo de arquitectura y los ADRs |
 | Convención de GitHub | documento con opciones y decisiones | una página con las reglas |
 | Autonomía y rutas sensibles | `AGENTS.md` + `docs/agents-map.json` | todo en `AGENTS.md`, con la checklist de migraciones |
-| No trae | | épicas y `plan-feature`, `review-pr`, `project-status`, bloqueos, labeler, formularios de issue, modo releases, subagentes, `orchestrate` y `encargado` |
+| No trae | | épicas y `plan-feature`, `review-pr`, `project-status`, bloqueos, labeler, formularios de issue, modo releases, subagentes, `orchestrate`, `encargado` y `coordinador` |
 
 El modo chico deja solo el README en el idioma elegido (en inglés por defecto; `--lang es` deja el español).
 

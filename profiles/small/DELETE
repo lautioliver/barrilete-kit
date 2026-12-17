@@ -20,8 +20,11 @@ scripts/agents/test-agents.sh
 scripts/agents/test-classes.sh
 .claude/skills/orchestrate
 .claude/skills/encargado
+.claude/skills/coordinador
 scripts/agents/install-encargado.sh
 scripts/agents/test-install-encargado.sh
+scripts/agents/install-coordinador.sh
+scripts/agents/test-install-coordinador.sh
 scripts/agents/test-labels-check.sh
 scripts/agents/test-checks.sh
 scripts/agents/checks

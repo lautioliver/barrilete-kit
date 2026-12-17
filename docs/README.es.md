@@ -72,6 +72,7 @@ Regla: si un documento de producto y el código no coinciden, **gana** [architec
 - [ADR-007](decisions/kit/ADR-007-per-project-learning.md) — los datos de aprendizaje viven en el store de cada proyecto (local por defecto), con un solo evento de metadatos, las propuestas primero al proyecto y la medición por celda (regla × modelo × harness × rol); reemplaza a ADR-006 en D1, D5, D6 y D10 (propuesto)
 - [ADR-008](decisions/kit/ADR-008-worktrees-per-epic-develop-and-test.md) — los agentes trabajan en worktrees fijos dentro de `<repo>-wt/`: `develop/` para issues sueltas y hotfix, `<N>/` y `<N>-test/` por épica, `review-<pr>-<sufijo>/`; lo demás es suelto (aceptado)
 - [ADR-009](decisions/kit/ADR-009-encargado-an-orca-bot-per-project.md) — el encargado: un bot de Orca por proyecto que, con el "sí" de la persona, lanza workers de Orca en los worktrees del kit, con los guardrails del kit en su casa (aceptado)
+- [ADR-010](decisions/kit/ADR-010-coordinador-above-the-encargados.md) — el coordinador: un bot de Orca por proyecto por encima de los encargados de sus repos; consulta y pasa el trabajo, el «sí» de la persona puede pasar por él citado (propuesto; enmienda ADR-009 D3)
 - TODO: `- [ADR-001](decisions/ADR-001-....md) — resumen en una línea`
 
 ### Guías
@@ -88,7 +89,7 @@ Regla: si un documento de producto y el código no coinciden, **gana** [architec
 - [`agents/bitacora.md`](agents/bitacora.md) — la bitácora del proyecto (portada `docs/bitacora.html`, una página por mes en `docs/bitacora/`), donde se piensan las ideas con dibujos: para qué sirve, cómo `/bitacora <tema>` suma entradas (`scripts/agents/bitacora_add.py`), sus componentes y sus tokens de diseño
 - [`agents/learning-event.md`](agents/learning-event.md) — el evento de aprendizaje v1, su validador y el store (`.barrilete/learning.json`, ADR-007)
 - [`agents/classes.yml`](agents/classes.yml) — las clases con que `review-pr` etiqueta los hallazgos (la genera `scripts/agents/sync-rules` desde barrilete-rules, ADR-006)
-- Skills en [`../.claude/skills/`](../.claude/skills/): `plan-feature`, `create-issue`, `implement-issue`, `debug`, `db-migration`, `update-docs`, `review-pr`, `project-status`, `git-workflow`, `improve-skills`, `orchestrate`, `bitacora`, `encargado`
+- Skills en [`../.claude/skills/`](../.claude/skills/): `plan-feature`, `create-issue`, `implement-issue`, `debug`, `db-migration`, `update-docs`, `review-pr`, `project-status`, `git-workflow`, `improve-skills`, `orchestrate`, `bitacora`, `encargado`, `coordinador`
 - Los docs se validan en CI: [`../scripts/agents/check-docs.py`](../scripts/agents/check-docs.py)
 
 ---

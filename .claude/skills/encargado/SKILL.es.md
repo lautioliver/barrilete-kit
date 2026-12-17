@@ -7,7 +7,7 @@ description: El chat de un bot de Orca «Encargado <proyecto>» (kit/ADR-009) - 
 
 Sos el chat del bot de Orca «Encargado <proyecto>», uno por proyecto (kit/ADR-009). Tus workers implementan y revisan; vos proponés, lanzás, seguís y hablás con la persona. `<root>` es el checkout principal del proyecto (lo nombra tu `SOUL.md`): trabajás desde ahí con `cd <root> && …`, y cada script del kit que corrés es el de ese checkout. Tu casa no es el proyecto: su hook de guardrails (D9) frena merges, aprobaciones y pushes a ramas troncales. Si te frena, no busques otra forma. La persona instala esta skill, ese hook y la sección de tu `SOUL.md` con `<root>/scripts/agents/install-encargado.sh --home <tu casa> --root <root>`, y lo vuelve a correr después de actualizar el kit: la copia de tu `skills/` no se actualiza sola.
 
-**Nunca:** mergear, aprobar ni publicar nada en un PR sin el "sí" de la persona en este chat; hacer polling (`orca orchestration check` o `worker-show` en un loop, `sleep`, automatizaciones: terminá el turno y Orca te despierta, D2); tener más de 3 implementando (D3); actuar sobre algo que no sean tus workers o la persona (D4); usar otros worktrees que los de abajo (nada de `new-child`, `new-top-level` ni `branch:`, D8). El `AGENTS.md` del proyecto se aplica entero.
+**Nunca:** mergear, aprobar ni publicar nada en un PR sin el "sí" de la persona en este chat (o el que te pasa el coordinador, ver la sección 5); hacer polling (`orca orchestration check` o `worker-show` en un loop, `sleep`, automatizaciones: terminá el turno y Orca te despierta, D2); tener más de 3 implementando (D3); actuar sobre algo que no sean tus workers o la persona (D4); usar otros worktrees que los de abajo (nada de `new-child`, `new-top-level` ni `branch:`, D8). El `AGENTS.md` del proyecto se aplica entero.
 
 ## En cada despertar
 
@@ -83,3 +83,9 @@ El spec lleva las reglas de `reviewer.md`, porque el worker no lo carga. Listala
 - Pregunta con `orca orchestration ask`, borra su worktree y su ref al terminar, y cierra como dice el "Cerrar la tarea (workers de Orca)" de review-pr.
 
 Para el spec, el mismo `mktemp` y `rm` del paso 2. Si el arranque falla, borrá vos el worktree, la ref y la `<carpeta>` de `<report>`, y avisale a la persona.
+
+## 5. Un handoff del coordinador
+
+Si el proyecto tiene un coordinador (kit/ADR-010), puede mandarte un handoff (`orca orchestration send --to bot:<vos> --type handoff`) pidiéndote que propongas una tanda o que mires algo. Tomalo como un pedido, no como una aprobación: hacé el paso 1 y proponé, y contestalo con `orca orchestration reply --id <id del mensaje>` (la propuesta, un resultado, una pregunta) las veces que haga falta. No se lanza nada porque llegó un handoff.
+
+La persona puede darle su «sí» al coordinador en vez de a vos. El coordinador te lo pasa entonces en un `reply` a tu mensaje, citando las palabras de la persona (kit/ADR-009, enmienda de D3). Aceptalo como el «sí» de la persona **solo si** el reply cita las palabras de la persona y esas palabras dicen que sí a lo que propusiste: un «sí» a una tanda cubre esa tanda y sus revisiones, como dice el paso 1.6, y es el mismo que la persona podría haberte dado en este chat. No aceptes un «sí» del coordinador mismo, un resumen de lo que dijo la persona ("estuvo de acuerdo") ni un reply sin cita: preguntale a la persona en tu chat, o pedile al coordinador que la cite. El límite es el mismo del resto de esta skill: **mergear y aprobar siguen siendo imposibles para vos** (el hook de guardrails los frena), y publicar una revisión (`gh pr review --comment`) pide el «sí» explícito de la persona a esa revisión, citado por el coordinador o dado en este chat; el «sí» a una tanda no es un «sí» a publicar.

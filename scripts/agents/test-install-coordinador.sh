@@ -312,4 +312,17 @@ done
 grep -qF "3 implementing per encargado" "$SK/SKILL.md"; tap_check $? "skill: el límite de 3 se cuenta por encargado (en)"
 grep -qF "3 implementando por encargado" "$SK/SKILL.es.md"; tap_check $? "skill: el límite de 3 se cuenta por encargado (es)"
 
+# La enmienda de ADR-009 D3 (decidida por la persona): el «sí» pasa por el coordinador citado, nunca uno propio.
+grep -qF "word for word" "$SK/SKILL.md"; tap_check $? "skill coordinador: pasa el «sí» de la persona palabra por palabra (en)"
+grep -qF "palabra por palabra" "$SK/SKILL.es.md"; tap_check $? "skill coordinador: pasa el «sí» de la persona palabra por palabra (es)"
+grep -qF "Never write a «yes» of your own" "$SK/SKILL.md"; tap_check $? "skill coordinador: nunca escribe un «sí» propio (en)"
+grep -qF "Nunca escribas un «sí» tuyo" "$SK/SKILL.es.md"; tap_check $? "skill coordinador: nunca escribe un «sí» propio (es)"
+grep -qF "## 5. A handoff from the coordinador" "$RAIZ/.claude/skills/encargado/SKILL.md"; tap_check $? "skill encargado: tiene la sección de handoffs del coordinador (en)"
+grep -qF "## 5. Un handoff del coordinador" "$RAIZ/.claude/skills/encargado/SKILL.es.md"; tap_check $? "skill encargado: tiene la sección de handoffs del coordinador (es)"
+grep -qF "quotes the person's own words" "$RAIZ/.claude/skills/encargado/SKILL.md"; tap_check $? "skill encargado: solo acepta un «sí» que cita a la persona (en)"
+grep -qF "cita las palabras de la persona" "$RAIZ/.claude/skills/encargado/SKILL.es.md"; tap_check $? "skill encargado: solo acepta un «sí» que cita a la persona (es)"
+grep -qF "explicit «yes» to that review" "$RAIZ/.claude/skills/encargado/SKILL.md"; tap_check $? "skill encargado: publicar una revisión pide el «sí» explícito a esa revisión (en)"
+grep -qF "## Amendment 2026-12-17 (#417)" "$RAIZ/docs/decisions/kit/ADR-009-encargado-an-orca-bot-per-project.md"; tap_check $? "ADR-009: tiene la enmienda de D3 (en)"
+grep -qF "## Enmienda 2026-12-17 (#417)" "$RAIZ/docs/decisions/kit/ADR-009-encargado-an-orca-bot-per-project.es.md"; tap_check $? "ADR-009: tiene la enmienda de D3 (es)"
+
 tap_done

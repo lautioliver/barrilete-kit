@@ -146,3 +146,13 @@ Por lautioliver/barrilete-kit#395, con @lautioliver presente ([resultado](https:
 - **Hallado:** un candado `stale` hace pasar por libre un worktree con trabajo sin terminar (lautioliver/barrilete-kit#407).
 
 El texto aceptado de arriba no se reescribe.
+
+## Enmienda 2026-12-17 (#417)
+
+Por lautioliver/barrilete-kit#417, decidida por @lautioliver (la pregunta le llegó a través del orquestador de #417). **D3 cambia en un punto**, y solo cuando el proyecto tiene un coordinador (ADR-010):
+
+- El «sí» de la persona a una tanda puede llegar al encargado a través del coordinador, en un `orca orchestration reply` que cita las palabras de la propia persona y dice a qué responden. El encargado lo acepta como el «sí» de la persona solo si la cita está y dice que sí a lo que propuso; un «sí» escrito por el coordinador, un resumen o un reply sin cita no se aceptan, y el encargado le pregunta a la persona en su propio chat.
+- No cambia: mergear y aprobar siguen siendo imposibles para los bots (D9), publicar una revisión en un PR pide el «sí» explícito de la persona a esa revisión (el «sí» a una tanda no la cubre), y el tope de 3 (D3) es el propio de cada encargado.
+- Un handoff del coordinador es un pedido de que proponga, nunca una aprobación. La skill `encargado` lo dice en una sección 5 nueva.
+
+El texto aceptado de arriba no se reescribe.

@@ -146,3 +146,13 @@ By lautioliver/barrilete-kit#395, with @lautioliver present ([result](https://gi
 - **Found:** a `stale` lock makes a worktree with unfinished work look free (lautioliver/barrilete-kit#407).
 
 The accepted text above is not rewritten.
+
+## Amendment 2026-12-17 (#417)
+
+By lautioliver/barrilete-kit#417, decided by @lautioliver (the question reached them through the orchestrator of #417). **D3 changes in one point**, and only when the project has a coordinador (ADR-010):
+
+- The person's «yes» to a batch may reach the encargado through the coordinador, in an `orca orchestration reply` that quotes the person's own words and says what they answer. The encargado accepts it as the person's «yes» only if the quote is there and says yes to what it proposed; a «yes» written by the coordinador, a summary or a reply with no quote is not accepted, and the encargado asks the person in its own chat.
+- It does not change: merging and approving stay impossible for bots (D9), publishing a review on a PR needs the person's explicit «yes» to that review (a «yes» to a batch does not cover it), and the cap of 3 (D3) is the encargado's own.
+- A handoff from the coordinador is a request to propose, never an approval. The `encargado` skill says it in a new section 5.
+
+The accepted text above is not rewritten.
