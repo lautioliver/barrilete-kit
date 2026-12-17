@@ -301,6 +301,20 @@ tap_run out 2 bash "$TMP/hook11.sh" <"$TMP/in.json"
 tap_run out 0 "$INST" -h
 grep -qF "could not be written (what was there is put back)." <<<"$out"; tap_check $? "ayuda: muestra todos los códigos de salida" "$out"
 
+# alcance.py <en|es> <archivo>: imprime la línea (y sale con 0) si una línea habilita publicar una revisión con el «sí» reenviado por el coordinador.
+# Una línea que junta el coordinador, publicar una revisión y una cita (quoted / citado) tiene que decir "never" / "nunca": la que
+# dice que la cita habilita publicar, aunque agregue que el «sí» a una tanda no alcanza, no pasa.
+cat >"$TMP/alcance.py" <<'PY'
+import re, sys
+lang, path = sys.argv[1], sys.argv[2]
+words = {"en": (r"coordinador", r"publish\w*[^.\n]*review|review[^.\n]*publish", r"quot", r"never"),
+         "es": (r"coordinador", r"publicar[^.\n]*revisi|revisi[^.\n]*publicar", r"cita", r"nunca")}[lang]
+for n, line in enumerate(open(path, encoding="utf-8"), 1):
+    low = line.lower()
+    if all(re.search(w, low) for w in words[:3]) and not re.search(words[3], low):
+        print(f"{path}:{n}: junta coordinador, publicar una revisión y una cita sin decir que nunca")
+PY
+
 # --- La skill: lo que decide el ADR-010 está escrito, en los dos idiomas.
 # Solo en la plantilla, donde conviven X.md (en) y X.es.md (es): en un proyecto con --lang el init deja un solo idioma.
 SK="$RAIZ/.claude/skills/coordinador"
@@ -327,7 +341,25 @@ if [ -f "$SK/SKILL.es.md" ]; then
   grep -qF "## 5. Un handoff del coordinador" "$RAIZ/.claude/skills/encargado/SKILL.es.md"; tap_check $? "skill encargado: tiene la sección de handoffs del coordinador (es)"
   grep -qF "quotes the person's own words" "$RAIZ/.claude/skills/encargado/SKILL.md"; tap_check $? "skill encargado: solo acepta un «sí» que cita a la persona (en)"
   grep -qF "cita las palabras de la persona" "$RAIZ/.claude/skills/encargado/SKILL.es.md"; tap_check $? "skill encargado: solo acepta un «sí» que cita a la persona (es)"
-  grep -qF "explicit «yes» to that review" "$RAIZ/.claude/skills/encargado/SKILL.md"; tap_check $? "skill encargado: publicar una revisión pide el «sí» explícito a esa revisión (en)"
+  # El «sí» reenviado vale solo para lanzar una tanda (ADR-010 D5, enmienda de ADR-009 D3 y D4): ni publicar una revisión, ni relanzar
+  # después de un escalate, ni nada de "Must ask first". Cada documento dice el alcance, y ninguno vuelve a habilitar publicar.
+  EN_DOCS="$RAIZ/.claude/skills/encargado/SKILL.md $RAIZ/.claude/skills/coordinador/SKILL.md $RAIZ/docs/decisions/kit/ADR-010-coordinador-above-the-encargados.md $RAIZ/docs/decisions/kit/ADR-009-encargado-an-orca-bot-per-project.md $RAIZ/AGENTS.md"
+  ES_DOCS="$RAIZ/.claude/skills/encargado/SKILL.es.md $RAIZ/.claude/skills/coordinador/SKILL.es.md $RAIZ/docs/decisions/kit/ADR-010-coordinador-above-the-encargados.es.md $RAIZ/docs/decisions/kit/ADR-009-encargado-an-orca-bot-per-project.es.md $RAIZ/AGENTS.es.md"
+  for f in $EN_DOCS; do
+    grep -qF "only to launch" "$f"; tap_check $? "alcance del «sí» reenviado: dice que vale solo para lanzar" "${f#"$RAIZ"/}"
+    tap_run out 0 python3 "$TMP/alcance.py" en "$f"; [ -z "$out" ]; tap_check $? "alcance del «sí» reenviado: ninguna línea lo habilita para publicar" "${f#"$RAIZ"/}"
+  done
+  for f in $ES_DOCS; do
+    grep -qF "solo para lanzar" "$f"; tap_check $? "alcance del «sí» reenviado: dice que vale solo para lanzar (es)" "${f#"$RAIZ"/}"
+    tap_run out 0 python3 "$TMP/alcance.py" es "$f"; [ -z "$out" ]; tap_check $? "alcance del «sí» reenviado: ninguna línea lo habilita para publicar (es)" "${f#"$RAIZ"/}"
+  done
+  grep -qF "coordinador.txt" "$RAIZ/.claude/skills/encargado/SKILL.md"; tap_check $? "skill encargado: el coordinador sale de coordinador.txt (en)"
+  grep -qF "coordinador.txt" "$RAIZ/.claude/skills/encargado/SKILL.es.md"; tap_check $? "skill encargado: el coordinador sale de coordinador.txt (es)"
+  grep -qF "in the thread of a handoff" "$RAIZ/.claude/skills/encargado/SKILL.md"; tap_check $? "skill encargado: la cita es un reply en el hilo de un handoff (en)"
+  grep -qF "en el hilo de un handoff" "$RAIZ/.claude/skills/encargado/SKILL.es.md"; tap_check $? "skill encargado: la cita es un reply en el hilo de un handoff (es)"
+  grep -qF "\`from\`" "$RAIZ/.claude/skills/encargado/SKILL.md"; tap_check $? "skill encargado: mira el campo from, no el texto (en)"
+  grep -qF "\`from\`" "$RAIZ/.claude/skills/encargado/SKILL.es.md"; tap_check $? "skill encargado: mira el campo from, no el texto (es)"
+  grep -qF -- "--coordinador" "$RAIZ/.claude/skills/encargado/SKILL.md"; tap_check $? "skill encargado: dice cómo se registra el coordinador (en)"
   grep -qF "## Amendment 2026-12-17 (#417)" "$RAIZ/docs/decisions/kit/ADR-009-encargado-an-orca-bot-per-project.md"; tap_check $? "ADR-009: tiene la enmienda de D3 (en)"
   grep -qF "## Enmienda 2026-12-17 (#417)" "$RAIZ/docs/decisions/kit/ADR-009-encargado-an-orca-bot-per-project.es.md"; tap_check $? "ADR-009: tiene la enmienda de D3 (es)"
 fi
