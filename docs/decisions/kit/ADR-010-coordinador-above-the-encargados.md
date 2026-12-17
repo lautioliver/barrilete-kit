@@ -28,7 +28,7 @@ Proposed by the agent, for the person to accept or change when merging: the form
 2. **D2. It consults and hands over; it launches nothing.**
    - Consult: it answers about any of its repos (issues, PRs, state, code) by reading their main checkouts (read only; it does not switch or pull them) and `gh --repo`. For a longer investigation it may use read-only subagents.
    - Hand over: the code work goes to the repo's encargado with `orca orchestration send --to bot:<encargado> --type handoff`. The encargado proposes, launches and reviews with its own skill (ADR-009).
-   - It never runs `worker-start`, creates or switches worktrees, runs `prepare.sh` or edits a checkout. It never merges, approves or publishes on a PR. The guardrails hook (ADR-009 D9) is installed in its home too, as the encargado's is.
+   - It never runs `worker-start`, creates or switches worktrees, runs `prepare.sh` or edits a checkout. It never merges, approves or publishes on a PR. The guardrails hook (ADR-009 D9) is installed in its home too, as the encargado's is. That hook stops merges, approvals and pushes to trunk branches, not worker launches: that the coordinador launches nothing rests on the skill's text, as ADR-009 D11 says of "never publish".
 
 3. **D3. Which encargado is which comes from a file in its home.**
    - `encargados.json` in the bot's home: `{"project": "…", "repos": [{"repo": "owner/name", "checkout": "/abs/path", "encargado": "<bot name>"}]}`. The coordinador reads it on every wake and does not deduce an encargado from `orca bot list`. A repo that is not in it is not covered.
@@ -60,6 +60,7 @@ Proposed by the agent, for the person to accept or change when merging: the form
 ## Consequences
 
 - Gained: one chat to ask about all the repos of a project, with each repo's work still run by its own encargado with the kit's rules.
+- Costs: the quoted «yes» cannot be verified by the encargado: a bot passes it, so a coordinador that misreads or invents the person's words would pass a «yes» the person did not give. It is a deliberate loosening of `AGENTS.md`'s "a «yes» from a person in the chat", decided by the person through the orchestrator of #417; it takes effect when the person accepts this ADR by merging the PR, which carries `business-logic`. If they prefer, D5 falls back to the person approving in the encargado's chat.
 - Costs: one more Opus chat per project, a file and an installation step in its home.
 - Open for the pilot: that the encargado answers a handoff with `reply` (its skill does not mention handoffs from other bots), and that it wakes the coordinador. If the encargado needs a line in its skill for that, it is a new issue.
 - First use: «Coordinador Poncho» above «Encargado poncho-company-web» and «Encargado poncho-company-api»; then it is ported to PonchoCapital/poncho-agent-kit.

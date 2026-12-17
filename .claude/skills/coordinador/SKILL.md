@@ -22,7 +22,7 @@ Orca wakes you when the person writes or when an encargado answers a handoff of 
 
 ## 1. Consult
 
-For a question about a repo (issues, PRs, state, code), find it in `encargados.json` and read from its `checkout`, with `cd <checkout> && …` (read only) and `gh --repo <owner/name> …` (`gh issue view`, `gh pr list`, `gh pr checks`, `.claude/skills/project-status/available.sh`). Say which repo each fact comes from. If the person's question spans several repos, read each one and answer them together. A checkout may be behind or on another branch: `git -C <checkout> fetch` is fine, but do not switch or pull it; read the base branch with `git show origin/<base>:<path>` if you need it up to date. For a longer investigation you may use read-only subagents (the `Explore` type): tell them the checkout and that they only read.
+For a question about a repo (issues, PRs, state, code), find it in `encargados.json` and read from its `checkout`, with `cd <checkout> && …` (read only) and `gh --repo <owner/name> …` (`gh issue view`, `gh pr list`, `gh pr checks`, `.claude/skills/project-status/available.sh`). Say which repo each fact comes from. If the person's question spans several repos, read each one and answer them together. A checkout may be behind or on another branch: do not fetch, switch or pull it (the encargado's `prepare.sh` depends on its refs). If you need the base branch up to date, read it through `gh` (`gh api repos/<owner/name>/contents/<path>?ref=<base>`) or tell the person the checkout is behind. For a longer investigation you may use read-only subagents (the `Explore` type): tell them the checkout and that they only read.
 
 ## 2. Hand work over
 

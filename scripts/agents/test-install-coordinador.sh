@@ -179,6 +179,10 @@ sin_nada "$C2"; tap_check $? "nombres inválidos: no escribe nada"
 tap_run out 64 "$INST" --home "$C2" --project poncho --repo acme/web --checkout "$TMP/web" --encargado "E" --repo acme/api --checkout "$TMP/no-git" --encargado "F"
 [ "$TAP_RC" = 64 ]; tap_check $? "un repo bueno y uno malo: termina con 64" "status $TAP_RC: $out"
 sin_nada "$C2"; tap_check $? "un repo bueno y uno malo: no escribe nada"
+# Dos repos con el mismo encargado: es un error de tipeo, se rechaza sin escribir.
+tap_run out 64 "$INST" --home "$C2" --project poncho --repo acme/web --checkout "$TMP/web" --encargado "Mismo" --repo acme/api --checkout "$TMP/api con espacio" --encargado "Mismo"
+[ "$TAP_RC" = 64 ]; tap_check $? "dos repos con el mismo encargado: termina con 64" "status $TAP_RC: $out"
+sin_nada "$C2"; tap_check $? "dos repos con el mismo encargado: no escribe nada"
 # Dos repos en la misma corrida: ambos entran.
 C3="$TMP/casa-dos-repos"
 nueva_casa "$C3"

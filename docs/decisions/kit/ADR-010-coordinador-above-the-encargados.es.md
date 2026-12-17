@@ -28,7 +28,7 @@ Propuesto por el agente, para que la persona lo acepte o lo cambie al mergear: e
 2. **D2. Consulta y pasa el trabajo; no lanza nada.**
    - Consultar: responde sobre cualquiera de sus repos (issues, PRs, estado, código) leyendo sus checkouts principales (solo lectura; no los cambia de rama ni les hace pull) y `gh --repo`. Para una investigación más larga puede usar subagentes de solo lectura.
    - Pasar el trabajo: el trabajo de código va al encargado del repo con `orca orchestration send --to bot:<encargado> --type handoff`. El encargado propone, lanza y revisa con su skill de siempre (ADR-009).
-   - Nunca corre `worker-start`, crea o cambia worktrees, corre `prepare.sh` ni edita un checkout. Nunca mergea, aprueba ni publica en un PR. El hook de guardrails (ADR-009 D9) también va en su casa, igual que el del encargado.
+   - Nunca corre `worker-start`, crea o cambia worktrees, corre `prepare.sh` ni edita un checkout. Nunca mergea, aprueba ni publica en un PR. El hook de guardrails (ADR-009 D9) también va en su casa, igual que el del encargado. Ese hook frena merges, aprobaciones y pushes a ramas troncales, no el lanzamiento de workers: que el coordinador no lance nada se apoya en el texto de la skill, como dice ADR-009 D11 de "nunca publica".
 
 3. **D3. Qué encargado es cuál sale de un archivo en su casa.**
    - `encargados.json` en la casa del bot: `{"project": "…", "repos": [{"repo": "dueño/nombre", "checkout": "/ruta/abs", "encargado": "<nombre del bot>"}]}`. El coordinador lo lee en cada despertar y no deduce un encargado de `orca bot list`. Un repo que no está no está cubierto.
@@ -60,6 +60,7 @@ Propuesto por el agente, para que la persona lo acepte o lo cambie al mergear: e
 ## Consecuencias
 
 - Se gana: un solo chat para preguntar por todos los repos de un proyecto, con el trabajo de cada repo todavía a cargo de su encargado y las reglas del kit.
+- Cuesta: el encargado no puede verificar el «sí» citado: lo pasa un bot, así que un coordinador que lea mal o invente las palabras de la persona pasaría un «sí» que la persona no dio. Es un aflojamiento deliberado del "«sí» de una persona en el chat" de `AGENTS.md`, decidido por la persona a través del orquestador de #417; rige cuando la persona acepta este ADR al mergear el PR, que lleva `business-logic`. Si prefiere, D5 vuelve a que la persona apruebe en el chat del encargado.
 - Cuesta: un chat de Opus más por proyecto, un archivo y un paso de instalación en su casa.
 - Abierto para el piloto: que el encargado conteste un handoff con `reply` (su skill no menciona handoffs de otros bots) y que eso despierte al coordinador. Si el encargado necesita una línea en su skill para eso, es un issue nuevo.
 - Primer uso: «Coordinador Poncho» por encima de «Encargado poncho-company-web» y «Encargado poncho-company-api»; después se porta a PonchoCapital/poncho-agent-kit.

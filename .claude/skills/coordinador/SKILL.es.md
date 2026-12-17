@@ -22,7 +22,7 @@ Orca te despierta cuando escribe la persona o cuando un encargado contesta un ha
 
 ## 1. Consultar
 
-Ante una pregunta sobre un repo (issues, PRs, estado, código), buscalo en `encargados.json` y leé desde su `checkout`, con `cd <checkout> && …` (solo lectura) y `gh --repo <dueño/nombre> …` (`gh issue view`, `gh pr list`, `gh pr checks`, `.claude/skills/project-status/available.sh`). Decí de qué repo sale cada dato. Si la pregunta abarca varios repos, leé cada uno y respondé todo junto. Un checkout puede estar atrasado o en otra rama: `git -C <checkout> fetch` está bien, pero no lo cambies de rama ni le hagas pull; si necesitás la rama base al día, leela con `git show origin/<base>:<ruta>`. Para una investigación más larga podés usar subagentes de solo lectura (el tipo `Explore`): decile el checkout y que solo lee.
+Ante una pregunta sobre un repo (issues, PRs, estado, código), buscalo en `encargados.json` y leé desde su `checkout`, con `cd <checkout> && …` (solo lectura) y `gh --repo <dueño/nombre> …` (`gh issue view`, `gh pr list`, `gh pr checks`, `.claude/skills/project-status/available.sh`). Decí de qué repo sale cada dato. Si la pregunta abarca varios repos, leé cada uno y respondé todo junto. Un checkout puede estar atrasado o en otra rama: no le hagas fetch, cambio de rama ni pull (el `prepare.sh` del encargado depende de sus refs). Si necesitás la rama base al día, leela con `gh` (`gh api repos/<dueño/nombre>/contents/<ruta>?ref=<base>`) o decile a la persona que el checkout está atrasado. Para una investigación más larga podés usar subagentes de solo lectura (el tipo `Explore`): decile el checkout y que solo lee.
 
 ## 2. Pasar el trabajo
 

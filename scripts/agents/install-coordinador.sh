@@ -188,6 +188,10 @@ for repo, checkout, enc in new_repos:
     else:
         cur.append(entry)
 lst["repos"] = cur
+names = [r.get("encargado") for r in cur]
+dup = sorted({n for n in names if n and names.count(n) > 1})
+if dup:
+    fail(64, f"the same encargado is the encargado of two repos ({', '.join(dup)}): one bot per repo, check the --encargado names")
 list_text = json.dumps(lst, indent=2, ensure_ascii=False) + "\n"
 
 # SOUL.md: keep what was there, replace the section if it exists.
