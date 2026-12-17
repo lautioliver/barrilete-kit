@@ -11,7 +11,7 @@ Decided by @lautioliver in the chat (2026-12-17), in the answers to the issue's 
 - The coordinador knows which encargado belongs to each repo from a file in its home, not from `orca bot list` (D3).
 - The cap of 3 implementing at once is counted per encargado, as today; the coordinador launches no workers (D2, D4).
 
-- The person's «yes» can go through the coordinador: it passes their words and never writes a «yes» of its own, and merging, approving and publishing on a PR still need the person's explicit «yes» to that action (D5). This amends ADR-009 D3 (the question was put to the person through the orchestrator of #417, and this is the answer).
+- The person's «yes» can go through the coordinador **only to launch a batch**: it passes their words and never writes a «yes» of its own, and publishing a review, relaunching after an `escalate`, merging, approving and everything under "Must ask first" still need the person's «yes» in the encargado's own chat (D5). This amends ADR-009 D3 and D4 (the question was put to the person through the orchestrator of #417, and this is the answer; round two of #418 narrowed the scope to launching and tied the quote to the coordinador, also decided by the person).
 
 Proposed by the agent, for the person to accept or change when merging: the format of `encargados.json` and the installer (D3, D6).
 
@@ -39,14 +39,15 @@ Proposed by the agent, for the person to accept or change when merging: the form
 5. **D5. Decisions stay with the person; the coordinador carries their words, never a «yes» of its own.**
    - The coordinador brings each encargado's results and questions to its own chat, saying which repo they come from.
    - A handoff only asks the encargado to propose; it is not a «yes».
-   - The person may give their «yes» to a batch to the coordinador. The coordinador then passes it to the encargado in an `orca orchestration reply` that **quotes the person's own words** and says what they answer. It never writes a «yes» of its own, and never summarizes or rewords the person's. The encargado accepts it as the person's «yes» only if the reply quotes the person and the words say yes to what it proposed; otherwise it asks the person in its own chat. This amends ADR-009 D3 (see the amendment there).
-   - Merging and approving stay impossible for bots (ADR-009 D9, the guardrails hook). Publishing a review on a PR needs the person's explicit «yes» to that review, quoted by the coordinador or given in the encargado's chat: a «yes» to a batch does not cover it. What `AGENTS.md` lists under "Must ask first" is still decided by the person; the coordinador never answers it for them.
+   - The person may give their «yes» to a batch to the coordinador, and it is valid **only to launch** that batch. The coordinador then passes it to the encargado in an `orca orchestration reply`, in the thread of the proposal, that **quotes the person's own words** and says what they answer. It never writes a «yes» of its own, and never summarizes or rewords the person's.
+   - The encargado accepts it as the person's «yes» only if: `coordinador.txt` in its home names the bot (written by `install-encargado.sh --coordinador <bot name>`; without the file it accepts no relayed «yes»), the message is a `reply` in the thread of a handoff it received, the `from` field that Orca sets (not the text) is that bot, and the quote says yes to what it proposed. In any other case it launches nothing and asks the person in its own chat. This amends ADR-009 D3 and D4 (see the amendment there).
+   - Merging and approving stay impossible for bots (ADR-009 D9, the guardrails hook). Publishing a review on a PR, relaunching after an `escalate` and what `AGENTS.md` lists under "Must ask first" need the person's «yes» in the encargado's own chat: the relay covers launching a batch and nothing else, and the coordinador never answers any of that for the person.
 
 6. **D6. Guardrails and installation.** The installer writes the same fail-closed `PreToolUse` hook in the home (absolute path to `guardrails.py` of the kit checkout it runs from, which has to be a main checkout), never touches `AGENTS.md`, `CLAUDE.md` or `bot.json`, and is idempotent. A `--small` project has no coordinador.
 
 ## Changes to other ADRs
 
-**ADR-009** gets an `## Amendment` (2026-12-17) for D3 only: the person's «yes» to a batch may reach the encargado through the coordinador, quoted word for word. The rest does not change: the encargado launches and reviews as before, the cap of 3 and the «yes» per batch are as D3 says, and merging, approving and publishing still need what ADR-009 and `AGENTS.md` ask.
+**ADR-009** gets an `## Amendment` (2026-12-17) for D3 and D4: the person's «yes» to launch a batch may reach the encargado through the coordinador, quoted word for word and only from the bot in its `coordinador.txt`, and the encargado's "only acts on its workers and on the person" gains that relay and the coordinador's handoffs. The rest does not change: the encargado launches and reviews as before, the cap of 3 and the «yes» per batch are as D3 says, and merging, approving, publishing and the rest of "Must ask first" still need what ADR-009 and `AGENTS.md` ask, and the coordinador never relays any of them.
 
 ## Rejected alternatives
 
@@ -60,7 +61,7 @@ Proposed by the agent, for the person to accept or change when merging: the form
 ## Consequences
 
 - Gained: one chat to ask about all the repos of a project, with each repo's work still run by its own encargado with the kit's rules.
-- Costs: the quoted «yes» cannot be verified by the encargado: a bot passes it, so a coordinador that misreads or invents the person's words would pass a «yes» the person did not give. It is a deliberate loosening of `AGENTS.md`'s "a «yes» from a person in the chat", decided by the person through the orchestrator of #417; it takes effect when the person accepts this ADR by merging the PR, which carries `business-logic`. If they prefer, D5 falls back to the person approving in the encargado's chat.
+- Costs: the encargado cannot verify the words of the quote: a bot passes it, so a coordinador that misreads or invents the person's words would pass a «yes» the person did not give. That is why it only counts to launch (what it could cause is bounded to a batch the person was shown) and only from the bot registered in `coordinador.txt`. It is a deliberate loosening of `AGENTS.md`'s "a «yes» from a person in the chat", decided by the person through the orchestrator of #417; it takes effect when the person accepts this ADR by merging the PR, which carries `business-logic`. If they prefer, D5 falls back to the person approving in the encargado's chat.
 - Costs: one more Opus chat per project, a file and an installation step in its home.
 - Open for the pilot: that the encargado answers a handoff with `reply` (its skill does not mention handoffs from other bots), and that it wakes the coordinador. If the encargado needs a line in its skill for that, it is a new issue.
 - First use: «Coordinador Poncho» above «Encargado poncho-company-web» and «Encargado poncho-company-api»; then it is ported to PonchoCapital/poncho-agent-kit.

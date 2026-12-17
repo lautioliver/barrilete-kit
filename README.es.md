@@ -210,7 +210,7 @@ Viven en `.claude/skills/`.
 | 👀 | `/review-pr <n>` | Revisión con foco en lo propio del proyecto: reglas de negocio, ADRs, glosario y cruces de contextos, autonomía, docs, tests y rutas sensibles. No aprueba. |
 | 📊 | `/project-status` | Resumen generado en el momento (versión, trabajo, épicas, PRs, deuda, decisiones, migraciones) y "¿qué puedo hacer ahora?". |
 | 🎛️ | `/orchestrate` | Reparte los issues disponibles entre agentes en paralelo (como mucho 3 implementando a la vez, un tope compartido con el encargado y `bk`), cada uno lanzado como subagente o como agente `bk` en su ventana de tmux según `roles.yml` (kit/ADR-004; Haiku o Sonnet según `routing.py`, Sonnet revisa), cada uno en su worktree, y junta PRs, consultas y escalados en un solo mensaje. No mergea ni publica sin confirmación. |
-| 🧑‍✈️ | `encargado` | El chat de un bot de Orca «Encargado <proyecto>» (kit/ADR-009): propone una tanda y, con tu "sí", lanza workers de Orca que implementan y revisan en los worktrees del kit, compartiendo el tope de 3 con `/orchestrate`. Se despierta con sus reportes, nunca hace polling, nunca mergea ni publica sin confirmación. `scripts/agents/install-encargado.sh` lo instala en la casa del bot, con el hook de guardrails. |
+| 🧑‍✈️ | `encargado` | El chat de un bot de Orca «Encargado <proyecto>» (kit/ADR-009): propone una tanda y, con tu "sí" (o, solo para lanzar, el que le pasa tu coordinador, citado), lanza workers de Orca que implementan y revisan en los worktrees del kit, compartiendo el tope de 3 con `/orchestrate`. Se despierta con sus reportes, nunca hace polling, nunca mergea ni publica sin confirmación. `scripts/agents/install-encargado.sh` lo instala en la casa del bot, con el hook de guardrails. |
 | 🧭 | `coordinador` | El chat de un bot de Orca «Coordinador <proyecto>» (kit/ADR-010), por encima de los encargados de los repos de un proyecto: responde sobre cualquiera leyendo sus checkouts, pasa el trabajo de código al encargado del repo con un handoff y te trae lo que vuelve. No lanza workers, nunca mergea ni publica. `scripts/agents/install-coordinador.sh` lo instala y mantiene su lista de repos y encargados. |
 | 🔁 | `/improve-skills` | Junta las retros y las señales objetivas (fallas de CI en ramas de agentes, reverts) y propone ajustes a las skills en un PR. Nunca afloja controles. |
 | 🌿 | `git-workflow` | Ramas, commits y PRs. |
@@ -239,7 +239,7 @@ Los lanza `/orchestrate` desde la sesión principal. Comparten las reglas y el f
    scripts/agents/install-encargado.sh --home ~/.orca/bots/<nombre> --root "$PWD" --dry-run
    scripts/agents/install-encargado.sh --home ~/.orca/bots/<nombre> --root "$PWD"
    ```
-   Copia la skill, suma una sección al `SOUL.md` del bot y escribe el hook de guardrails: la casa del bot está fuera del repo y no carga el del proyecto. Volvé a correrlo después de actualizar el kit.
+   Copia la skill, suma una sección al `SOUL.md` del bot y escribe el hook de guardrails: la casa del bot está fuera del repo y no carga el del proyecto. Volvé a correrlo después de actualizar el kit. Si el proyecto tiene un [coordinador](#-el-coordinador-un-bot-por-encima-de-los-encargados), sumá una vez `--coordinador "<nombre del bot>"`: escribe `coordinador.txt`, y sin ese archivo el encargado no acepta ningún «sí» reenviado por un coordinador.
 3. Abrí un chat nuevo con el bot, para que cargue el hook y la skill, y preguntale qué se puede lanzar. Te contesta con una tabla y espera; tu "sí" puede nombrar solo algunos issues, y cubre también sus revisiones. Cuando la revisión está lista te muestra el borrador, y vos decidís si se publica. El merge lo hacés vos.
 4. Mantené el checkout principal limpio y al día con la rama base: el encargado corre desde ahí los scripts del kit, y si no lo está no lanza revisiones.
 
@@ -255,7 +255,7 @@ scripts/agents/install-coordinador.sh --home ~/.orca/bots/<nombre> --project <pr
   --repo <dueño>/<repo-b> --checkout <checkout principal de repo-b> --encargado "<nombre del bot de repo-b>"
 ```
 
-Escribe `encargados.json` en la casa del bot (qué encargado es de qué repo), la skill, el hook de guardrails y una sección de `SOUL.md`. Agregar un repo es crear su encargado y correrlo de nuevo con un `--repo` más. Tu "sí" a una tanda se lo podés dar al coordinador: le pasa tus palabras al encargado, citadas, y nunca dice "sí" por vos. [kit/ADR-010](docs/decisions/kit/ADR-010-coordinador-above-the-encargados.md).
+Escribe `encargados.json` en la casa del bot (qué encargado es de qué repo), la skill, el hook de guardrails y una sección de `SOUL.md`. Agregar un repo es crear su encargado y correrlo de nuevo con un `--repo` más. Tu "sí" para lanzar una tanda se lo podés dar al coordinador: le pasa tus palabras al encargado, citadas, y nunca dice "sí" por vos; el encargado lo toma solo del bot que registres con `install-encargado.sh --coordinador "<nombre del bot>"`. Publicar una revisión, relanzar después de un `escalate` y el resto de "Tiene que consultar antes" lo contestás en el chat propio del encargado. [kit/ADR-010](docs/decisions/kit/ADR-010-coordinador-above-the-encargados.md).
 
 ### 🌱 Cómo aprenden
 

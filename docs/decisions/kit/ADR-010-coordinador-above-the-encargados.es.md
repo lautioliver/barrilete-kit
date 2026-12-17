@@ -11,7 +11,7 @@ Decidido por @lautioliver en el chat (2026-12-17), en las respuestas a las pregu
 - El coordinador sabe qué encargado corresponde a cada repo por un archivo en su casa, no por `orca bot list` (D3).
 - El tope de 3 implementando a la vez se cuenta por encargado, como hoy; el coordinador no lanza workers (D2, D4).
 
-- El «sí» de la persona puede pasar por el coordinador: pasa sus palabras y nunca escribe un «sí» propio, y mergear, aprobar y publicar en un PR siguen pidiendo el «sí» explícito de la persona a esa acción (D5). Esto enmienda ADR-009 D3 (la pregunta se le hizo a la persona a través del orquestador de #417, y esta es su respuesta).
+- El «sí» de la persona puede pasar por el coordinador **solo para lanzar una tanda**: pasa sus palabras y nunca escribe un «sí» propio, y publicar una revisión, relanzar después de un `escalate`, mergear, aprobar y todo lo de "Tiene que consultar antes" siguen pidiendo el «sí» de la persona en el chat propio del encargado (D5). Esto enmienda ADR-009 D3 y D4 (la pregunta se le hizo a la persona a través del orquestador de #417, y esta es su respuesta; la segunda ronda de #418 acotó el alcance a lanzar y ató la cita al coordinador, también decidido por la persona).
 
 Propuesto por el agente, para que la persona lo acepte o lo cambie al mergear: el formato de `encargados.json` y el instalador (D3, D6).
 
@@ -39,14 +39,15 @@ Propuesto por el agente, para que la persona lo acepte o lo cambie al mergear: e
 5. **D5. Las decisiones siguen siendo de la persona; el coordinador lleva sus palabras, nunca un «sí» propio.**
    - El coordinador trae a su chat los resultados y las preguntas de cada encargado, diciendo de qué repo vienen.
    - Un handoff solo le pide al encargado que proponga; no es un «sí».
-   - La persona puede darle su «sí» a una tanda al coordinador. El coordinador se lo pasa entonces al encargado en un `orca orchestration reply` que **cita las palabras de la propia persona** y dice a qué responden. Nunca escribe un «sí» propio, y nunca resume ni reformula el de la persona. El encargado lo acepta como el «sí» de la persona solo si el reply cita a la persona y sus palabras dicen que sí a lo que propuso; si no, le pregunta a la persona en su propio chat. Esto enmienda ADR-009 D3 (ver la enmienda ahí).
-   - Mergear y aprobar siguen siendo imposibles para los bots (ADR-009 D9, el hook de guardrails). Publicar una revisión en un PR pide el «sí» explícito de la persona a esa revisión, citado por el coordinador o dado en el chat del encargado: el «sí» a una tanda no la cubre. Lo que `AGENTS.md` enumera en "Tiene que consultar antes" lo sigue decidiendo la persona; el coordinador nunca lo contesta por ella.
+   - La persona puede darle su «sí» a una tanda al coordinador, y vale **solo para lanzar** esa tanda. El coordinador se lo pasa entonces al encargado en un `orca orchestration reply`, en el hilo de la propuesta, que **cita las palabras de la propia persona** y dice a qué responden. Nunca escribe un «sí» propio, y nunca resume ni reformula el de la persona.
+   - El encargado lo acepta como el «sí» de la persona solo si: `coordinador.txt` en su casa nombra al bot (lo escribe `install-encargado.sh --coordinador <nombre del bot>`; sin el archivo no acepta ningún «sí» reenviado), el mensaje es un `reply` en el hilo de un handoff que recibió, el campo `from` que pone Orca (no el texto) es ese bot, y la cita dice que sí a lo que propuso. En cualquier otro caso no lanza nada y le pregunta a la persona en su propio chat. Esto enmienda ADR-009 D3 y D4 (ver la enmienda ahí).
+   - Mergear y aprobar siguen siendo imposibles para los bots (ADR-009 D9, el hook de guardrails). Publicar una revisión en un PR, relanzar después de un `escalate` y lo que `AGENTS.md` enumera en "Tiene que consultar antes" piden el «sí» de la persona en el chat propio del encargado: el reenvío cubre lanzar una tanda y nada más, y el coordinador nunca contesta nada de eso por ella.
 
 6. **D6. Guardrails e instalación.** El instalador escribe en la casa el mismo hook `PreToolUse` que falla cerrado (ruta absoluta a `guardrails.py` del checkout del kit desde el que corre, que tiene que ser un checkout principal), nunca toca `AGENTS.md`, `CLAUDE.md` ni `bot.json`, y es idempotente. Un proyecto `--small` no tiene coordinador.
 
 ## Cambios a otros ADRs
 
-**ADR-009** recibe una `## Enmienda` (2026-12-17) solo para D3: el «sí» de la persona a una tanda puede llegar al encargado a través del coordinador, citado palabra por palabra. Lo demás no cambia: el encargado lanza y revisa como antes, el tope de 3 y el «sí» por lote son los de D3, y mergear, aprobar y publicar siguen pidiendo lo que piden ADR-009 y `AGENTS.md`.
+**ADR-009** recibe una `## Enmienda` (2026-12-17) para D3 y D4: el «sí» de la persona para lanzar una tanda puede llegar al encargado a través del coordinador, citado palabra por palabra y solo del bot de su `coordinador.txt`, y el "solo actúa sobre sus workers y sobre la persona" del encargado suma ese reenvío y los handoffs del coordinador. Lo demás no cambia: el encargado lanza y revisa como antes, el tope de 3 y el «sí» por lote son los de D3, y mergear, aprobar, publicar y el resto de "Tiene que consultar antes" siguen pidiendo lo que piden ADR-009 y `AGENTS.md`.
 
 ## Alternativas rechazadas
 
@@ -60,7 +61,7 @@ Propuesto por el agente, para que la persona lo acepte o lo cambie al mergear: e
 ## Consecuencias
 
 - Se gana: un solo chat para preguntar por todos los repos de un proyecto, con el trabajo de cada repo todavía a cargo de su encargado y las reglas del kit.
-- Cuesta: el encargado no puede verificar el «sí» citado: lo pasa un bot, así que un coordinador que lea mal o invente las palabras de la persona pasaría un «sí» que la persona no dio. Es un aflojamiento deliberado del "«sí» de una persona en el chat" de `AGENTS.md`, decidido por la persona a través del orquestador de #417; rige cuando la persona acepta este ADR al mergear el PR, que lleva `business-logic`. Si prefiere, D5 vuelve a que la persona apruebe en el chat del encargado.
+- Cuesta: el encargado no puede verificar las palabras de la cita: la pasa un bot, así que un coordinador que lea mal o invente las palabras de la persona pasaría un «sí» que la persona no dio. Por eso solo vale para lanzar (lo que podría causar queda acotado a una tanda que la persona vio) y solo del bot registrado en `coordinador.txt`. Es un aflojamiento deliberado del "«sí» de una persona en el chat" de `AGENTS.md`, decidido por la persona a través del orquestador de #417; rige cuando la persona acepta este ADR al mergear el PR, que lleva `business-logic`. Si prefiere, D5 vuelve a que la persona apruebe en el chat del encargado.
 - Cuesta: un chat de Opus más por proyecto, un archivo y un paso de instalación en su casa.
 - Abierto para el piloto: que el encargado conteste un handoff con `reply` (su skill no menciona handoffs de otros bots) y que eso despierte al coordinador. Si el encargado necesita una línea en su skill para eso, es un issue nuevo.
 - Primer uso: «Coordinador Poncho» por encima de «Encargado poncho-company-web» y «Encargado poncho-company-api»; después se porta a PonchoCapital/poncho-agent-kit.

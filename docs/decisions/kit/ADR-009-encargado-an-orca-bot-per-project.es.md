@@ -149,10 +149,11 @@ El texto aceptado de arriba no se reescribe.
 
 ## Enmienda 2026-12-17 (#417)
 
-Por lautioliver/barrilete-kit#417, decidida por @lautioliver (la pregunta le llegó a través del orquestador de #417). **D3 cambia en un punto**, y solo cuando el proyecto tiene un coordinador (ADR-010):
+Por lautioliver/barrilete-kit#417, decidida por @lautioliver (la pregunta le llegó a través del orquestador de #417; la segunda ronda de #418 acotó el alcance y ató la cita al coordinador, también decidido por la persona). **D3 y D4 cambian en un punto cada uno**, y solo cuando el proyecto tiene un coordinador (ADR-010):
 
-- El «sí» de la persona a una tanda puede llegar al encargado a través del coordinador, en un `orca orchestration reply` que cita las palabras de la propia persona y dice a qué responden. El encargado lo acepta como el «sí» de la persona solo si la cita está y dice que sí a lo que propuso; un «sí» escrito por el coordinador, un resumen o un reply sin cita no se aceptan, y el encargado le pregunta a la persona en su propio chat.
-- No cambia: mergear y aprobar siguen siendo imposibles para los bots (D9), publicar una revisión en un PR pide el «sí» explícito de la persona a esa revisión (el «sí» a una tanda no la cubre), y el tope de 3 (D3) es el propio de cada encargado.
+- **D3.** El «sí» de la persona a una tanda puede llegar al encargado a través del coordinador, en un `orca orchestration reply` que cita las palabras de la propia persona y dice a qué responden, **solo para lanzar** esa tanda. Es el único reenvío: publicar una revisión en un PR, relanzar después de un `escalate`, una segunda ronda y todo lo de "Tiene que consultar antes" de `AGENTS.md` piden el «sí» de la persona en el chat propio del encargado, nunca reenviado.
+- **D4.** "Solo actúa sobre sus workers y sobre la persona" suma los handoffs de su coordinador y ese «sí» citado (sección 5 de la skill). El encargado acepta la cita solo si se cumple todo esto: `coordinador.txt` en su casa nombra al bot (`install-encargado.sh --coordinador`; sin el archivo no acepta ningún «sí» reenviado), es un `reply` en el hilo de un handoff que recibió, el campo `from` que pone Orca es ese bot, y cita a la persona diciendo que sí a la propuesta que hizo. Cualquier otro caso no se acepta y el encargado le pregunta a la persona en su propio chat.
+- No cambia: mergear y aprobar siguen siendo imposibles para los bots (D9) y el tope de 3 (D3) es el propio de cada encargado.
 - Un handoff del coordinador es un pedido de que proponga, nunca una aprobación. La skill `encargado` lo dice en una sección 5 nueva.
 
 El texto aceptado de arriba no se reescribe.

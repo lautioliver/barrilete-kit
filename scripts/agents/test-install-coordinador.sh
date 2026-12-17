@@ -340,7 +340,7 @@ if [ -f "$SK/SKILL.es.md" ]; then
   grep -qF "## 5. A handoff from the coordinador" "$RAIZ/.claude/skills/encargado/SKILL.md"; tap_check $? "skill encargado: tiene la sección de handoffs del coordinador (en)"
   grep -qF "## 5. Un handoff del coordinador" "$RAIZ/.claude/skills/encargado/SKILL.es.md"; tap_check $? "skill encargado: tiene la sección de handoffs del coordinador (es)"
   grep -qF "quotes the person's own words" "$RAIZ/.claude/skills/encargado/SKILL.md"; tap_check $? "skill encargado: solo acepta un «sí» que cita a la persona (en)"
-  grep -qF "cita las palabras de la persona" "$RAIZ/.claude/skills/encargado/SKILL.es.md"; tap_check $? "skill encargado: solo acepta un «sí» que cita a la persona (es)"
+  grep -qF "Cita las palabras de la propia persona" "$RAIZ/.claude/skills/encargado/SKILL.es.md"; tap_check $? "skill encargado: solo acepta un «sí» que cita a la persona (es)"
   # El «sí» reenviado vale solo para lanzar una tanda (ADR-010 D5, enmienda de ADR-009 D3 y D4): ni publicar una revisión, ni relanzar
   # después de un escalate, ni nada de "Must ask first". Cada documento dice el alcance, y ninguno vuelve a habilitar publicar.
   EN_DOCS="$RAIZ/.claude/skills/encargado/SKILL.md $RAIZ/.claude/skills/coordinador/SKILL.md $RAIZ/docs/decisions/kit/ADR-010-coordinador-above-the-encargados.md $RAIZ/docs/decisions/kit/ADR-009-encargado-an-orca-bot-per-project.md $RAIZ/AGENTS.md"
