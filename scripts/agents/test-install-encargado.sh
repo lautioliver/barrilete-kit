@@ -323,6 +323,14 @@ tap_run out 64 "$INST" --home "$CASA21" --root "$REPO" --coordinador ""
 [ "$TAP_RC" = 64 ]; tap_check $? "coordinador: el flag con nombre vacío termina con 64" "status $TAP_RC: $out"
 grep -qF "needs the name" <<<"$out"; tap_check $? "coordinador: el flag con nombre vacío y lo explica" "$out"
 [ ! -e "$CASA21/.claude/settings.json" ] && [ ! -e "$CASA21/coordinador.txt" ]; tap_check $? "coordinador: un nombre rechazado no escribe nada"
+CASA24="$TMP/casa-coord-espacios"; mkdir -p "$CASA24"; echo '{}' > "$CASA24/bot.json"
+tap_run out 64 "$INST" --home "$CASA24" --root "$REPO" --coordinador "   "
+[ "$TAP_RC" = 64 ]; tap_check $? "coordinador: un nombre de solo espacios termina con 64" "status $TAP_RC: $out"
+grep -qF "needs the name" <<<"$out"; tap_check $? "coordinador: un nombre de solo espacios y lo explica" "$out"
+[ ! -e "$CASA24/coordinador.txt" ]; tap_check $? "coordinador: un nombre de solo espacios no escribe nada"
+CASA23="$TMP/casa23"; mkdir -p "$CASA23"; echo '{}' > "$CASA23/bot.json"
+tap_run out 0 "$INST" --home "$CASA23" --root "$REPO" --coordinador "  Coordinador Poncho  "
+[ "$(cat "$CASA23/coordinador.txt")" = "Coordinador Poncho" ]; tap_check $? "coordinador: los espacios de los extremos se recortan antes de escribir" "$(cat "$CASA23/coordinador.txt" 2>&1)"
 tap_run out 0 "$INST" --home "$CASA21" --root "$REPO" --coordinador "Coordinador Poncho" --dry-run
 [ "$TAP_RC" = 0 ]; tap_check $? "coordinador: dry-run termina con 0" "status $TAP_RC: $out"
 grep -qF "coordinador.txt" <<<"$out"; tap_check $? "coordinador: dry-run dice que escribiría coordinador.txt" "$out"
@@ -340,5 +348,6 @@ grep -qF -- "--coordinador" <<<"$out"; tap_check $? "ayuda: describe --coordinad
 # -h muestra la ayuda entera, hasta la última línea de los códigos de salida.
 tap_run out 0 "$INST" -h
 grep -qF "could not be written (what was there is put back)." <<<"$out"; tap_check $? "ayuda: muestra todos los códigos de salida" "$out"
+! grep -qF "set -uo pipefail" <<<"$out"; tap_check $? "ayuda: no imprime el código del script" "$out"
 
 tap_done
