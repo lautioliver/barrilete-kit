@@ -17,6 +17,10 @@ unset BASE
 # Solo aplica a la plantilla sin inicializar: el init reemplaza el primer marcador por la rama base.
 # shellcheck disable=SC2050  # la comparación es constante hasta que el init la cambia
 if [ "<BASE_BRANCH>" != "<BASE_""BRANCH>" ]; then tap_skip_all "La rama base ya está configurada: estos tests no aplican."; fi
+# Ningún git de la prueba corre gc ni mantenimiento automático (#224, #239): ver scripts/agents/git-quiet.sh.
+# shellcheck source=/dev/null
+. "$RAIZ/scripts/agents/git-quiet.sh"
+git_quiet_env
 cfg=$(git -C "$TMP" config --list 2>/dev/null)
 grep -qxF gc.auto=0 <<<"$cfg"; tap_check $? "los git de la prueba no corren gc automático"
 grep -qxF maintenance.auto=false <<<"$cfg"; tap_check $? "los git de la prueba no corren mantenimiento automático"

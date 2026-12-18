@@ -39,6 +39,8 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 # Ningún git de la prueba corre gc ni mantenimiento automático (#224): ver scripts/agents/git-quiet.sh.
 # shellcheck source=/dev/null
 . "$AQUI/../../../scripts/agents/git-quiet.sh"
+# Lo que GIT_CONFIG_PARAMETERS (lo exporta git -c, y lo heredan hooks y alias) traiga el entorno de quien corre el test no entra a sus repos (#239, como test-install.sh y test-update.sh).
+unset GIT_CONFIG_PARAMETERS
 git_quiet_env
 cfg=$(git -C "$TMP" config --list 2>/dev/null)
 grep -qxF gc.auto=0 <<<"$cfg"; tap_check $? "los git de la prueba no corren gc automático"
