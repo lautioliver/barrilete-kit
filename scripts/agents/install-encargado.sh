@@ -41,7 +41,7 @@ while [ $# -gt 0 ]; do
     --project) [ $# -ge 2 ] && [ -n "$2" ] || usage "--project needs a name"; project=$2; shift 2 ;;
     --coordinador) [ $# -ge 2 ] && [ -n "$2" ] || usage "--coordinador needs the name of the bot"; coord=$2; shift 2 ;;
     --dry-run) dry=yes; shift ;;
-    -h|--help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) usage "unknown argument $1" ;;
   esac
 done
@@ -60,6 +60,11 @@ common_dir=$(cd "$root_abs" && d=$(git rev-parse --git-common-dir) && cd "$d" &&
 [ -n "$project" ] || project=$(basename "$root_abs")
 case "$project$root_abs" in *$'\n'*|*$'\r'*) usage "--project and --root take one line" ;; esac
 case "$coord" in *$'\n'*|*$'\r'*|*$'\t'*) usage "--coordinador takes one line with no tab" ;; esac
+if [ -n "$coord" ]; then
+  # Los espacios de los extremos no son parte del nombre: con ellos nunca coincidiría con el `from` de Orca.
+  coord=${coord#"${coord%%[![:space:]]*}"}; coord=${coord%"${coord##*[![:space:]]}"}
+  [ -n "$coord" ] || usage "--coordinador needs the name of the bot (it is only spaces)"
+fi
 case "$project$root_abs" in *"<!-- encargado:"*) usage "--project and --root cannot contain the markers of the SOUL.md section" ;; esac
 
 if [ ! -f "$root_abs/.claude/skills/encargado/SKILL.md" ]; then

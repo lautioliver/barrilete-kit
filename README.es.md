@@ -255,7 +255,7 @@ scripts/agents/install-coordinador.sh --home ~/.orca/bots/<nombre> --project <pr
   --repo <dueño>/<repo-b> --checkout <checkout principal de repo-b> --encargado "<nombre del bot de repo-b>"
 ```
 
-Escribe `encargados.json` en la casa del bot (qué encargado es de qué repo), la skill, el hook de guardrails y una sección de `SOUL.md`. Agregar un repo es crear su encargado y correrlo de nuevo con un `--repo` más. Tu "sí" para lanzar una tanda se lo podés dar al coordinador: le pasa tus palabras al encargado, citadas, y nunca dice "sí" por vos; el encargado lo toma solo del bot que registres con `install-encargado.sh --coordinador "<nombre del bot>"`. Publicar una revisión, relanzar después de un `escalate` y el resto de "Tiene que consultar antes" lo contestás en el chat propio del encargado. [kit/ADR-010](docs/decisions/kit/ADR-010-coordinador-above-the-encargados.md).
+Escribe `encargados.json` en la casa del bot (qué encargado es de qué repo), la skill, el hook de guardrails y una sección de `SOUL.md`. Agregar un repo es crear su encargado y correrlo de nuevo con un `--repo` más. Tu "sí" para lanzar una tanda se lo podés dar al coordinador: le pasa tus palabras al encargado, citadas, y nunca dice "sí" por vos; el encargado lo toma solo del bot que registres con `install-encargado.sh --coordinador "<nombre del bot>"`. Publicar una revisión, relanzar después de un `escalate` y el resto de "Tiene que consultar antes" lo contestás en el chat propio del encargado. Para dar de baja al coordinador, borrá `coordinador.txt` de la casa del encargado (o corré de nuevo `install-encargado.sh` con `--coordinador "<otro bot>"`). [kit/ADR-010](docs/decisions/kit/ADR-010-coordinador-above-the-encargados.md).
 
 ### 🌱 Cómo aprenden
 

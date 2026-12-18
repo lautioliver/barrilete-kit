@@ -253,7 +253,7 @@ scripts/agents/install-coordinador.sh --home ~/.orca/bots/<name> --project <proj
   --repo <owner>/<repo-b> --checkout <main checkout of repo-b> --encargado "<bot name of repo-b>"
 ```
 
-It writes `encargados.json` in the bot's home (which encargado belongs to which repo), the skill, the guardrails hook and a section of `SOUL.md`. Adding a repo is creating its encargado and running it again with one more `--repo`. Your «yes» to a batch can be given to the coordinador: it passes your words to the encargado, quoted, and never says «yes» for you. [kit/ADR-010](docs/decisions/kit/ADR-010-coordinador-above-the-encargados.md).
+It writes `encargados.json` in the bot's home (which encargado belongs to which repo), the skill, the guardrails hook and a section of `SOUL.md`. Adding a repo is creating its encargado and running it again with one more `--repo`. Your «yes» to a batch can be given to the coordinador: it passes your words to the encargado, quoted, and never says «yes» for you; the encargado takes it only from the bot you register with `install-encargado.sh --coordinador "<bot name>"`, and only to launch. Publishing a review, relaunching after an `escalate` and the rest of "Must ask first" you answer in the encargado's own chat. To retire the coordinador, delete `coordinador.txt` from the encargado's home (or run `install-encargado.sh` again with `--coordinador "<other bot>"`). [kit/ADR-010](docs/decisions/kit/ADR-010-coordinador-above-the-encargados.md).
 
 ### 🌱 How they learn
 

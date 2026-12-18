@@ -58,7 +58,7 @@ while [ $# -gt 0 ]; do
     --checkout) need $# "$1" "${2:-}"; [ -z "$cur_checkout" ] || usage "--checkout twice for the same --repo"; cur_checkout=$2; shift 2 ;;
     --encargado) need $# "$1" "${2:-}"; [ -z "$cur_enc" ] || usage "--encargado twice for the same --repo"; cur_enc=$2; shift 2 ;;
     --dry-run) dry=yes; shift ;;
-    -h|--help) sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) usage "unknown argument $1" ;;
   esac
 done
