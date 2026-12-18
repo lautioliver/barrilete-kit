@@ -17,6 +17,7 @@ unset BASE
 # shellcheck source=/dev/null
 . "$RAIZ/scripts/agents/git-quiet.sh"
 git_quiet_env
+[ -z "${GIT_CONFIG_PARAMETERS+x}" ]; tap_check $? "los git de la prueba no reciben el GIT_CONFIG_PARAMETERS heredado"
 cfg=$(git -C "$TMP" config --list 2>/dev/null)
 grep -qxF gc.auto=0 <<<"$cfg"; tap_check $? "los git de la prueba no corren gc automático"
 grep -qxF maintenance.auto=false <<<"$cfg"; tap_check $? "los git de la prueba no corren mantenimiento automático"
