@@ -15,6 +15,8 @@ check() { tap_check "$@"; }
 # Ningún git de la prueba corre gc ni mantenimiento automático (#224, #239): ver scripts/agents/git-quiet.sh.
 # shellcheck source=/dev/null
 . "$ROOT/scripts/agents/git-quiet.sh"
+# Lo que GIT_CONFIG_PARAMETERS (lo exporta git -c, y lo heredan hooks y alias) traiga el entorno de quien corre el test no entra a sus repos (#239, como test-install.sh y test-update.sh).
+unset GIT_CONFIG_PARAMETERS
 git_quiet_env
 [ -z "${GIT_CONFIG_PARAMETERS+x}" ]; tap_check $? "los git de la prueba no reciben el GIT_CONFIG_PARAMETERS heredado"
 cfg=$(GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C "$TMP" config --list 2>/dev/null)
