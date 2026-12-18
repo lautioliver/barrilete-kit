@@ -21,6 +21,7 @@ git_quiet_env
 cfg=$(git -C "$TMP" config --list 2>/dev/null)
 grep -qxF gc.auto=0 <<<"$cfg"; tap_check $? "los git de la prueba no corren gc automático"
 grep -qxF maintenance.auto=false <<<"$cfg"; tap_check $? "los git de la prueba no corren mantenimiento automático"
+[ -z "${GIT_CONFIG_PARAMETERS+x}" ]; tap_check $? "los git de la prueba no reciben el GIT_CONFIG_PARAMETERS heredado"
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=t@t
 
 # gh falso: cada issue es un JSON en $GH_ISSUES/<n>.json.
