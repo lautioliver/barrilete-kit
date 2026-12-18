@@ -17,6 +17,16 @@ unset BASE
 # Solo aplica a la plantilla sin inicializar: el init reemplaza el primer marcador por la rama base.
 # shellcheck disable=SC2050  # la comparación es constante hasta que el init la cambia
 if [ "<BASE_BRANCH>" != "<BASE_""BRANCH>" ]; then tap_skip_all "La rama base ya está configurada: estos tests no aplican."; fi
+# Ningún git de la prueba corre gc ni mantenimiento automático (#224, #239): ver scripts/agents/git-quiet.sh.
+# shellcheck source=/dev/null
+. "$RAIZ/scripts/agents/git-quiet.sh"
+# Lo que GIT_CONFIG_PARAMETERS (lo exporta git -c, y lo heredan hooks y alias) traiga el entorno de quien corre el test no entra a sus repos (#239, como test-install.sh y test-update.sh).
+unset GIT_CONFIG_PARAMETERS
+git_quiet_env
+es -z "${GIT_CONFIG_PARAMETERS+x}"; tap_check $? "los git de la prueba no reciben el GIT_CONFIG_PARAMETERS heredado"
+cfg=$(git -C "$TMP" config --list 2>/dev/null)
+grep -qxF gc.auto=0 <<<"$cfg"; tap_check $? "los git de la prueba no corren gc automático"
+grep -qxF maintenance.auto=false <<<"$cfg"; tap_check $? "los git de la prueba no corren mantenimiento automático"
 
 # Remoto cuya rama por defecto es "trunk" (para no confundirla con un "main" fijo).
 git init -q --bare "$TMP/remoto.git"; git -C "$TMP/remoto.git" symbolic-ref HEAD refs/heads/trunk
