@@ -132,6 +132,7 @@
         ".claude/settings.json",
         "scripts/agents/guardrails.py",
         "scripts/agents/install-encargado.sh",
+        "scripts/agents/install-coordinador.sh",
         ".codex/hooks.json",
         ".github/hooks/**",
         ".cursor/hooks.json"
@@ -148,6 +149,7 @@
       "paths": [
         ".claude/skills/orchestrate/**",
         ".claude/skills/encargado/**",
+        ".claude/skills/coordinador/**",
         ".claude/agents/**",
         "?.claude/i18n/agents/**",
         "docs/agents/subagent-contract*.md",
@@ -380,6 +382,16 @@
         "scripts/agents/test-worker-done.sh"
       ],
       "run": "bash scripts/agents/test-worker-done.sh"
+    },
+    {
+      "name": "install-coordinador",
+      "when": [
+        "scripts/agents/install-coordinador.sh",
+        "scripts/agents/test-install-coordinador.sh",
+        ".claude/skills/coordinador/**",
+        ".claude/skills/encargado/**"
+      ],
+      "run": "bash scripts/agents/test-install-coordinador.sh"
     },
     {
       "name": "install-encargado",

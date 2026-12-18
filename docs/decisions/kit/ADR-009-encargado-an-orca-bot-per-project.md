@@ -146,3 +146,14 @@ By lautioliver/barrilete-kit#395, with @lautioliver present ([result](https://gi
 - **Found:** a `stale` lock makes a worktree with unfinished work look free (lautioliver/barrilete-kit#407).
 
 The accepted text above is not rewritten.
+
+## Amendment 2026-12-17 (#417)
+
+By lautioliver/barrilete-kit#417, decided by @lautioliver (the question reached them through the orchestrator of #417; round two of #418 narrowed the scope and tied the quote to the coordinador, also decided by them). **D3 and D4 change in one point each**, and only when the project has a coordinador (ADR-010):
+
+- **D3.** The person's «yes» to a batch may reach the encargado through the coordinador, in an `orca orchestration reply` that quotes the person's own words and says what they answer, **only to launch** that batch. It is the only relay: publishing a review on a PR, relaunching after an `escalate`, a second round and everything under "Must ask first" in `AGENTS.md` need the person's «yes» in the encargado's own chat, never relayed.
+- **D4.** "It only acts on its workers and on the person" gains the handoffs of its coordinador and that quoted «yes» (section 5 of the skill). The encargado accepts the quote only if all of this holds: `coordinador.txt` in its home names the bot (`install-encargado.sh --coordinador`; without the file it accepts no relayed «yes»), it is a `reply` in the thread of a handoff it received, the `from` field that Orca sets is that bot, and it quotes the person saying yes to the proposal it made. Any other case is not accepted and the encargado asks the person in its own chat.
+- It does not change: merging and approving stay impossible for bots (D9) and the cap of 3 (D3) is the encargado's own.
+- A handoff from the coordinador is a request to propose, never an approval. The `encargado` skill says it in a new section 5.
+
+The accepted text above is not rewritten.

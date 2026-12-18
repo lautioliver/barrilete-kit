@@ -296,8 +296,58 @@ tap_run out 64 "$INST" --home "$CASA19" --root "$REPO" --project $'dos\nlíneas'
 tap_run out 0 python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["hooks"]["PreToolUse"]))' "$CASA/.claude/settings.json"
 [ "$out" = 2 ]; tap_check $? "dos veces: no deja grupos de hooks vacíos" "grupos: $out"
 
+# --coordinador <bot>: escribe coordinador.txt (el único remitente cuyo «sí» citado acepta el encargado, ADR-010 D5).
+CASA20="$TMP/casa-coord"
+nueva_casa "$CASA20"
+tap_run out 0 "$INST" --home "$CASA20" --root "$REPO" --project demo
+[ ! -e "$CASA20/coordinador.txt" ]; tap_check $? "coordinador: sin el flag no hay coordinador.txt"
+tap_run out 0 "$INST" --home "$CASA20" --root "$REPO" --project demo --coordinador "Coordinador Poncho"
+[ "$TAP_RC" = 0 ]; tap_check $? "coordinador: con el flag termina con 0" "status $TAP_RC: $out"
+[ "$(cat "$CASA20/coordinador.txt")" = "Coordinador Poncho" ]; tap_check $? "coordinador: coordinador.txt tiene el nombre del bot, en una línea"
+tap_run out 0 "$INST" --home "$CASA20" --root "$REPO" --project demo
+[ "$(cat "$CASA20/coordinador.txt")" = "Coordinador Poncho" ]; tap_check $? "coordinador: volver a instalar sin el flag deja el archivo como estaba"
+tap_run out 0 "$INST" --home "$CASA20" --root "$REPO" --project demo --coordinador "Otro"
+[ "$(cat "$CASA20/coordinador.txt")" = "Otro" ]; tap_check $? "coordinador: con otro nombre lo reemplaza, no lo repite"
+CASA21="$TMP/casa-coord-mala"
+nueva_casa "$CASA21"
+tap_run out 64 "$INST" --home "$CASA21" --root "$REPO" --coordinador $'dos\nlineas'
+[ "$TAP_RC" = 64 ]; tap_check $? "coordinador: un nombre con salto de línea termina con 64" "status $TAP_RC: $out"
+grep -qF "one line" <<<"$out"; tap_check $? "coordinador: un nombre con salto de línea y lo explica" "$out"
+tap_run out 64 "$INST" --home "$CASA21" --root "$REPO" --coordinador $'con\ttab'
+[ "$TAP_RC" = 64 ]; tap_check $? "coordinador: un nombre con tab termina con 64" "status $TAP_RC: $out"
+grep -qF "one line" <<<"$out"; tap_check $? "coordinador: un nombre con tab y lo explica" "$out"
+tap_run out 64 "$INST" --home "$CASA21" --root "$REPO" --coordinador
+[ "$TAP_RC" = 64 ]; tap_check $? "coordinador: el flag sin nombre termina con 64" "status $TAP_RC: $out"
+grep -qF "needs the name" <<<"$out"; tap_check $? "coordinador: el flag sin nombre y lo explica" "$out"
+tap_run out 64 "$INST" --home "$CASA21" --root "$REPO" --coordinador ""
+[ "$TAP_RC" = 64 ]; tap_check $? "coordinador: el flag con nombre vacío termina con 64" "status $TAP_RC: $out"
+grep -qF "needs the name" <<<"$out"; tap_check $? "coordinador: el flag con nombre vacío y lo explica" "$out"
+[ ! -e "$CASA21/.claude/settings.json" ] && [ ! -e "$CASA21/coordinador.txt" ]; tap_check $? "coordinador: un nombre rechazado no escribe nada"
+CASA24="$TMP/casa-coord-espacios"; mkdir -p "$CASA24"; echo '{}' > "$CASA24/bot.json"
+tap_run out 64 "$INST" --home "$CASA24" --root "$REPO" --coordinador "   "
+[ "$TAP_RC" = 64 ]; tap_check $? "coordinador: un nombre de solo espacios termina con 64" "status $TAP_RC: $out"
+grep -qF "needs the name" <<<"$out"; tap_check $? "coordinador: un nombre de solo espacios y lo explica" "$out"
+[ ! -e "$CASA24/coordinador.txt" ]; tap_check $? "coordinador: un nombre de solo espacios no escribe nada"
+CASA23="$TMP/casa23"; mkdir -p "$CASA23"; echo '{}' > "$CASA23/bot.json"
+tap_run out 0 "$INST" --home "$CASA23" --root "$REPO" --coordinador "  Coordinador Poncho  "
+[ "$(cat "$CASA23/coordinador.txt")" = "Coordinador Poncho" ]; tap_check $? "coordinador: los espacios de los extremos se recortan antes de escribir" "$(cat "$CASA23/coordinador.txt" 2>&1)"
+tap_run out 0 "$INST" --home "$CASA21" --root "$REPO" --coordinador "Coordinador Poncho" --dry-run
+[ "$TAP_RC" = 0 ]; tap_check $? "coordinador: dry-run termina con 0" "status $TAP_RC: $out"
+grep -qF "coordinador.txt" <<<"$out"; tap_check $? "coordinador: dry-run dice que escribiría coordinador.txt" "$out"
+[ ! -e "$CASA21/coordinador.txt" ]; tap_check $? "coordinador: dry-run no lo escribe"
+CASA22="$TMP/casa-coord-link"
+nueva_casa "$CASA22"
+printf 'otro\n' >"$TMP/destino-coord"
+ln -s "$TMP/destino-coord" "$CASA22/coordinador.txt"
+tap_run out 65 "$INST" --home "$CASA22" --root "$REPO" --coordinador "Coordinador Poncho"
+[ "$TAP_RC" = 65 ]; tap_check $? "coordinador: coordinador.txt symlink termina con 65" "status $TAP_RC: $out"
+[ "$(cat "$TMP/destino-coord")" = "otro" ] && [ ! -e "$CASA22/.claude/settings.json" ]; tap_check $? "coordinador: coordinador.txt symlink no escribe nada"
+tap_run out 0 "$INST" -h
+grep -qF -- "--coordinador" <<<"$out"; tap_check $? "ayuda: describe --coordinador" "$out"
+
 # -h muestra la ayuda entera, hasta la última línea de los códigos de salida.
 tap_run out 0 "$INST" -h
 grep -qF "could not be written (what was there is put back)." <<<"$out"; tap_check $? "ayuda: muestra todos los códigos de salida" "$out"
+! grep -qF "set -uo pipefail" <<<"$out"; tap_check $? "ayuda: no imprime el código del script" "$out"
 
 tap_done

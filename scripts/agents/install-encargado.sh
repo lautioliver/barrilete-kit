@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Installs the encargado in the home of an Orca bot (kit/ADR-009 D7, D9, #394).
 #
-# Usage: install-encargado.sh --home <bot home> --root <project main checkout> [--project <name>] [--dry-run]
+# Usage: install-encargado.sh --home <bot home> --root <project main checkout> [--project <name>] [--coordinador <bot name>] [--dry-run]
 #   --home     the bot's home, ~/.orca/bots/<name>/ (it has a bot.json)
 #   --root     the project's main checkout, the one the encargado works from (not a worktree)
 #   --project  the name the bot's SOUL.md uses for the project (default: the folder name of --root)
+#   --coordinador  the name of the Orca bot that is this project's coordinador (kit/ADR-010): it is written to
+#              coordinador.txt in the home, and it is the only sender whose quoted «yes» the encargado accepts (section 5
+#              of its skill). Without the flag the file is left as it is; with no file the encargado accepts no relayed «yes».
 #   --dry-run  says what it would write and writes nothing
 #
 # What it writes, all inside the home, and nothing else:
@@ -15,6 +18,7 @@
 #   skills/encargado/      a copy of --root/.claude/skills/encargado (Orca links .claude/skills to skills/).
 #   SOUL.md                a section between <!-- encargado:begin --> and <!-- encargado:end --> (project, checkout,
 #                          the skill, never merge). What was there is kept; the section is replaced, not repeated.
+#   coordinador.txt       only with --coordinador: the bot's name, one line.
 # It never touches AGENTS.md, CLAUDE.md or bot.json: Orca rewrites them.
 #
 # Everything is prepared in temporary files first and then put in place, settings.json first: if settings.json
@@ -29,14 +33,15 @@ set -uo pipefail
 
 usage() { echo "install-encargado.sh: $1" >&2; sed -n '4p' "$0" | sed 's/^# //' >&2; exit 64; }
 
-home="" root="" project="" dry=no
+home="" root="" project="" coord="" dry=no
 while [ $# -gt 0 ]; do
   case "$1" in
     --home) [ $# -ge 2 ] && [ -n "$2" ] || usage "--home needs a folder"; home=$2; shift 2 ;;
     --root) [ $# -ge 2 ] && [ -n "$2" ] || usage "--root needs a folder"; root=$2; shift 2 ;;
     --project) [ $# -ge 2 ] && [ -n "$2" ] || usage "--project needs a name"; project=$2; shift 2 ;;
+    --coordinador) [ $# -ge 2 ] && [ -n "$2" ] || usage "--coordinador needs the name of the bot"; coord=$2; shift 2 ;;
     --dry-run) dry=yes; shift ;;
-    -h|--help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) usage "unknown argument $1" ;;
   esac
 done
@@ -54,6 +59,12 @@ common_dir=$(cd "$root_abs" && d=$(git rev-parse --git-common-dir) && cd "$d" &&
 [ -n "$git_dir" ] && [ "$git_dir" = "$common_dir" ] || usage "$root_abs is a worktree: pass the project's main checkout"
 [ -n "$project" ] || project=$(basename "$root_abs")
 case "$project$root_abs" in *$'\n'*|*$'\r'*) usage "--project and --root take one line" ;; esac
+case "$coord" in *$'\n'*|*$'\r'*|*$'\t'*) usage "--coordinador takes one line with no tab" ;; esac
+if [ -n "$coord" ]; then
+  # Los espacios de los extremos no son parte del nombre: con ellos nunca coincidiría con el `from` de Orca.
+  coord=${coord#"${coord%%[![:space:]]*}"}; coord=${coord%"${coord##*[![:space:]]}"}
+  [ -n "$coord" ] || usage "--coordinador needs the name of the bot (it is only spaces)"
+fi
 case "$project$root_abs" in *"<!-- encargado:"*) usage "--project and --root cannot contain the markers of the SOUL.md section" ;; esac
 
 if [ ! -f "$root_abs/.claude/skills/encargado/SKILL.md" ]; then
@@ -63,16 +74,17 @@ if [ ! -f "$root_abs/scripts/agents/guardrails.py" ]; then
   echo "install-encargado.sh: $root_abs has no scripts/agents/guardrails.py: the bot would have no guardrails." >&2; exit 66
 fi
 
-exec python3 - "$home_abs" "$root_abs" "$project" "$dry" <<'PY'
+exec python3 - "$home_abs" "$root_abs" "$project" "$dry" "$coord" <<'PY'
 import json, os, shutil, sys, tempfile
 
-home, root, project, dry = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "yes"
+home, root, project, dry, coord = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "yes", sys.argv[5]
 MARK = "(kit/ADR-009 D9)"
 BEGIN, END = "<!-- encargado:begin -->", "<!-- encargado:end -->"
 settings = os.path.join(home, ".claude", "settings.json")
 skill_src = os.path.join(root, ".claude", "skills", "encargado")
 skill_dst = os.path.join(home, "skills", "encargado")
 soul = os.path.join(home, "SOUL.md")
+coord_file = os.path.join(home, "coordinador.txt")
 
 
 def fail(code, msg):
@@ -152,10 +164,15 @@ if update:
 else:
     soul_text = old.rstrip("\n") + ("\n\n" if old.strip() else "") + section + "\n"
 
+if coord and os.path.lexists(coord_file) and (os.path.islink(coord_file) or not os.path.isfile(coord_file)):
+    fail(65, f"{coord_file} is not a regular file; fix it by hand, nothing was written")
+
 if dry:
     print(f"Would write {settings}: the guardrails hook -> {os.path.join(root, 'scripts', 'agents', 'guardrails.py')}")
     print(f"Would copy {skill_src} to {skill_dst}")
     print(f"Would {'update' if update else 'add'} the encargado section of {soul}")
+    if coord:
+        print(f"Would write {coord_file}: {coord}")
     print("Dry run: nothing was written.")
     sys.exit(0)
 
@@ -206,6 +223,8 @@ try:
     made.append(skill_tmp)
     shutil.copytree(skill_src, os.path.join(skill_tmp, "encargado"), symlinks=True)
     soul_tmp = temp_file(soul, soul_text)
+    coord_tmp = temp_file(coord_file, coord + "\n") if coord else None
+    coord_old = temp_file(coord_file, open(coord_file, encoding="utf-8").read()) if coord and os.path.exists(coord_file) else None
     # Then put in place, in that order; each step leaves how to undo it.
     os.replace(settings_tmp, settings)
     made.remove(settings_tmp)
@@ -216,6 +235,10 @@ try:
         undo.append(lambda: os.rename(old_skill, skill_dst))
     os.rename(os.path.join(skill_tmp, "encargado"), skill_dst)
     undo.append(lambda: shutil.rmtree(skill_dst))
+    if coord_tmp:
+        os.replace(coord_tmp, coord_file)
+        made.remove(coord_tmp)
+        undo.append((lambda: os.replace(coord_old, coord_file)) if coord_old else (lambda: os.unlink(coord_file)))
     os.replace(soul_tmp, soul)
     made.remove(soul_tmp)
 except OSError as e:
@@ -228,4 +251,6 @@ print(f"Installed the encargado of {project} in {home}:")
 print(f"  {settings}: guardrails hook -> {os.path.join(root, 'scripts', 'agents', 'guardrails.py')}")
 print(f"  {skill_dst}")
 print(f"  {soul}: encargado section")
+if coord:
+    print(f"  {coord_file}: {coord}")
 PY

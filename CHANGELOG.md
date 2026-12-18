@@ -6,6 +6,11 @@ Cambios de la plantilla por versión. `scripts/update.py` muestra las secciones 
 
 ## [Sin publicar]
 
+### Agregado
+
+- **ADR-010 y la skill `coordinador`: un bot por encima de los encargados de varios repos** (#417; el ADR queda propuesto hasta que @lautioliver lo mergee; respuestas de la persona sobre un coordinador por proyecto, el archivo en su casa y el tope por encargado). `.claude/skills/coordinador/` (en y es) es el chat de un bot de Orca «Coordinador <proyecto>»: responde sobre cualquier repo leyendo su checkout principal, pasa el trabajo de código al encargado del repo con `orca orchestration send --type handoff` y trae a la persona lo que vuelve. No lanza workers, no toca worktrees, nunca mergea ni publica. `scripts/agents/install-coordinador.sh --home <casa> --project <p> --repo <dueño/nombre> --checkout <ruta> --encargado <bot>` instala la skill, el hook de guardrails y una sección de `SOUL.md`, y mantiene `encargados.json` (qué bot es el encargado de cada repo); agregar un repo es correrlo otra vez con un `--repo` más. En el modo `--small` no se instala.
+- **Enmienda de ADR-009 D3** (#417, decidida por @lautioliver): con un coordinador, el «sí» de la persona para lanzar una tanda puede llegar al encargado citado palabra por palabra en un `reply` del coordinador, en el hilo de un handoff y solo del bot de su `coordinador.txt` (el flag nuevo `install-encargado.sh --coordinador <bot>` lo escribe). Vale solo para lanzar: publicar una revisión, relanzar después de un `escalate` y todo lo de "Tiene que consultar antes" siguen pidiendo el «sí» de la persona en el chat del encargado (la enmienda toca también D4). El coordinador nunca da un «sí» propio. La skill `encargado` tiene una sección 5 nueva para los handoffs del coordinador.
+
 ## [2.3.0] - 2026-12-15
 
 ### Agregado
