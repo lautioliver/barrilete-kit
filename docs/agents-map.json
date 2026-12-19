@@ -387,6 +387,13 @@
       "run": "bash scripts/agents/test-worker-done.sh"
     },
     {
+      "name": "rotate-room-chat",
+      "when": [
+        ".claude/skills/rotate-room-chat/**"
+      ],
+      "run": "bash .claude/skills/rotate-room-chat/test-pending.sh"
+    },
+    {
       "name": "install-coordinador",
       "when": [
         "scripts/agents/install-coordinador.sh",
