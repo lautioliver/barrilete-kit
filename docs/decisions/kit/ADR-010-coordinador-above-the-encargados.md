@@ -65,3 +65,12 @@ Proposed by the agent, for the person to accept or change when merging: the form
 - Costs: one more Opus chat per project, a file and an installation step in its home.
 - Open for the pilot: that the encargado answers a handoff with `reply` (its skill does not mention handoffs from other bots), and that it wakes the coordinador. If the encargado needs a line in its skill for that, it is a new issue.
 - First use: «Coordinador Poncho» above «Encargado poncho-company-web» and «Encargado poncho-company-api»; then it is ported to PonchoCapital/poncho-agent-kit.
+
+## Amendment (proposed) 2026-12-19 (#424)
+
+By lautioliver/barrilete-kit#424, in [ADR-011](ADR-011-project-room-with-one-bot-per-role.md), **proposed**: it takes effect when @lautioliver accepts ADR-011 by merging its PR, and only for a project with a group room.
+
+- **D5.** The quoted relay of the person's «yes» stays only for a project without a room. With a room, the person says «yes» in the room, with @, to the bot that acts (ADR-011 D2).
+- **D2.** «The code work goes to the repo's encargado» depends on what is left of the encargado when the implementer is a bot in the room (ADR-011, Q1 and Q7, open).
+
+The accepted text above is not rewritten.
