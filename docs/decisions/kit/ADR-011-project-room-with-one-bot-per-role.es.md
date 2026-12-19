@@ -35,9 +35,9 @@ Lo que mostró el piloto (#239 → PR #422, mergeado por la persona), con los bo
 
 ## Decisión
 
-1. **D1. Una sala por proyecto, no por repo; cada rol es un bot fijo sentado en ella.** La sala tiene al coordinador del proyecto (uno por proyecto, ADR-010 D1), al encargado de cada repo que tenga el suyo, y al implementer y al reviewer. El coordinador responde por todos los repos del proyecto, con su `encargados.json`. Cuántos implementers y reviewers hay (uno por proyecto o uno por repo) queda abierto (P4).
+1. **D1. Una sala por proyecto, no por repo; cada rol es un bot fijo sentado en ella.** La sala tiene al coordinador del proyecto (uno por proyecto, ADR-010 D1), al encargado de cada repo que tenga el suyo, y al implementer y al reviewer. El coordinador responde por todos los repos del proyecto, con su `encargados.json`. Decidido: la sala, los cuatro roles y que implementer y reviewer son bots fijos. Abierto: cuántos implementers y reviewers hay (uno por proyecto o uno por repo, P4) y qué hace cada uno (P1).
 
-2. **D2. Donde hay sala, el «sí» de la persona se dice en la sala, con @, al bot que actúa.** Orca marca el autor de cada mensaje con un campo aparte del texto: un «sí» de la persona (`author.kind = owner`) se distingue de uno de un bot por ese campo, no por lo que diga el texto. El bot que actúa (el que lanza, o el que publica una revisión) acepta solo eso. Un «sí» que llega por correo, o citado por otro bot, no vale (piloto, hallazgo 1). El resto de la regla no cambia: un «sí» por tanda (ADR-009 D3), y lo que `AGENTS.md` enumera en «Tiene que consultar antes» sigue pidiendo el «sí» de la persona a esa cosa. El reenvío citado del coordinador (ADR-010 D5) queda solo para un proyecto sin sala.
+2. **D2. Donde hay sala, el «sí» de la persona se dice en la sala, con @, al bot que actúa.** Orca marca el autor de cada mensaje con un campo aparte del texto: un «sí» de la persona (`author.kind = owner`) se distingue de uno de un bot por ese campo, no por lo que diga el texto. El bot que actúa (el que lanza, o el que publica una revisión) acepta solo un mensaje que lo despierta (nombrado con @) y trae `author.kind = owner`; uno que lee en `<quoted_room_history>`, un correo o un texto citado por otro bot no vale nunca, aunque diga que es de la persona. Un «sí» que llega por correo, o citado por otro bot, no vale (piloto, hallazgo 1). El resto de la regla no cambia: un «sí» por tanda (ADR-009 D3), y lo que `AGENTS.md` enumera en «Tiene que consultar antes» sigue pidiendo el «sí» de la persona a esa cosa. El reenvío citado del coordinador (ADR-010 D5) queda solo para un proyecto sin sala.
 
 3. **D3. Quien lance un worker sigue ADR-009 D8 y D11, sea el bot que sea.** Lo que el piloto se salteó no es una regla nueva, es la vieja aplicada al bot nuevo:
    - `prepare.sh <n> --worktree` desde el checkout principal, el candado pasado con `handoff`, `worker-start --worktree path:<ruta absoluta>` y nunca `new-child` ni `new-top-level`. El proyecto tiene que estar registrado en Orca.
@@ -76,7 +76,7 @@ La persona no las decidió. Este ADR no las decide; cada una trae la recomendaci
 
 Marcados con una sección `## Enmienda (propuesta)` en cada uno; el texto aceptado no se reescribe. Rigen cuando la persona acepte este ADR, y solo para un proyecto con sala.
 
-- **ADR-009:** D3 (el «sí» «en el chat del bot») suma la sala: el «sí» dicho con @ al bot que actúa (D2 de arriba). D8 y D11 (el encargado lanza todos los roles) cambian solo en quién lanza, que P1 deja abierto; sus reglas (`prepare.sh`, candado, `path:`, `--model`, spec) no cambian, y D3 de arriba lo dice.
+- **ADR-009:** D3 y D4 (el «sí» «en el chat del bot») suman la sala: el «sí» dicho con @ al bot que actúa (D2 de arriba), también para publicar una revisión o relanzar después de un `escalate`. D8 y D11 (el encargado lanza todos los roles) cambian solo en quién lanza, que P1 deja abierto; sus reglas (`prepare.sh`, candado, `path:`, `--model`, spec) no cambian, y D3 de arriba lo dice.
 - **ADR-010:** D5 (reenvío del «sí» citado por el coordinador) queda solo para un proyecto sin sala. D2 («pasa el trabajo de código al encargado del repo») depende de P1 y P7.
 
 ## Alternativas rechazadas
@@ -89,6 +89,7 @@ Marcados con una sección `## Enmienda (propuesta)` en cada uno; el texto acepta
 
 - Se gana: un lugar por proyecto donde la persona habla con los bots, dice «sí» con un autor que marca Orca y ve quién contesta; el reenvío citado de ADR-010 D5 ahí ya no hace falta.
 - Cuesta: bots con asiento en la barra lateral, cada uno con su actividad. 4 roles en 4 proyectos son 16 bots. La persona lo acepta.
+- Riesgo aceptado: que el hook no frene lanzar workers ni publicar una revisión (D4) deja esas dos reglas apoyadas en el texto del rol, y el piloto mostró a un bot de rol saltándose el procedimiento. Este ADR no agrega ningún chequeo; un hook o chequeo para eso sería un seguimiento que decide la persona.
 - Cuesta: más bots que instalar y mantener en cada proyecto, y lo que Orca no tiene en CLI (crear la sala, sentar los bots) queda a mano.
 - Cuesta: los bots de rol solo funcionan si tienen el kit (D4). Un proyecto nuevo sin el instalador tiene bots que no conocen el procedimiento, que es lo que encontró el piloto.
 - Cuesta: P1 a P9 quedan abiertas, y el texto del kit que describe el flujo de hoy queda como está hasta que la persona decida.

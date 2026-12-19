@@ -162,7 +162,7 @@ El texto aceptado de arriba no se reescribe.
 
 Por lautioliver/barrilete-kit#424, en [ADR-011](ADR-011-project-room-with-one-bot-per-role.es.md), **propuesta**: rige cuando @lautioliver acepte el ADR-011 al mergear su PR, y solo para un proyecto con sala de grupo.
 
-- **D3.** El «sí» «en el chat del bot» puede decirse en la sala, con @, al bot que actúa. Orca marca el autor de cada mensaje, así que un «sí» de la persona se distingue de uno de un bot (ADR-011 D2).
+- **D3 y D4.** El «sí» «en el chat del bot» (para lanzar, para publicar una revisión, para relanzar después de un `escalate`) puede decirse en la sala, con @, al bot que actúa. Orca marca el autor de cada mensaje, así que un «sí» de la persona se distingue de uno de un bot (ADR-011 D2).
 - **D8 y D11.** «El encargado lanza todos los roles» cambia solo en *quién* lanza, que el ADR-011 deja abierto (P1). Las reglas no cambian: `prepare.sh`, el candado pasado con `handoff`, `path:`, `--model` y las reglas del rol en el spec valen para cualquier bot que lance un worker (ADR-011 D3).
 
 El texto aceptado de arriba no se reescribe.

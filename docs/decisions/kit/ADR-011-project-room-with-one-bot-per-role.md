@@ -35,9 +35,9 @@ What the pilot (#239 → PR #422, merged by the person) showed, with the role bo
 
 ## Decision
 
-1. **D1. One room per project, not per repo; each role is a fixed bot seated in it.** The room has the project's coordinador (one per project, ADR-010 D1), the encargado of each repo with its own, and the implementer and the reviewer. The coordinador answers for all the repos of the project, with its `encargados.json`. How many implementers and reviewers there are (one per project or one per repo) is open (Q4).
+1. **D1. One room per project, not per repo; each role is a fixed bot seated in it.** The room has the project's coordinador (one per project, ADR-010 D1), the encargado of each repo with its own, and the implementer and the reviewer. The coordinador answers for all the repos of the project, with its `encargados.json`. Decided: the room, the four roles and that implementer and reviewer are fixed bots. Open: how many implementers and reviewers there are (one per project or one per repo, Q4) and what each one does (Q1).
 
-2. **D2. Where there is a room, the person's «yes» is said in the room, with @, to the bot that acts.** Orca marks the author of every message with a field apart from the text: a «yes» from the person (`author.kind = owner`) is told apart from one from a bot by that field, not by what the text says. The acting bot (the one that launches, or the one that publishes a review) accepts only that. A «yes» that arrives by mail, or quoted by another bot, is not valid (pilot, finding 1). The rest of the rule does not change: one «yes» per batch (ADR-009 D3), and what `AGENTS.md` lists under "Must ask first" still needs the person's «yes» to that thing. The quoted relay of the coordinador (ADR-010 D5) stays only for a project without a room.
+2. **D2. Where there is a room, the person's «yes» is said in the room, with @, to the bot that acts.** Orca marks the author of every message with a field apart from the text: a «yes» from the person (`author.kind = owner`) is told apart from one from a bot by that field, not by what the text says. The acting bot (the one that launches, or the one that publishes a review) accepts only a message that wakes it (named with @) and carries `author.kind = owner`; a message it reads in `<quoted_room_history>`, mail or text quoted by another bot never counts, even if it is attributed to the person. A «yes» that arrives by mail, or quoted by another bot, is not valid (pilot, finding 1). The rest of the rule does not change: one «yes» per batch (ADR-009 D3), and what `AGENTS.md` lists under "Must ask first" still needs the person's «yes» to that thing. The quoted relay of the coordinador (ADR-010 D5) stays only for a project without a room.
 
 3. **D3. Whoever launches a worker follows ADR-009 D8 and D11, whichever bot it is.** What the pilot skipped is not a new rule, it is the old one applied to the new bot:
    - `prepare.sh <n> --worktree` from the main checkout, the lock passed with `handoff`, `worker-start --worktree path:<absolute path>` and never `new-child` or `new-top-level`. The project has to be registered in Orca.
@@ -76,7 +76,7 @@ The person has not decided these. This ADR does not decide them; each has the ag
 
 Marked with an `## Amendment (proposed)` section in each; the accepted text is not rewritten. They take effect when the person accepts this ADR, and only for a project with a room.
 
-- **ADR-009:** D3 (the «yes» «in the bot's chat») gains the room: the «yes» said with @ to the acting bot (D2 above). D8 and D11 (the encargado launches every role) change only in who launches, which Q1 leaves open; their rules (`prepare.sh`, lock, `path:`, `--model`, spec) do not change, and D3 above says so.
+- **ADR-009:** D3 and D4 (the «yes» «in the bot's chat») gain the room: the «yes» said with @ to the acting bot (D2 above), also to publish a review or relaunch after an `escalate`. D8 and D11 (the encargado launches every role) change only in who launches, which Q1 leaves open; their rules (`prepare.sh`, lock, `path:`, `--model`, spec) do not change, and D3 above says so.
 - **ADR-010:** D5 (relay of the «yes» quoted by the coordinador) stays only for a project without a room. D2 («hands the code work to the repo's encargado») depends on Q1 and Q7.
 
 ## Rejected alternatives
@@ -89,6 +89,7 @@ Marked with an `## Amendment (proposed)` section in each; the accepted text is n
 
 - Gained: one place per project where the person talks to the bots, says «yes» with an author Orca marks, and sees who answers; the quoted relay of ADR-010 D5 is no longer needed there.
 - Costs: bots with a seat in the sidebar, each one with activity. 4 roles in 4 projects are 16 bots. The person accepts it.
+- Accepted risk: that the hook does not stop launching workers or publishing a review (D4) leaves those two rules resting on the role's text, and the pilot showed a role bot skipping the procedure. This ADR adds no check; a hook or check for it would be a follow-up the person decides.
 - Costs: more bots to install and keep in each project, and what Orca has no CLI for (create the room, seat the bots) stays by hand.
 - Costs: the role bots only work if they have the kit (D4). A new project without the installer has bots that do not know the procedure, which is what the pilot found.
 - Costs: Q1 to Q9 stay open, and the kit's text that describes today's flow stays as it is until the person decides.

@@ -162,7 +162,7 @@ The accepted text above is not rewritten.
 
 By lautioliver/barrilete-kit#424, in [ADR-011](ADR-011-project-room-with-one-bot-per-role.md), **proposed**: it takes effect when @lautioliver accepts ADR-011 by merging its PR, and only for a project with a group room.
 
-- **D3.** The «yes» «in the bot's chat» may be said in the room, with @, to the bot that acts. Orca marks the author of each message, so a «yes» from the person is told apart from one from a bot (ADR-011 D2).
+- **D3 and D4.** The «yes» «in the bot's chat» (to launch, to publish a review, to relaunch after an `escalate`) may be said in the room, with @, to the bot that acts. Orca marks the author of each message, so a «yes» from the person is told apart from one from a bot (ADR-011 D2).
 - **D8 and D11.** «The encargado launches every role» changes only in *who* launches, which ADR-011 leaves open (Q1). The rules do not change: `prepare.sh`, the lock passed with `handoff`, `path:`, `--model` and the role's rules in the spec apply to any bot that launches a worker (ADR-011 D3).
 
 The accepted text above is not rewritten.
