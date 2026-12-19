@@ -124,6 +124,14 @@ tap_run out 0 python3 "$CONTEXT" --db "$DB" --timeout 1
 grep -q 'Could not ask' <<<"$out"; tap_check $? "si orca no contesta a tiempo avisa y mide igual"
 unset FAKE_SLEEP
 
+# Un transcript con un usage que no es un número no rompe el medidor: ese turno no cuenta.
+printf '%s\n' '{"type": "assistant", "isSidechain": false, "message": {"role": "assistant", "usage": {"input_tokens": "x", "cache_read_input_tokens": null}}}' >"$TMP/acct/projects/-bots-rev/S4.jsonl"
+printf '%s\n' "INSERT INTO agent_session_records VALUES ('bot-group-member-B1', json_object('launchDirectory', '$TMP/bots/rev', 'accountHome', json_object('path', '$TMP/acct'), 'providerHandleChain', json_array(json_object('handle', json_object('sessionId', 'S4')))));" >"$TMP/raro.sql"
+cp "$DB" "$TMP/raro.db"
+python3 "$TMP/sql.py" "$TMP/raro.db" "$TMP/raro.sql"
+tap_run out 0 python3 "$CONTEXT" --db "$TMP/raro.db"
+grep -q 'bot-group-member-B1.*no turns yet' <<<"$out"; tap_check $? "un usage que no es un número no cuenta y no rompe el medidor"
+
 # Si Orca cambió el esquema, no adivina: 65 con un mensaje claro.
 cp "$DB" "$TMP/otra.db"
 printf '%s\n' 'ALTER TABLE agent_session_records RENAME TO otra;' >"$TMP/rename.sql"

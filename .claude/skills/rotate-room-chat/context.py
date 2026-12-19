@@ -6,7 +6,8 @@ Usage: context.py [--db <path>] [--threshold <tokens>] [--all] [--json]
                ~/Library/Application Support/orca/agent-session-domain.db, where Orca keeps it on macOS)
   --threshold  from how many tokens a chat is marked OVER (default 250000; 250k and 1.5m are accepted)
   --all        also the room chats Orca already closed (by default only the open ones)
-  --json       one JSON object: {"threshold", "closed_known", "chats": [{bot, chat, title, session, context, over, closed}]}
+  --timeout    seconds to wait for each orca call (default 30)
+  --json       one JSON object: {"threshold", "closed_unknown_for", "chats": [{bot, chat, title, session, context, over, closed}]}
 
 Pairing a room chat with its Claude session. It comes from an internal database of Orca, with no CLI and no docs: the
 table agent_session_records of agent-session-domain.db, one row per chat (session_id bot-group-member-<id> for a room
@@ -19,8 +20,8 @@ The context of a chat is the input of the last turn of its main thread (input_to
 cache_creation_input_tokens of the last assistant message that is not a subagent's), in
 <accountHome>/projects/*/<session>.jsonl: what the next turn starts from, after any compaction.
 
-Which room chats are closed comes from `orca bot chats --bot <name> --all`. If orca does not answer, it measures them all
-and says so.
+Which room chats are closed comes from `orca bot chats --bot <name> --all`. A bot orca does not answer for (in time, or
+at all: its home may be gone) has its chats listed as if open, and the script says which bots those are.
 
 Exit: 0 measured (also when some chat is over the threshold), 64 usage, 65 the database is not the shape described
 above, 66 there is no database at that path, 74 the database could not be read.
@@ -66,7 +67,7 @@ def tokens(text):
 
 
 def human(n):
-    return f"{round(n / 1000)}k" if n is not None else "-"
+    return f"{n // 1000}k" if n is not None else "-"   # down: 249600 is 249k, never a 250k that is not OVER
 
 
 def read_records(path):
@@ -132,9 +133,9 @@ def context_of(account, session):
     paths = glob.glob(os.path.join(glob.escape(account), "projects", "*", glob.escape(session) + ".jsonl"))
     if not paths:
         return None, "no transcript"
-    path = max(paths, key=os.path.getmtime)
     last = None
     try:
+        path = max(paths, key=os.path.getmtime)   # a transcript removed after the glob raises OSError here
         with open(path, encoding="utf-8", errors="replace") as f:
             for line in f:
                 try:
@@ -146,29 +147,32 @@ def context_of(account, session):
                 msg = d.get("message")
                 u = msg.get("usage") if isinstance(msg, dict) else None
                 if isinstance(u, dict):
-                    last = sum(int(u.get(k) or 0) for k in
-                               ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+                    vals = [u.get(k) or 0 for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")]
+                    if all(isinstance(v, int) and not isinstance(v, bool) for v in vals):
+                        last = sum(vals)
     except OSError as e:
         return None, f"transcript unreadable ({e.strerror})"
     return (last, None) if last is not None else (None, "no turns yet")
 
 
-def closed_chats(bots):
-    """{chat id: closed} from `orca bot chats --bot <name> --all`, or None if orca did not answer."""
-    out = {}
+def closed_chats(bots, timeout):
+    """({chat id: closed}, [bots orca did not answer for]) from `orca bot chats --bot <name> --all`."""
+    out, unknown = {}, []
     for name in sorted(bots):
         try:
-            p = subprocess.run([ORCA, "bot", "chats", "--bot", name, "--all", "--json"], capture_output=True, text=True)
+            p = subprocess.run([ORCA, "bot", "chats", "--bot", name, "--all", "--json"], capture_output=True, text=True,
+                               timeout=timeout)
             data = json.loads(p.stdout) if p.returncode == 0 else None
-        except (OSError, ValueError):
+        except (OSError, ValueError, subprocess.TimeoutExpired):
             data = None
         chats = data.get("result", {}).get("chats") if isinstance(data, dict) and isinstance(data.get("result"), dict) else None
         if not isinstance(chats, list):
-            return None
+            unknown.append(name)
+            continue
         for c in chats:
             if isinstance(c, dict) and c.get("id"):
                 out[str(c["id"])] = bool(c.get("closed"))
-    return out
+    return out, unknown
 
 
 def main():
@@ -179,14 +183,16 @@ def main():
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--timeout", type=float, default=30)
     a = ap.parse_args()
+    if a.timeout <= 0:
+        ap.error("--timeout has to be more than 0")
 
     rows = read_records(a.db)
     for r in rows:
         r["bot"] = bot_name(r["home"])
-    closed = closed_chats({r["bot"] for r in rows}) if rows else {}
+    closed, unknown = closed_chats({r["bot"] for r in rows}, a.timeout) if rows else ({}, [])
     chats = []
     for r in rows:
-        is_closed = closed.get(r["chat"]) if closed is not None else None
+        is_closed = closed.get(r["chat"])
         if is_closed and not a.all:
             continue
         ctx, why = context_of(r["account"], r["session"]) if r["session"] else (None, "no session")
@@ -195,11 +201,12 @@ def main():
     chats.sort(key=lambda c: (-(c["context"] or 0), c["bot"], c["chat"]))
 
     if a.json:
-        print(json.dumps({"threshold": a.threshold, "closed_known": closed is not None, "chats": chats}, indent=2,
+        print(json.dumps({"threshold": a.threshold, "closed_unknown_for": unknown, "chats": chats}, indent=2,
                          ensure_ascii=False))
         return 0
-    if closed is None:
-        print(f"Could not ask `{ORCA} bot chats` which room chats are closed: all of them are listed, closed ones included.")
+    if unknown:
+        print(f"Could not ask `{ORCA} bot chats` which room chats are closed for: {', '.join(unknown)}. Their chats are "
+              "listed, closed ones included.")
     print(f"Room chats, threshold {human(a.threshold)} ({a.threshold} tokens):")
     if not chats:
         print("  (none)")
