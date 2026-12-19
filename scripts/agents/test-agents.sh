@@ -171,6 +171,28 @@ PY
 [ -z "$mapa_verify" ]
 tap_check $? "verify: cada test-*.sh que corre el CI está en el mapa y se dispara al cambiar él mismo" "${mapa_verify:+faltan: $(echo "$mapa_verify" | tr '
 ' ' ')}"
+# #423: un test-*.sh que carga git-quiet.sh corre también cuando cambia el helper, si no verify no lo ve.
+mapa_quiet=$(python3 - "$RAIZ" <<'PY'
+import json, os, re, subprocess, sys
+os.chdir(sys.argv[1])
+sys.path.insert(0, "scripts/agents")
+from agents_map import coincide
+reglas = json.load(open("docs/agents-map.json", encoding="utf-8"))["verify"]
+lista = subprocess.run(["python3", "scripts/agents/check-docs.py", "--list", "*test-*.sh"], capture_output=True, text=True)
+tests = lista.stdout.split()
+if lista.returncode != 0 or not tests:
+    print("check-docs.py --list failed or listed nothing")
+for t in tests:
+    with open(t, encoding="utf-8") as f:
+        if "scripts/agents/git-quiet.sh" not in f.read():
+            continue
+    if not any(re.search(r"(?:^|[;&| ])bash " + re.escape(t) + r"(?: |$)", r["run"]) and coincide("scripts/agents/git-quiet.sh", r.get("when", [])) for r in reglas):
+        print(t)
+PY
+)
+[ -z "$mapa_quiet" ]
+tap_check $? "verify: cada test-*.sh que carga git-quiet.sh se dispara al cambiar el helper" "${mapa_quiet:+faltan: $(echo "$mapa_quiet" | tr '
+' ' ')}"
 # Solo en la plantilla: el init borra test-renames.sh y su verificación.
 if [ -f "$RAIZ/scripts/test-renames.sh" ]; then
 (cd "$RAIZ" && python3 - <<'PY'
