@@ -262,6 +262,7 @@
     {
       "name": "agents",
       "when": [
+        "scripts/agents/git-quiet.sh",
         ".claude/agents/**",
         "?.claude/i18n/agents/**",
         "docs/agents/subagent-contract.md",
@@ -324,6 +325,7 @@
     {
       "name": "i18n",
       "when": [
+        "scripts/agents/git-quiet.sh",
         "scripts/agents/check-docs.py",
         "scripts/agents/agents_map.py",
         "scripts/agents/test-i18n.sh",
@@ -354,6 +356,7 @@
     {
       "name": "tap",
       "when": [
+        "scripts/agents/git-quiet.sh",
         "scripts/agents/tap.sh",
         "scripts/agents/test-tap.sh",
         "**/test-*.sh"

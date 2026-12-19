@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2319,SC2030,SC2031  # "<condition>; tap_check $?" is the tests pattern (tap.sh); the vars are set on purpose inside $( )
 # Tests de scripts/agents/git-quiet.sh: los git de una prueba no corren gc ni mantenimiento automático,
-# y el helper suma sus entradas a las que ya traiga GIT_CONFIG_COUNT sin pisarlas (#224).
+# el helper suma sus entradas a las que ya traiga GIT_CONFIG_COUNT sin pisarlas (#224) y limpia GIT_CONFIG_PARAMETERS (#239).
 # Uso: bash scripts/agents/test-git-quiet.sh
 set -uo pipefail
 RAIZ=$(cd "$(dirname "$0")/../.." && pwd)
@@ -30,6 +30,12 @@ grep -qxF user.name=orquestador <<<"$cfg"; tap_check $? "las entradas de GIT_CON
 grep -qxF core.autocrlf=false <<<"$cfg"; tap_check $? "la segunda entrada de GIT_CONFIG_COUNT que ya trae el entorno se conserva"
 grep -qxF gc.auto=0 <<<"$cfg"; tap_check $? "con entradas previas, los git no corren gc automático"
 grep -qxF maintenance.auto=false <<<"$cfg"; tap_check $? "con entradas previas, los git no corren mantenimiento automático"
+
+# Con un GIT_CONFIG_PARAMETERS que trae el entorno (lo exporta git -c, y lo heredan hooks y alias): git lo lee después de
+# GIT_CONFIG_COUNT, así que un gc.auto de ahí le ganaría al helper. El helper lo limpia (#239) y no llega a los git que lance.
+cfg=$(export GIT_CONFIG_PARAMETERS="'gc.auto'='5'"; git_quiet_env; git -C "$TMP" config --list 2>/dev/null)
+[[ $'\n'"$cfg"$'\n' != *$'\n'gc.auto=5$'\n'* ]]; tap_check $? "con un GIT_CONFIG_PARAMETERS heredado, su config no llega a los git"
+grep -qxF gc.auto=0 <<<"$cfg"; tap_check $? "con un GIT_CONFIG_PARAMETERS heredado, los git no corren gc automático"
 
 # Con un GIT_CONFIG_COUNT que no es un número: el helper termina con 1, avisa con una sola línea en stderr y no lo pisa
 # (git lo reportaría; un 0 mudo lo taparía). Idioma de tap.sh: el estado se captura y se exige 1; cualquier otra salida
