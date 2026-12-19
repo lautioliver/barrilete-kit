@@ -20,6 +20,7 @@
 #                          with anything other than 0 or 2, the command is blocked (exit 2). The rest of the file is kept;
 #                          a hook it wrote before is replaced, not repeated.
 #   skills/coordinador/    a copy of .claude/skills/coordinador of the kit (Orca links .claude/skills to skills/).
+#   skills/rotate-room-chat/  a copy of .claude/skills/rotate-room-chat of the kit: how the bot rotates its room chat (#426).
 #   SOUL.md                a section between <!-- coordinador:begin --> and <!-- coordinador:end --> (project, the list,
 #                          the skill, never merge). What was there is kept; the section is replaced, not repeated.
 # It never touches AGENTS.md, CLAUDE.md or bot.json: Orca rewrites them.
@@ -31,7 +32,7 @@
 # Exit: 0 installed (or dry run), 64 usage (not a bot home, a repo without its checkout or encargado, a checkout that
 # is not a main checkout, no project the first time), 65 the home's settings.json or encargados.json is not a JSON
 # object, or its SOUL.md is not a UTF-8 regular file or has the begin marker with no end marker after it, 66 the kit
-# lacks the skill or guardrails.py (a --small project has no coordinador), 73 something in the home
+# lacks the skill, rotate-room-chat or guardrails.py (a --small project has no coordinador), 73 something in the home
 # could not be written (what was there is put back).
 set -uo pipefail
 
@@ -58,7 +59,7 @@ while [ $# -gt 0 ]; do
     --checkout) need $# "$1" "${2:-}"; [ -z "$cur_checkout" ] || usage "--checkout twice for the same --repo"; cur_checkout=$2; shift 2 ;;
     --encargado) need $# "$1" "${2:-}"; [ -z "$cur_enc" ] || usage "--encargado twice for the same --repo"; cur_enc=$2; shift 2 ;;
     --dry-run) dry=yes; shift ;;
-    -h|--help) sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) usage "unknown argument $1" ;;
   esac
 done
@@ -84,6 +85,9 @@ main_checkout() {
 kit=$(main_checkout "$(dirname "$0")/../..") || usage "the kit this script lives in is not a main checkout (a worktree is deleted later): run it from the project's main checkout"
 if [ ! -f "$kit/.claude/skills/coordinador/SKILL.md" ]; then
   echo "install-coordinador.sh: $kit has no .claude/skills/coordinador (a --small project does not install it)." >&2; exit 66
+fi
+if [ ! -f "$kit/.claude/skills/rotate-room-chat/SKILL.md" ]; then
+  echo "install-coordinador.sh: $kit has no .claude/skills/rotate-room-chat: the bot could not rotate its room chat (#426)." >&2; exit 66
 fi
 if [ ! -f "$kit/scripts/agents/guardrails.py" ]; then
   echo "install-coordinador.sh: $kit has no scripts/agents/guardrails.py: the bot would have no guardrails." >&2; exit 66
@@ -112,6 +116,8 @@ settings = os.path.join(home, ".claude", "settings.json")
 listfile = os.path.join(home, "encargados.json")
 skill_src = os.path.join(kit, ".claude", "skills", "coordinador")
 skill_dst = os.path.join(home, "skills", "coordinador")
+rotate_src = os.path.join(kit, ".claude", "skills", "rotate-room-chat")   # to rotate the room chat (#426)
+rotate_dst = os.path.join(home, "skills", "rotate-room-chat")
 soul = os.path.join(home, "SOUL.md")
 
 
@@ -232,6 +238,7 @@ if dry:
     print(f"Would write {settings}: the guardrails hook -> {os.path.join(kit, 'scripts', 'agents', 'guardrails.py')}")
     print(f"Would write {listfile}: {len(lst['repos'])} repo(s) of {project}")
     print(f"Would copy {skill_src} to {skill_dst}")
+    print(f"Would copy {rotate_src} to {rotate_dst}")
     print(f"Would {'update' if update else 'add'} the coordinador section of {soul}")
     print("Dry run: nothing was written.")
     sys.exit(0)
@@ -290,6 +297,9 @@ try:
     skill_tmp = tempfile.mkdtemp(prefix=".coordinador-", dir=os.path.dirname(skill_dst))
     made.append(skill_tmp)
     shutil.copytree(skill_src, os.path.join(skill_tmp, "coordinador"), symlinks=True)
+    rotate_tmp = tempfile.mkdtemp(prefix=".coordinador-", dir=os.path.dirname(rotate_dst))
+    made.append(rotate_tmp)
+    shutil.copytree(rotate_src, os.path.join(rotate_tmp, "rotate-room-chat"), symlinks=True)
     soul_tmp = temp_file(soul, soul_text)
     # Then put in place, in that order; each step leaves how to undo it.
     put(settings, settings_tmp)
@@ -300,6 +310,12 @@ try:
         undo.append(lambda: os.rename(old_skill, skill_dst))
     os.rename(os.path.join(skill_tmp, "coordinador"), skill_dst)
     undo.append(lambda: shutil.rmtree(skill_dst))
+    if os.path.lexists(rotate_dst):
+        old_rotate = os.path.join(rotate_tmp, "old")
+        os.rename(rotate_dst, old_rotate)
+        undo.append(lambda: os.rename(old_rotate, rotate_dst))
+    os.rename(os.path.join(rotate_tmp, "rotate-room-chat"), rotate_dst)
+    undo.append(lambda: shutil.rmtree(rotate_dst))
     put(soul, soul_tmp)
 except OSError as e:
     rollback()
@@ -311,5 +327,6 @@ print(f"Installed the coordinador of {project} in {home}:")
 print(f"  {settings}: guardrails hook -> {os.path.join(kit, 'scripts', 'agents', 'guardrails.py')}")
 print(f"  {listfile}: {len(lst['repos'])} repo(s)")
 print(f"  {skill_dst}")
+print(f"  {rotate_dst}")
 print(f"  {soul}: coordinador section")
 PY

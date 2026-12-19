@@ -399,7 +399,8 @@
         "scripts/agents/install-coordinador.sh",
         "scripts/agents/test-install-coordinador.sh",
         ".claude/skills/coordinador/**",
-        ".claude/skills/encargado/**"
+        ".claude/skills/encargado/**",
+        ".claude/skills/rotate-room-chat/**"
       ],
       "run": "bash scripts/agents/test-install-coordinador.sh"
     },
@@ -407,7 +408,8 @@
       "name": "install-encargado",
       "when": [
         "scripts/agents/install-encargado.sh",
-        "scripts/agents/test-install-encargado.sh"
+        "scripts/agents/test-install-encargado.sh",
+        ".claude/skills/rotate-room-chat/**"
       ],
       "run": "bash scripts/agents/test-install-encargado.sh"
     },
