@@ -30,7 +30,7 @@ Instrucciones para modelos: leer este archivo y AGENTS.md. Spec aspiracional = /
 - [Bitácora del proyecto, partida por mes: para qué sirve, /bitacora, componentes y tokens de diseño](agents/bitacora.md)
 - [Evento de aprendizaje v1 y su store](agents/learning-event.md)
 - [Clases de hallazgo de review-pr (la genera `scripts/agents/sync-rules` desde barrilete-rules, ADR-006)](agents/classes.yml)
-- [Rotar el chat de sala de un bot de rol: skill, pending.py y el medidor de contexto](../.claude/skills/rotate-room-chat/SKILL.es.md) — se instala con el encargado y el coordinador (#426)
+- [Rotar el chat de sala de un bot de rol: skill, pending.py y el medidor de contexto](../.claude/skills/rotate-room-chat/SKILL.md) — se instala con el encargado y el coordinador (#426)
 - [AGENTS.md](../AGENTS.md)
 - [Spec](../README.md)
 
