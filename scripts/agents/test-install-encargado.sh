@@ -19,6 +19,7 @@ tap_at_exit 'chmod -R u+w "$TMP"; rm -rf "$TMP"'
 REPO="$TMP/mi proyecto o'neil"
 mkdir -p "$REPO/.claude/skills" "$REPO/scripts/agents"
 cp -R "$RAIZ/.claude/skills/encargado" "$REPO/.claude/skills/encargado"
+cp -R "$RAIZ/.claude/skills/rotate-room-chat" "$REPO/.claude/skills/rotate-room-chat"
 cp "$RAIZ/scripts/agents/guardrails.py" "$REPO/scripts/agents/guardrails.py"
 git -C "$REPO" init -q
 
@@ -47,6 +48,11 @@ grep -qF "Lo que escribió la persona." "$CASA/SOUL.md"; tap_check $? "instala: 
 grep -qF "$REPO" "$CASA/SOUL.md"; tap_check $? "instala: SOUL.md nombra el checkout del proyecto"
 grep -qF "demo" "$CASA/SOUL.md"; tap_check $? "instala: SOUL.md nombra el proyecto"
 grep -qF "encargado" "$CASA/SOUL.md"; tap_check $? "instala: SOUL.md nombra la skill encargado"
+# La skill para rotar el chat de sala (#426) va con la del rol, con su pending.py y su context.py.
+tap_run out 0 python3 -c 'import os,sys; a,b=sys.argv[1:]; print(os.path.isfile(b) and open(a,"rb").read()==open(b,"rb").read())' "$REPO/.claude/skills/rotate-room-chat/SKILL.md" "$CASA/skills/rotate-room-chat/SKILL.md"
+[ "$out" = True ]; tap_check $? "instala: copia la skill rotate-room-chat"
+[ -f "$CASA/.claude/skills/rotate-room-chat/pending.py" ]; tap_check $? "instala: rotate-room-chat lleva pending.py y se ve por .claude/skills"
+[ -f "$CASA/skills/rotate-room-chat/context.py" ]; tap_check $? "instala: rotate-room-chat lleva context.py"
 
 # hooks <settings.json>: una línea por comando de hook de PreToolUse con matcher Bash (vacío si el JSON no se lee).
 cat >"$TMP/hooks.py" <<'PY'
@@ -86,13 +92,15 @@ tap_run n 0 python3 "$TMP/cuenta.py" "$REPO" "$CASA/SOUL.md"
 tap_run n 0 python3 "$TMP/cuenta.py" "Lo que escribió la persona." "$CASA/SOUL.md"
 [ "$n" = 1 ]; tap_check $? "dos veces: SOUL.md conserva lo que había una vez" "veces: $n"
 [ ! -e "$CASA/skills/encargado/encargado" ]; tap_check $? "dos veces: no anida la skill dentro de sí misma"
+[ ! -e "$CASA/skills/rotate-room-chat/rotate-room-chat" ]; tap_check $? "dos veces: no anida rotate-room-chat dentro de sí misma"
+[ -f "$CASA/skills/rotate-room-chat/SKILL.md" ]; tap_check $? "dos veces: rotate-room-chat sigue instalada"
 
 # Si no puede escribir el settings.json, falla y no deja nada a medias: ni skill ni sección en SOUL.md.
 CASA2="$TMP/casa-ro"
 nueva_casa "$CASA2"
 cp "$CASA2/SOUL.md" "$TMP/soul-antes"
 if [ "$(id -u)" = 0 ]; then
-  for c in "sin settings.json: termina con 73" "sin settings.json: no instala la skill" "sin settings.json: no toca SOUL.md" "sin settings.json: no deja un settings.json"; do
+  for c in "sin settings.json: termina con 73" "sin settings.json: no instala la skill" "sin settings.json: no instala rotate-room-chat" "sin settings.json: no toca SOUL.md" "sin settings.json: no deja un settings.json"; do
     tap_skip "$c" "corre como root: chmod no impide escribir"
   done
 else
@@ -101,6 +109,7 @@ else
   chmod u+w "$CASA2/.claude"
   [ "$TAP_RC" = 73 ]; tap_check $? "sin settings.json: termina con 73" "status $TAP_RC: $out"
   [ ! -e "$CASA2/skills/encargado" ]; tap_check $? "sin settings.json: no instala la skill"
+  [ ! -e "$CASA2/skills/rotate-room-chat" ]; tap_check $? "sin settings.json: no instala rotate-room-chat"
   cmp -s "$TMP/soul-antes" "$CASA2/SOUL.md"; tap_check $? "sin settings.json: no toca SOUL.md"
   [ ! -e "$CASA2/.claude/settings.json" ]; tap_check $? "sin settings.json: no deja un settings.json"
 fi
@@ -123,6 +132,7 @@ tap_run out 0 "$INST" --home "$CASA4" --root "$REPO" --project demo --dry-run
 [ "$TAP_RC" = 0 ]; tap_check $? "dry-run: termina con 0" "$out"
 grep -qF "$CASA4/.claude/settings.json" <<<"$out"; tap_check $? "dry-run: dice qué settings.json escribiría" "$out"
 grep -qF "$CASA4/skills/encargado" <<<"$out"; tap_check $? "dry-run: dice dónde copiaría la skill" "$out"
+grep -qF "$CASA4/skills/rotate-room-chat" <<<"$out"; tap_check $? "dry-run: dice dónde copiaría rotate-room-chat" "$out"
 tap_run despues 0 find "$CASA4" -print
 [ "$antes" = "$despues" ]; tap_check $? "dry-run: no crea ni borra archivos"
 [ ! -e "$CASA4/.claude/settings.json" ]; tap_check $? "dry-run: no escribe settings.json"
@@ -142,6 +152,17 @@ nueva_casa "$CASA5"
 tap_run out 66 "$INST" --home "$CASA5" --root "$REPO2" --project demo
 [ "$TAP_RC" = 66 ]; tap_check $? "checkout sin la skill (modo --small): termina con 66" "status $TAP_RC: $out"
 [ ! -e "$CASA5/.claude/settings.json" ]; tap_check $? "checkout sin la skill: no escribe settings.json"
+# Un checkout con la skill del rol pero sin rotate-room-chat: 66, sin escribir nada (la skill de rotar no es opcional).
+REPO4="$TMP/sin-rotar"
+mkdir -p "$REPO4/.claude/skills" "$REPO4/scripts/agents"
+cp -R "$RAIZ/.claude/skills/encargado" "$REPO4/.claude/skills/encargado"
+cp "$RAIZ/scripts/agents/guardrails.py" "$REPO4/scripts/agents/guardrails.py"
+git -C "$REPO4" init -q
+CASA_SR="$TMP/casa-sin-rotar"
+nueva_casa "$CASA_SR"
+tap_run out 66 "$INST" --home "$CASA_SR" --root "$REPO4" --project demo
+[ "$TAP_RC" = 66 ]; tap_check $? "checkout sin rotate-room-chat: termina con 66" "status $TAP_RC: $out"
+[ ! -e "$CASA_SR/.claude/settings.json" ]; tap_check $? "checkout sin rotate-room-chat: no escribe settings.json"
 
 # El hook que quedó en la casa, corrido como lo corre Claude Code (con el JSON del comando por stdin), desde la casa.
 # guardrails.py del checkout falso no tiene learning.py al lado: no deja eventos fuera del tmp.
@@ -168,6 +189,7 @@ mv "$GUARD.bien" "$GUARD"
 REPO3="$TMP/raro \$(touch $TMP/pwned) \`touch $TMP/pwned2\` \"x\""
 mkdir -p "$REPO3/.claude/skills" "$REPO3/scripts/agents"
 cp -R "$RAIZ/.claude/skills/encargado" "$REPO3/.claude/skills/encargado"
+cp -R "$RAIZ/.claude/skills/rotate-room-chat" "$REPO3/.claude/skills/rotate-room-chat"
 cp "$RAIZ/scripts/agents/guardrails.py" "$REPO3/scripts/agents/guardrails.py"
 git -C "$REPO3" init -q
 CASA6="$TMP/casa-rara"

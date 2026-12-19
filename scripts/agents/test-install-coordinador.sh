@@ -21,6 +21,7 @@ tap_at_exit 'chmod -R u+w "$TMP"; rm -rf "$TMP"'
 KIT="$TMP/kit o'neil"
 mkdir -p "$KIT/.claude/skills" "$KIT/scripts/agents"
 cp -R "$RAIZ/.claude/skills/coordinador" "$KIT/.claude/skills/coordinador"
+cp -R "$RAIZ/.claude/skills/rotate-room-chat" "$KIT/.claude/skills/rotate-room-chat"
 cp "$RAIZ/scripts/agents/guardrails.py" "$KIT/scripts/agents/guardrails.py"
 cp "$RAIZ/scripts/agents/install-coordinador.sh" "$KIT/scripts/agents/install-coordinador.sh"
 git -C "$KIT" init -q
@@ -88,6 +89,11 @@ tap_run out 0 "$INST" --home "$CASA" --project poncho --repo acme/web --checkout
 tap_run out 0 python3 -c 'import os,sys; a,b=sys.argv[1:]; print(os.path.isfile(b) and open(a,"rb").read()==open(b,"rb").read())' "$KIT/.claude/skills/coordinador/SKILL.md" "$CASA/skills/coordinador/SKILL.md"
 [ "$out" = True ]; tap_check $? "instala: copia la skill a skills/coordinador"
 [ -f "$CASA/.claude/skills/coordinador/SKILL.md" ]; tap_check $? "instala: la skill se ve por .claude/skills"
+# La skill para rotar el chat de sala (#426) va con la del rol, con su pending.py y su context.py.
+tap_run out 0 python3 -c 'import os,sys; a,b=sys.argv[1:]; print(os.path.isfile(b) and open(a,"rb").read()==open(b,"rb").read())' "$KIT/.claude/skills/rotate-room-chat/SKILL.md" "$CASA/skills/rotate-room-chat/SKILL.md"
+[ "$out" = True ]; tap_check $? "instala: copia la skill rotate-room-chat"
+[ -f "$CASA/.claude/skills/rotate-room-chat/pending.py" ]; tap_check $? "instala: rotate-room-chat lleva pending.py y se ve por .claude/skills"
+[ -f "$CASA/skills/rotate-room-chat/context.py" ]; tap_check $? "instala: rotate-room-chat lleva context.py"
 grep -qF "Lo que escribió la persona." "$CASA/SOUL.md"; tap_check $? "instala: SOUL.md conserva lo que había"
 grep -qF "poncho" "$CASA/SOUL.md"; tap_check $? "instala: SOUL.md nombra el proyecto"
 grep -qF "coordinador" "$CASA/SOUL.md"; tap_check $? "instala: SOUL.md nombra la skill coordinador"
@@ -134,6 +140,8 @@ tap_run n 0 python3 "$TMP/cuenta.py" "coordinador:begin" "$CASA/SOUL.md"
 tap_run n 0 python3 "$TMP/cuenta.py" "Lo que escribió la persona." "$CASA/SOUL.md"
 [ "$n" = 1 ]; tap_check $? "varias corridas: SOUL.md conserva lo que había una vez" "veces: $n"
 [ ! -e "$CASA/skills/coordinador/coordinador" ]; tap_check $? "varias corridas: no anida la skill dentro de sí misma"
+[ ! -e "$CASA/skills/rotate-room-chat/rotate-room-chat" ]; tap_check $? "varias corridas: no anida rotate-room-chat dentro de sí misma"
+[ -f "$CASA/skills/rotate-room-chat/SKILL.md" ]; tap_check $? "varias corridas: rotate-room-chat sigue instalada"
 
 # --- Lo que no es válido se rechaza con 64 y no escribe nada.
 sin_nada() { # sin_nada <casa>: 0 si la casa no tiene nada instalado
@@ -231,6 +239,18 @@ nueva_casa "$C8"
 tap_run out 66 "$KIT2/scripts/agents/install-coordinador.sh" --home "$C8" --project poncho
 [ "$TAP_RC" = 66 ]; tap_check $? "kit sin la skill: termina con 66" "status $TAP_RC: $out"
 sin_nada "$C8"; tap_check $? "kit sin la skill: no escribe nada"
+# Un kit con la skill del rol pero sin rotate-room-chat: 66, sin escribir nada (la skill de rotar no es opcional).
+KIT4="$TMP/kit-sin-rotar"
+mkdir -p "$KIT4/.claude/skills" "$KIT4/scripts/agents"
+cp -R "$RAIZ/.claude/skills/coordinador" "$KIT4/.claude/skills/coordinador"
+cp "$RAIZ/scripts/agents/guardrails.py" "$KIT4/scripts/agents/guardrails.py"
+cp "$RAIZ/scripts/agents/install-coordinador.sh" "$KIT4/scripts/agents/install-coordinador.sh"
+git -C "$KIT4" init -q
+C8R="$TMP/casa-kit-sin-rotar"
+nueva_casa "$C8R"
+tap_run out 66 "$KIT4/scripts/agents/install-coordinador.sh" --home "$C8R" --project poncho
+[ "$TAP_RC" = 66 ]; tap_check $? "kit sin rotate-room-chat: termina con 66" "status $TAP_RC: $out"
+[ ! -e "$C8R/.claude/settings.json" ]; tap_check $? "kit sin rotate-room-chat: no escribe settings.json"
 
 # --- --dry-run muestra qué haría y no escribe nada.
 C9="$TMP/casa-dry"
@@ -241,6 +261,7 @@ tap_run out 0 "$INST" --home "$C9" --project poncho --repo acme/web --checkout "
 [ "$TAP_RC" = 0 ]; tap_check $? "dry-run: termina con 0" "status $TAP_RC: $out"
 grep -qF "$C9/encargados.json" <<<"$out"; tap_check $? "dry-run: dice qué encargados.json escribiría" "$out"
 grep -qF "$C9/skills/coordinador" <<<"$out"; tap_check $? "dry-run: dice dónde copiaría la skill" "$out"
+grep -qF "$C9/skills/rotate-room-chat" <<<"$out"; tap_check $? "dry-run: dice dónde copiaría rotate-room-chat" "$out"
 tap_run despues 0 find "$C9" -print
 [ "$antes" = "$despues" ]; tap_check $? "dry-run: no crea ni borra archivos"
 cmp -s "$TMP/soul-dry-antes" "$C9/SOUL.md"; tap_check $? "dry-run: no toca SOUL.md"
@@ -250,7 +271,7 @@ C10="$TMP/casa-ro"
 nueva_casa "$C10"
 cp "$C10/SOUL.md" "$TMP/soul-ro-antes"
 if [ "$(id -u)" = 0 ]; then
-  for c in "sin settings.json: termina con 73" "sin settings.json: no instala la skill" "sin settings.json: no toca SOUL.md" "sin settings.json: no deja encargados.json"; do
+  for c in "sin settings.json: termina con 73" "sin settings.json: no instala la skill" "sin settings.json: no instala rotate-room-chat" "sin settings.json: no toca SOUL.md" "sin settings.json: no deja encargados.json"; do
     tap_skip "$c" "corre como root: chmod no impide escribir"
   done
 else
@@ -259,6 +280,7 @@ else
   chmod u+w "$C10/.claude"
   [ "$TAP_RC" = 73 ]; tap_check $? "sin settings.json: termina con 73" "status $TAP_RC: $out"
   [ ! -e "$C10/skills/coordinador" ]; tap_check $? "sin settings.json: no instala la skill"
+  [ ! -e "$C10/skills/rotate-room-chat" ]; tap_check $? "sin settings.json: no instala rotate-room-chat"
   cmp -s "$TMP/soul-ro-antes" "$C10/SOUL.md"; tap_check $? "sin settings.json: no toca SOUL.md"
   [ ! -e "$C10/encargados.json" ]; tap_check $? "sin settings.json: no deja encargados.json"
 fi
@@ -283,6 +305,7 @@ mv "$GUARD.lejos" "$GUARD"
 KIT3="$TMP/raro \$(touch $TMP/pwned) \`touch $TMP/pwned2\` \"x\""
 mkdir -p "$KIT3/.claude/skills" "$KIT3/scripts/agents"
 cp -R "$RAIZ/.claude/skills/coordinador" "$KIT3/.claude/skills/coordinador"
+cp -R "$RAIZ/.claude/skills/rotate-room-chat" "$KIT3/.claude/skills/rotate-room-chat"
 cp "$RAIZ/scripts/agents/guardrails.py" "$KIT3/scripts/agents/guardrails.py"
 cp "$RAIZ/scripts/agents/install-coordinador.sh" "$KIT3/scripts/agents/install-coordinador.sh"
 git -C "$KIT3" init -q
