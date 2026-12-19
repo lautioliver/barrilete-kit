@@ -12,7 +12,7 @@ Decided by @lautioliver in the Orca chat and in the room (2026-12-18/19), record
 - **Implementer and reviewer are fixed bots in the room**, like the coordinador and the encargado. This changes the proposal of #420, which kept them as workers. The rooms of Poncho and Abra are already built that way.
 - From the proposal of #420, kept: the person's «yes» with @ to the bot that acts replaces the coordinador's quoted relay (ADR-010 D5) where there is a room (D2); one installer per project (D6); one room per project, not per repo (D1). The sidebar noise is accepted (Consequences).
 
-Added later at the person's request, in the Orca chat (relayed by Barnaby, who passed on their «Sí, sumala»): D7 on rotating a seat's room chat.
+Added later at the person's request: D7 on rotating a seat's room chat, approved by @lautioliver in [a comment on PR #425](https://github.com/lautioliver/barrilete-kit/pull/425#issuecomment-7876572541) («Si.»).
 
 Proposed by the agent, for the person to accept or change when merging: D3, D4, D5, and the wording of D6. They apply to the new bots rules that ADR-009 already has; what the person has not decided is in **Open questions**, and this ADR does not decide it.
 
@@ -58,7 +58,7 @@ What the pilot (#239 → PR #422, merged by the person) showed, with the role bo
    - It prints what the person does in the app: create the room, seat the bots. It lists them in the project's README. There is no CLI to create, seat or list rooms (#420, point 1).
    - Adding a project is running it again with the new project. Its name and whether it extends the two existing installers or is a new one is open (Q6). This PR writes no script.
 
-7. **D7. Rotating a seat's room chat (proposed rule, while Orca has no reset of its own).** Added at the person's request in the Orca chat, relayed by Barnaby; it covers only this.
+7. **D7. Rotating a seat's room chat (proposed rule, while Orca has no reset of its own).** Added at the person's request, approved in the PR comment linked in Status; it covers only this.
    - What a real test showed: sitting a bot in the room again (taking it out and adding it back in the app) gives it a new room chat with no history. Orca closes the old one and moves its items, workers and waits to the bot's Home Chat.
    - Rule: when a bot's room chat goes past about 200-300k tokens of context, (1) the bot leaves everything in progress in items, (2) the person takes it out of the room and sits it again, (3) in the new chat the bot re-sends the questions it had sent to other bots from the old chat that are still unanswered (it finds them with `orca orchestration inbox`), because Orca does not carry them over. Not verified: that `orca orchestration inbox` lists the sent questions that have no answer.
    - The bot that coordinates the project fills up the most; the implementer and reviewer roles, less.

@@ -12,7 +12,7 @@ Decidido por @lautioliver en el chat de Orca y en la sala (2026-12-18/19), anota
 - **Implementer y reviewer son bots fijos en la sala**, igual que el coordinador y el encargado. Cambia la propuesta del #420, que los dejaba como workers. Las salas de Poncho y Abra ya están armadas así.
 - De la propuesta del #420 se mantiene: el «sí» de la persona con @ al bot que actúa reemplaza el reenvío citado del coordinador (ADR-010 D5) donde hay sala (D2); un instalador por proyecto (D6); una sala por proyecto, no por repo (D1). El ruido en la barra lateral se acepta (Consecuencias).
 
-Sumado después a pedido de la persona, en el chat de Orca (lo pasó Barnaby, con su «Sí, sumala»): D7, rotar el chat de sala de un asiento.
+Sumado después a pedido de la persona: D7, rotar el chat de sala de un asiento, aprobado por @lautioliver en [un comentario del PR #425](https://github.com/lautioliver/barrilete-kit/pull/425#issuecomment-7876572541) («Si.»).
 
 Propuesto por el agente, para que la persona lo acepte o lo cambie al mergear: D3, D4, D5 y la redacción de D6. Aplican a los bots nuevos reglas que ADR-009 ya tiene; lo que la persona no decidió está en **Preguntas abiertas** y este ADR no lo decide.
 
@@ -58,7 +58,7 @@ Lo que mostró el piloto (#239 → PR #422, mergeado por la persona), con los bo
    - Imprime lo que la persona hace en la app: crear la sala, sentar a los bots. Lo deja anotado en el README del proyecto. No hay CLI para crear, sentar ni listar salas (#420, punto 1).
    - Sumar un proyecto es correrlo de nuevo con el proyecto nuevo. Su nombre y si extiende los dos instaladores que hay o es uno nuevo queda abierto (P6). Este PR no escribe ningún script.
 
-7. **D7. Rotar el chat de sala de un asiento (regla propuesta, mientras Orca no tenga un reset propio).** Se suma a pedido de la persona en el chat de Orca, pasado por Barnaby; cubre solo esto.
+7. **D7. Rotar el chat de sala de un asiento (regla propuesta, mientras Orca no tenga un reset propio).** Se suma a pedido de la persona, aprobado en el comentario del PR enlazado en Status; cubre solo esto.
    - Lo que mostró una prueba real: volver a sentar a un bot en la sala (sacarlo y agregarlo en la app) le da un chat de sala nuevo y sin historial. Orca cierra el viejo y pasa sus items, workers y esperas al Home Chat del bot.
    - Regla: cuando el chat de sala de un bot pasa de unos 200-300k tokens de contexto, (1) el bot deja en items todo lo que tiene en curso, (2) la persona lo saca de la sala y lo vuelve a sentar, (3) en el chat nuevo el bot reenvía las preguntas a otros bots que mandó desde el chat viejo y siguen sin respuesta (las encuentra con `orca orchestration inbox`), porque Orca no las pasa. No está verificado que `orca orchestration inbox` liste las preguntas enviadas que siguen sin respuesta.
    - El que más se carga es el bot que coordina el proyecto; los roles de implementer y reviewer, menos.
