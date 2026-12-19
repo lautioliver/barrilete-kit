@@ -391,7 +391,7 @@
       "when": [
         ".claude/skills/rotate-room-chat/**"
       ],
-      "run": "bash .claude/skills/rotate-room-chat/test-pending.sh"
+      "run": "bash .claude/skills/rotate-room-chat/test-pending.sh && bash .claude/skills/rotate-room-chat/test-context.sh"
     },
     {
       "name": "install-coordinador",
