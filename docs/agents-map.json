@@ -197,6 +197,7 @@
     {
       "name": "project-status",
       "when": [
+        "scripts/agents/git-quiet.sh",
         "scripts/agents/agents_map.py",
         ".claude/skills/project-status/status.sh",
         ".claude/skills/project-status/test-status.sh"
