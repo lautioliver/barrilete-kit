@@ -7,7 +7,7 @@ description: Rota el chat de sala de un bot de rol (coordinador, encargado, impl
 
 Orca no tiene un reset para el chat de un bot en una sala (stablyai/orca#60456, #70866, #72129). La única forma de empezar uno nuevo es que la persona saque al bot de la sala y lo vuelva a sentar desde la app: Orca cierra el chat de sala viejo, pasa sus items, workers y esperas al Home Chat del bot, y el bot recibe un chat de sala nuevo, sin historial. Hecho a mano, eso dejó una pregunta a otro bot sin respuesta (stablyai/orca#74453). Esta skill es el procedimiento para que no vuelva a pasar. No podés rotar solo: el paso en la app lo hace la persona.
 
-**Cuándo.** Cuando la persona te lo pide, o cuando tu chat de sala pasa de unos 250k tokens de contexto (el umbral lo decide la persona; el medidor de contexto, cuando exista, le dice qué chat lo pasa). El que antes se carga es el bot que coordina el proyecto.
+**Cuándo.** Cuando la persona te lo pide, o cuando tu chat de sala pasa de unos 250k tokens de contexto (el umbral lo decide la persona). `python3 skills/rotate-room-chat/context.py` muestra, por bot, su chat de sala y cuánto contexto lleva, y marca los que pasan el umbral (`--threshold`, 250k por defecto); lo corre la persona o el coordinador. Lee una base interna de Orca sin docs (`agent-session-domain.db`) en solo lectura: si termina con 65, Orca cambió esa base y hay que actualizar el medidor, no adivina. El que antes se carga es el bot que coordina el proyecto.
 
 **Nunca** rotes en medio de una acción: terminá o pará lo que estás corriendo (un comando, una review que estás escribiendo), y no dejes un «sí» de la persona usado a medias. Las reglas de tu rol (`AGENTS.md`, tu `SOUL.md`, la skill de tu rol) no cambian en el chat nuevo.
 

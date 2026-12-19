@@ -7,7 +7,7 @@ description: Rotates the room chat of a role bot (coordinador, encargado, implem
 
 Orca has no reset for a bot's chat in a room (stablyai/orca#60456, #70866, #72129). The only way to start a new one is for the person to take the bot out of the room and seat it again in the app: Orca closes the old room chat, moves its items, workers and waits to the bot's Home Chat, and the bot gets a new room chat with no history. Done by hand, that left a question to another bot with no answer (stablyai/orca#74453). This skill is the procedure so it does not happen again. You cannot rotate on your own: the person does the step in the app.
 
-**When.** When the person asks you, or when your room chat goes over about 250k tokens of context (the threshold is the person's; the context meter, when it exists, tells them which chat is over it). The bot that coordinates the project fills up first.
+**When.** When the person asks you, or when your room chat goes over about 250k tokens of context (the threshold is the person's). `python3 skills/rotate-room-chat/context.py` shows, per bot, its room chat and how much context it carries, and marks the ones over the threshold (`--threshold`, 250k by default); the person or the coordinador runs it. It reads an internal Orca database with no docs (`agent-session-domain.db`) read-only: if it ends with 65, Orca changed that database and the meter has to be updated, it does not guess. The bot that coordinates the project fills up first.
 
 **Never** rotate in the middle of an action: finish or stop what you are running (a command, a review being written), and do not leave a «yes» of the person half used. The rules of your role (`AGENTS.md`, your `SOUL.md`, your role's skill) do not change in the new chat.
 
