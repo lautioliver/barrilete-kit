@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2154,SC2319  # out lo asigna tap_run; el $? de una aserción es el de la aserción
+# Tests de .claude/skills/rotate-room-chat/pending.py: las preguntas y handoffs que mandó un chat de sala y siguen
+# sin respuesta (#426). Un orca falso en PATH contesta con los JSON de $FAKE y anota sus argumentos en $LOG.
+# Uso: bash .claude/skills/rotate-room-chat/test-pending.sh
+set -uo pipefail
+RAIZ=$(cd "$(dirname "$0")/../../.." && pwd)
+# shellcheck source=/dev/null
+. "$RAIZ/scripts/agents/tap.sh"
+tap_begin "$0"
+PENDING="$RAIZ/.claude/skills/rotate-room-chat/pending.py"
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/test-pending-XXXXXX")
+# shellcheck disable=SC2016  # se expande al salir, no ahora
+tap_at_exit 'rm -rf "$TMP"'
+mkdir "$TMP/bin" "$TMP/fake"
+cat >"$TMP/bin/orca" <<'FAKE'
+#!/usr/bin/env bash
+printf '%s\n' "$@" >>"$LOG"
+case "$1 $2" in
+  "orchestration inbox") [ "${FAKE_INBOX_RC:-0}" = 0 ] || { echo "orca: runtime is not reachable" >&2; exit "$FAKE_INBOX_RC"; }; cat "$FAKE/inbox.json" ;;
+  "bot list") cat "$FAKE/list.json" ;;
+  "bot chats")
+    bot=self; prev=""
+    for a in "$@"; do [ "$prev" = --bot ] && bot=$a; prev=$a; done
+    cat "$FAKE/chats-${bot// /_}.json" ;;
+  *) echo "orca falso: no conozco $*" >&2; exit 3 ;;
+esac
+FAKE
+chmod +x "$TMP/bin/orca"
+export PATH="$TMP/bin:$PATH" LOG="$TMP/orca.log" FAKE="$TMP/fake"
+unset FAKE_INBOX_RC ORCA_CLI_COMMAND
+YO=orca_session_id:bot-group-member-OLD
+REV=orca_session_id:bot-group-member-REV
+IMP=orca_session_id:bot-group-member-IMP
+
+# El buzón: q1 (pregunta) y h1 (handoff) sin respuesta; q2 con respuesta por thread_id; q3 con respuesta por requestId;
+# s1 es un status; o1 es una pregunta de otro; q4 tiene un mensaje mío en su hilo, que no es una respuesta.
+cat >"$FAKE/inbox.json" <<JSON
+{"ok": true, "result": {"count": 9, "messages": [
+ {"id": "msg_q1", "from_handle": "$YO", "to_handle": "$REV", "type": "question", "subject": "Review del PR 9", "body": "Mirá el PR 9.", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:00:00Z"},
+ {"id": "msg_h1", "from_handle": "$YO", "to_handle": "$IMP", "type": "handoff", "subject": "Implementá el 8", "body": "Te paso el 8.", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:01:00Z"},
+ {"id": "msg_q2", "from_handle": "$YO", "to_handle": "$REV", "type": "question", "subject": "Ya contestada", "body": "x", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:02:00Z"},
+ {"id": "msg_r2", "from_handle": "$REV", "to_handle": "$YO", "type": "status", "subject": "Re: Ya contestada", "body": "listo", "thread_id": "msg_q2", "payload": null, "created_at": "2026-12-19T10:03:00Z"},
+ {"id": "msg_q3", "from_handle": "$YO", "to_handle": "$REV", "type": "question", "subject": "Contestada por requestId", "body": "x", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:04:00Z"},
+ {"id": "msg_r3", "from_handle": "$REV", "to_handle": "$YO", "type": "status", "subject": "Re", "body": "sí", "thread_id": null, "payload": "{\"requestId\":\"msg_q3\"}", "created_at": "2026-12-19T10:05:00Z"},
+ {"id": "msg_s1", "from_handle": "$YO", "to_handle": "$REV", "type": "status", "subject": "Un aviso", "body": "x", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:06:00Z"},
+ {"id": "msg_o1", "from_handle": "$REV", "to_handle": "$IMP", "type": "question", "subject": "De otro", "body": "x", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:07:00Z"},
+ {"id": "msg_q4", "from_handle": "$YO", "to_handle": "$REV", "type": "question", "subject": "Con seguimiento mío", "body": "x", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:08:00Z"},
+ {"id": "msg_f4", "from_handle": "$YO", "to_handle": "$REV", "type": "status", "subject": "Re: Con seguimiento mío", "body": "¿y?", "thread_id": "msg_q4", "payload": null, "created_at": "2026-12-19T10:09:00Z"}
+]}}
+JSON
+cat >"$FAKE/chats-self.json" <<'JSON'
+{"ok": true, "result": {"bot": "Barnaby", "chats": [
+ {"id": "home-1", "title": "Home", "home": true, "self": false, "closed": false},
+ {"id": "bot-group-member-OLD", "title": "Barrilete Group", "home": false, "self": true, "closed": false}]}}
+JSON
+cat >"$FAKE/list.json" <<'JSON'
+{"ok": true, "result": {"bots": [{"name": "Barnaby"}, {"name": "Reviewer barrilete"}, {"name": "Implementer barrilete"}]}}
+JSON
+cat >"$FAKE/chats-Barnaby.json" <"$FAKE/chats-self.json"
+cat >"$FAKE/chats-Reviewer_barrilete.json" <<'JSON'
+{"ok": true, "result": {"bot": "Reviewer barrilete", "chats": [{"id": "bot-group-member-REV", "title": "Barrilete Group", "home": false, "self": false, "closed": false}]}}
+JSON
+cat >"$FAKE/chats-Implementer_barrilete.json" <<'JSON'
+{"ok": true, "result": {"bot": "Implementer barrilete", "chats": [{"id": "bot-group-member-IMP", "title": "Barrilete Group", "home": false, "self": false, "closed": true}]}}
+JSON
+
+# Con --me: lista las preguntas y handoffs míos sin respuesta, y nada más.
+: >"$LOG"; tap_run out 0 python3 "$PENDING" --me "$YO"
+grep -q msg_q1 <<<"$out"; tap_check $? "lista una pregunta sin respuesta"
+grep -q msg_h1 <<<"$out"; tap_check $? "lista un handoff sin respuesta"
+grep -q msg_q4 <<<"$out"; tap_check $? "un mensaje mío en el hilo no cuenta como respuesta"
+[[ $out != *msg_q2* ]]; tap_check $? "no lista una pregunta respondida por thread_id"
+[[ $out != *msg_q3* ]]; tap_check $? "no lista una pregunta respondida por requestId"
+[[ $out != *msg_s1* ]]; tap_check $? "no lista un status"
+[[ $out != *msg_o1* ]]; tap_check $? "no lista una pregunta de otro chat"
+grep -qF 'Review del PR 9' <<<"$out"; tap_check $? "muestra el subject"
+grep -qF -- '--to "bot:Reviewer barrilete" --chat bot-group-member-REV --type question' <<<"$out"; tap_check $? "dice cómo reenviarla al chat de sala del destinatario"
+grep -q 'Implementer barrilete.*closed\|closed.*Implementer barrilete' <<<"$out"; tap_check $? "avisa si el chat del destinatario está cerrado"
+grep -qx -- --full "$LOG"; tap_check $? "lee el buzón con --full (el cuerpo entero)"
+grep -qx -- --json "$LOG"; tap_check $? "lee el buzón en JSON"
+
+# Sin --me: toma el chat propio (self) de orca bot chats.
+: >"$LOG"; tap_run out 0 python3 "$PENDING"
+grep -q msg_q1 <<<"$out"; tap_check $? "sin --me usa el chat self de orca bot chats"
+
+# --json: lo mismo, para leerlo con otra herramienta.
+tap_run out 0 python3 "$PENDING" --me "$YO" --json
+grep -q '"id": "msg_q1"' <<<"$out"; tap_check $? "--json trae el id de cada pendiente"
+
+# Si el buzón llega al --limit puede haber más viejos: lo avisa.
+tap_run out 0 python3 "$PENDING" --me "$YO" --limit 9
+grep -q -- '--limit' <<<"$out"; tap_check $? "avisa cuando el buzón llega al límite"
+
+# Si orca falla, termina con 69 y no dice que no hay pendientes.
+export FAKE_INBOX_RC=3
+tap_run out 69 python3 "$PENDING" --me "$YO"
+[ "$TAP_RC" = 69 ]; tap_check $? "si orca falla termina con 69"
+[[ $out != *"No pending"* ]]; tap_check $? "si orca falla no dice que no hay pendientes"
+unset FAKE_INBOX_RC
+
+# Sin --me y sin chat self (no corre desde un chat de bot): 64.
+printf '%s\n' '{"ok": true, "result": {"bot": "x", "chats": []}}' >"$FAKE/chats-self.json"
+tap_run out 64 python3 "$PENDING"
+[ "$TAP_RC" = 64 ]; tap_check $? "sin --me ni chat self termina con 64"
+
+tap_done
