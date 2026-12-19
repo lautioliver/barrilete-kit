@@ -177,6 +177,7 @@ def main():
     ap.add_argument("--threshold", type=tokens, default=250000)
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--timeout", type=float, default=30)
     a = ap.parse_args()
 
     rows = read_records(a.db)

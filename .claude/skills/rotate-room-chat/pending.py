@@ -77,6 +77,7 @@ def main():
     ap.add_argument("--me")
     ap.add_argument("--limit", type=int, default=1000)
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--timeout", type=float, default=30)
     a = ap.parse_args()
     if a.limit < 1:
         fail(64, "--limit has to be 1 or more")

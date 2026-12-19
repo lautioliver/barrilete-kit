@@ -13,10 +13,12 @@ CONTEXT="$RAIZ/.claude/skills/rotate-room-chat/context.py"
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/test-context-XXXXXX")
 # shellcheck disable=SC2016  # se expande al salir, no ahora
 tap_at_exit 'rm -rf "$TMP"'
-mkdir -p "$TMP/bin" "$TMP/bots/coord" "$TMP/bots/rev" "$TMP/acct/projects/-bots-coord" "$TMP/acct/projects/-bots-rev"
+mkdir -p "$TMP/bin" "$TMP/bots/coord" "$TMP/bots/rev" "$TMP/bots/enc" "$TMP/acct/projects/-bots-coord" "$TMP/acct/projects/-bots-rev"
 cat >"$TMP/bin/orca" <<'FAKE'
 #!/usr/bin/env bash
 printf '%s\n' "$@" >>"$LOG"
+[ -z "${FAKE_SLEEP:-}" ] || sleep "$FAKE_SLEEP"
+case " $* " in *" --bot gone "*) echo "orca: no bot named gone" >&2; exit 3 ;; esac
 [ "${FAKE_ORCA_RC:-0}" = 0 ] || { echo "orca: runtime is not reachable" >&2; exit "$FAKE_ORCA_RC"; }
 case "$1 $2" in
   "bot chats") printf '%s\n' '{"ok": true, "result": {"chats": [{"id": "bot-group-member-C1", "closed": false}, {"id": "bot-group-member-R1", "closed": false}, {"id": "bot-group-member-OLD", "closed": true}, {"id": "bot-group-member-NEW", "closed": false}]}}' ;;
@@ -25,9 +27,10 @@ esac
 FAKE
 chmod +x "$TMP/bin/orca"
 export PATH="$TMP/bin:$PATH" LOG="$TMP/orca.log"
-unset FAKE_ORCA_RC ORCA_CLI_COMMAND ORCA_SESSION_DB
+unset FAKE_ORCA_RC FAKE_SLEEP ORCA_CLI_COMMAND ORCA_SESSION_DB
 printf '%s\n' '{"name": "Coordinador x"}' >"$TMP/bots/coord/bot.json"
 printf '%s\n' '{"name": "Reviewer x"}' >"$TMP/bots/rev/bot.json"
+printf '%s\n' '{"name": "Encargado x"}' >"$TMP/bots/enc/bot.json"
 
 # Sesión del coordinador: un turno viejo más grande, el último del hilo principal (10 + 260000 + 5000 = 265010) y uno
 # de un subagente (isSidechain) después, más chico. Cuenta el último del hilo principal.
@@ -43,6 +46,8 @@ cat >"$TMP/acct/projects/-bots-rev/S2.jsonl" <<'JSONL'
 {"type": "assistant", "isSidechain": false, "message": {"role": "assistant", "usage": {"input_tokens": 0, "cache_read_input_tokens": 100000, "cache_creation_input_tokens": 20000, "output_tokens": 80}}}
 JSONL
 cp "$TMP/acct/projects/-bots-coord/S1.jsonl" "$TMP/acct/projects/-bots-coord/S9.jsonl"
+# Sesión del encargado: 249600, justo debajo del umbral.
+printf '%s\n' '{"type": "assistant", "isSidechain": false, "message": {"role": "assistant", "usage": {"input_tokens": 0, "cache_read_input_tokens": 249600, "cache_creation_input_tokens": 0}}}' >"$TMP/acct/projects/-bots-rev/S3.jsonl"
 cat >"$TMP/mkdb.py" <<'PY'
 import json, sqlite3, sys
 t = sys.argv[1]
@@ -56,6 +61,7 @@ rec("bot-group-member-C1", "coord", ["S0", "S1"])
 rec("bot-group-member-R1", "rev", ["S2"])
 rec("bot-group-member-NEW", "rev", [])
 rec("bot-group-member-OLD", "coord", ["S9"])
+rec("bot-group-member-E1", "enc", ["S3"])
 rec("home-chat-1", "coord", ["S1"], "Home")
 db.commit()
 PY
@@ -77,6 +83,9 @@ grep -q 'bot-group-member-R1.*120k' <<<"$out"; tap_check $? "mide cada chat con 
 grep -q 'bot-group-member-NEW.*no session' <<<"$out"; tap_check $? "un chat que no corrió todavía dice no session"
 grep -qx -- --all "$LOG"; tap_check $? "pregunta a orca qué chats están cerrados"
 cmp -s "$DB" "$TMP/orca.db.antes"; tap_check $? "no cambia la base de Orca"
+
+# Justo debajo del umbral no se muestra como si lo alcanzara (redondea para abajo).
+grep -q 'bot-group-member-E1.*249k' <<<"$out"; tap_check $? "redondea el contexto para abajo"
 
 # El umbral se configura.
 tap_run out 0 python3 "$CONTEXT" --db "$DB" --threshold 100000
@@ -101,6 +110,19 @@ tap_run out 0 python3 "$CONTEXT" --db "$DB"
 grep -q 'bot-group-member-C1.*OVER' <<<"$out"; tap_check $? "sin orca mide igual"
 grep -qi 'closed' <<<"$out"; tap_check $? "sin orca avisa que no sabe cuáles están cerrados"
 unset FAKE_ORCA_RC
+
+# Si orca falla para un bot (su casa ya no está), los chats cerrados de los otros siguen sin listarse.
+printf '%s\n' "INSERT INTO agent_session_records VALUES ('bot-group-member-G1', json_object('launchDirectory', '$TMP/bots/gone', 'accountHome', json_object('path', '$TMP/acct'), 'providerHandleChain', json_array()));" >"$TMP/gone.sql"
+cp "$DB" "$TMP/gone.db"
+python3 "$TMP/sql.py" "$TMP/gone.db" "$TMP/gone.sql"
+tap_run out 0 python3 "$CONTEXT" --db "$TMP/gone.db"
+[[ $out != *bot-group-member-OLD* ]]; tap_check $? "si orca falla para un bot, los cerrados de los otros siguen ocultos"
+
+# Si orca no contesta a tiempo, mide igual y avisa.
+export FAKE_SLEEP=5
+tap_run out 0 python3 "$CONTEXT" --db "$DB" --timeout 1
+grep -q 'Could not ask' <<<"$out"; tap_check $? "si orca no contesta a tiempo avisa y mide igual"
+unset FAKE_SLEEP
 
 # Si Orca cambió el esquema, no adivina: 65 con un mensaje claro.
 cp "$DB" "$TMP/otra.db"

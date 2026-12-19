@@ -16,6 +16,7 @@ mkdir "$TMP/bin" "$TMP/fake"
 cat >"$TMP/bin/orca" <<'FAKE'
 #!/usr/bin/env bash
 printf '%s\n' "$@" >>"$LOG"
+[ -z "${FAKE_SLEEP:-}" ] || sleep "$FAKE_SLEEP"
 case "$1 $2" in
   "orchestration inbox") [ "${FAKE_INBOX_RC:-0}" = 0 ] || { echo "orca: runtime is not reachable" >&2; exit "$FAKE_INBOX_RC"; }; cat "$FAKE/inbox.json" ;;
   "bot list") cat "$FAKE/list.json" ;;
@@ -28,7 +29,7 @@ esac
 FAKE
 chmod +x "$TMP/bin/orca"
 export PATH="$TMP/bin:$PATH" LOG="$TMP/orca.log" FAKE="$TMP/fake"
-unset FAKE_INBOX_RC ORCA_CLI_COMMAND
+unset FAKE_INBOX_RC FAKE_SLEEP ORCA_CLI_COMMAND
 YO=orca_session_id:bot-group-member-OLD
 REV=orca_session_id:bot-group-member-REV
 IMP=orca_session_id:bot-group-member-IMP
@@ -46,7 +47,13 @@ cat >"$FAKE/inbox.json" <<JSON
  {"id": "msg_s1", "from_handle": "$YO", "to_handle": "$REV", "type": "status", "subject": "Un aviso", "body": "x", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:06:00Z"},
  {"id": "msg_o1", "from_handle": "$REV", "to_handle": "$IMP", "type": "question", "subject": "De otro", "body": "x", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:07:00Z"},
  {"id": "msg_q4", "from_handle": "$YO", "to_handle": "$REV", "type": "question", "subject": "Con seguimiento mío", "body": "x", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:08:00Z"},
- {"id": "msg_f4", "from_handle": "$YO", "to_handle": "$REV", "type": "status", "subject": "Re: Con seguimiento mío", "body": "¿y?", "thread_id": "msg_q4", "payload": null, "created_at": "2026-12-19T10:09:00Z"}
+ {"id": "msg_f4", "from_handle": "$YO", "to_handle": "$REV", "type": "status", "subject": "Re: Con seguimiento mío", "body": "¿y?", "thread_id": "msg_q4", "payload": null, "created_at": "2026-12-19T10:09:00Z"},
+ {"id": "msg_q5", "from_handle": "$YO", "to_handle": "$REV", "type": "question", "subject": "Sin respuesta, con aviso de Orca", "body": "x", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:10:00Z"},
+ {"id": "msg_n5", "from_handle": "run:run_R", "to_handle": "$YO", "type": "status", "subject": "Re: Sin respuesta, con aviso de Orca", "body": "Reviewer barrilete ended its turn without answering your question, so do it yourself or tell your owner.", "thread_id": "msg_q5", "payload": null, "created_at": "2026-12-19T10:11:00Z"},
+ {"id": "msg_q6", "from_handle": "$YO", "to_handle": "run:run_R", "type": "question", "subject": "Contestada desde un run", "body": "x", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:12:00Z"},
+ {"id": "msg_r6", "from_handle": "run:run_R", "to_handle": "$YO", "type": "status", "subject": "Re: Contestada desde un run", "body": "sí", "thread_id": "msg_q6", "payload": "{\"requestId\":\"msg_q6\",\"botAnswer\":{\"from\":\"Reviewer barrilete\"}}", "created_at": "2026-12-19T10:13:00Z"},
+ {"id": "msg_q7", "from_handle": "$YO", "to_handle": "run:run_R", "type": "question", "subject": "A un bot por la sala", "body": "x", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:14:00Z"},
+ {"id": "msg_q8", "from_handle": "$YO", "to_handle": "dispatch:ctx_1", "type": "question", "subject": "A un worker", "body": "x", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:15:00Z"}
 ]}}
 JSON
 cat >"$FAKE/chats-self.json" <<'JSON'
@@ -80,6 +87,17 @@ grep -q 'Implementer barrilete.*closed\|closed.*Implementer barrilete' <<<"$out"
 grep -qx -- --full "$LOG"; tap_check $? "lee el buzón con --full (el cuerpo entero)"
 grep -qx -- --json "$LOG"; tap_check $? "lee el buzón en JSON"
 
+# Un aviso automático de Orca (de un run:, sin payload) en el hilo no es una respuesta: la pregunta sigue pendiente y se
+# muestra el aviso. Una respuesta de un run: con payload (requestId) sí cuenta.
+grep -q msg_q5 <<<"$out"; tap_check $? "un aviso de Orca sin payload no cuenta como respuesta"
+grep -q 'ended its turn without answering' <<<"$out"; tap_check $? "muestra el aviso de Orca de la pregunta"
+[[ $out != *msg_q6* ]]; tap_check $? "una respuesta de un run con requestId cuenta"
+# Una pregunta a un bot por la sala (to run:<id>, como guarda Orca un --to bot:<nombre>) se reenvía al bot, no se descarta.
+grep -q msg_q7 <<<"$out"; tap_check $? "lista una pregunta mandada por un run"
+grep -qF -- '--to "bot:<name>"' <<<"$out"; tap_check $? "una pregunta por un run se reenvía con --to bot:<nombre>"
+[[ $out != *"run:run_R is not a chat of any bot"* ]]; tap_check $? "una pregunta por un run no se da por perdida"
+grep -q 'dispatch:ctx_1 is a worker' <<<"$out"; tap_check $? "una pregunta a un worker se lo dice a la persona"
+
 # Sin --me: toma el chat propio (self) de orca bot chats.
 : >"$LOG"; tap_run out 0 python3 "$PENDING"
 grep -q msg_q1 <<<"$out"; tap_check $? "sin --me usa el chat self de orca bot chats"
@@ -98,6 +116,12 @@ tap_run out 69 python3 "$PENDING" --me "$YO"
 [ "$TAP_RC" = 69 ]; tap_check $? "si orca falla termina con 69"
 [[ $out != *"No pending"* ]]; tap_check $? "si orca falla no dice que no hay pendientes"
 unset FAKE_INBOX_RC
+
+# Si orca no contesta a tiempo, termina con 69 (no se queda colgado).
+export FAKE_SLEEP=5
+tap_run out 69 python3 "$PENDING" --me "$YO" --timeout 1
+[ "$TAP_RC" = 69 ]; tap_check $? "si orca no contesta a tiempo termina con 69"
+unset FAKE_SLEEP
 
 # Sin --me y sin chat self (no corre desde un chat de bot): 64.
 printf '%s\n' '{"ok": true, "result": {"bot": "x", "chats": []}}' >"$FAKE/chats-self.json"
