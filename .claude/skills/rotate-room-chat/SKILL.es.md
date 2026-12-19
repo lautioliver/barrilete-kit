@@ -1,6 +1,6 @@
 ---
 name: rotate-room-chat
-description: Rota el chat de sala de un bot de rol (coordinador, encargado, implementer, reviewer) de una sala de proyecto (kit/ADR-011) cuando se le carga el contexto, sin perder trabajo - deja en items lo que tiene en curso, lista las preguntas y handoffs que mandó y siguen sin respuesta, le pide a la persona que lo saque de la sala y lo vuelva a sentar, y en el primer turno del chat nuevo los reenvía. Usalo en el chat de sala de un bot, con "rotá tu chat", o cuando tu contexto pasa de unos 250k tokens.
+description: Rota el chat de sala de un bot de rol (coordinador, encargado, implementer, reviewer) de una sala de proyecto (#424) cuando se le carga el contexto, sin perder trabajo - deja en items lo que tiene en curso, lista las preguntas y handoffs que mandó y siguen sin respuesta, le pide a la persona que lo saque de la sala y lo vuelva a sentar, y en el primer turno del chat nuevo los reenvía. Usalo en el chat de sala de un bot, con "rotá tu chat", o cuando tu contexto pasa de unos 250k tokens.
 ---
 
 # Rotar el chat de sala

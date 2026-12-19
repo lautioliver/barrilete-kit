@@ -1,6 +1,6 @@
 ---
 name: rotate-room-chat
-description: Rotates the room chat of a role bot (coordinador, encargado, implementer, reviewer) of a project room (kit/ADR-011) when its context gets heavy, without losing work - it leaves what is in progress in items, lists the questions and handoffs it sent that still have no reply, asks the person to take it out of the room and seat it again, and on the first turn of the new chat sends those again. Use it in a bot's room chat, with "rotate your chat", or when your context goes over about 250k tokens.
+description: Rotates the room chat of a role bot (coordinador, encargado, implementer, reviewer) of a project room (#424) when its context gets heavy, without losing work - it leaves what is in progress in items, lists the questions and handoffs it sent that still have no reply, asks the person to take it out of the room and seat it again, and on the first turn of the new chat sends those again. Use it in a bot's room chat, with "rotate your chat", or when your context goes over about 250k tokens.
 ---
 
 # Rotate the room chat
