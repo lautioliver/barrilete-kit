@@ -73,6 +73,7 @@ Regla: si un documento de producto y el código no coinciden, **gana** [architec
 - [ADR-008](decisions/kit/ADR-008-worktrees-per-epic-develop-and-test.md) — los agentes trabajan en worktrees fijos dentro de `<repo>-wt/`: `develop/` para issues sueltas y hotfix, `<N>/` y `<N>-test/` por épica, `review-<pr>-<sufijo>/`; lo demás es suelto (aceptado)
 - [ADR-009](decisions/kit/ADR-009-encargado-an-orca-bot-per-project.md) — el encargado: un bot de Orca por proyecto que, con el "sí" de la persona, lanza workers de Orca en los worktrees del kit, con los guardrails del kit en su casa (aceptado)
 - [ADR-010](decisions/kit/ADR-010-coordinador-above-the-encargados.md) — el coordinador: un bot de Orca por proyecto por encima de los encargados de sus repos; consulta y pasa el trabajo, el «sí» de la persona puede pasar por él citado (propuesto; enmienda ADR-009 D3)
+- [ADR-011](decisions/kit/ADR-011-project-room-with-one-bot-per-role.md) — la sala del proyecto: una sala de grupo de Orca por proyecto con un bot fijo por rol (coordinador, encargado, implementer, reviewer); el «sí» de la persona se dice en la sala con @ (propuesto; enmienda ADR-009 D3, D8, D11 y ADR-010 D2, D5)
 - TODO: `- [ADR-001](decisions/ADR-001-....md) — resumen en una línea`
 
 ### Guías

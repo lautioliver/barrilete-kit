@@ -65,3 +65,12 @@ Propuesto por el agente, para que la persona lo acepte o lo cambie al mergear: e
 - Cuesta: un chat de Opus más por proyecto, un archivo y un paso de instalación en su casa.
 - Abierto para el piloto: que el encargado conteste un handoff con `reply` (su skill no menciona handoffs de otros bots) y que eso despierte al coordinador. Si el encargado necesita una línea en su skill para eso, es un issue nuevo.
 - Primer uso: «Coordinador Poncho» por encima de «Encargado poncho-company-web» y «Encargado poncho-company-api»; después se porta a PonchoCapital/poncho-agent-kit.
+
+## Enmienda (propuesta) 2026-12-19 (#424)
+
+Por lautioliver/barrilete-kit#424, en [ADR-011](ADR-011-project-room-with-one-bot-per-role.md), **propuesta**: rige cuando @lautioliver acepte el ADR-011 al mergear su PR, y solo para un proyecto con sala de grupo.
+
+- **D5.** El reenvío citado del «sí» de la persona queda solo para un proyecto sin sala. Con sala, la persona dice «sí» en la sala, con @, al bot que actúa (ADR-011 D2).
+- **D2.** «El trabajo de código va al encargado del repo» depende de qué le queda al encargado cuando el implementer es un bot de la sala (ADR-011, P1 y P7, abiertas).
+
+El texto aceptado de arriba no se reescribe.

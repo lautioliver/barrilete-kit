@@ -25,6 +25,7 @@ Instrucciones para modelos: leer este archivo y AGENTS.md. Spec aspiracional = /
 - [ADR-008: worktrees por épica, develop y test](decisions/kit/ADR-008-worktrees-per-epic-develop-and-test.md)
 - [ADR-009: el encargado, un bot de Orca por proyecto](decisions/kit/ADR-009-encargado-an-orca-bot-per-project.md) — skill `encargado`, se instala en la casa del bot con `scripts/agents/install-encargado.sh`
 - [ADR-010: el coordinador, un bot de Orca por encima de los encargados](decisions/kit/ADR-010-coordinador-above-the-encargados.md) — skill `coordinador`, se instala en la casa del bot con `scripts/agents/install-coordinador.sh`
+- [ADR-011: la sala del proyecto, un bot fijo por rol](decisions/kit/ADR-011-project-room-with-one-bot-per-role.md) — propuesto: una sala de grupo de Orca por proyecto; el «sí» se dice con @ en la sala
 - [Mapa para agentes: docs según cambios, rutas sensibles](agents-map.json)
 - [Contrato de los subagentes: reglas y salida común](agents/subagent-contract.md)
 - [Bitácora del proyecto, partida por mes: para qué sirve, /bitacora, componentes y tokens de diseño](agents/bitacora.md)
