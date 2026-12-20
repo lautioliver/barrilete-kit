@@ -150,6 +150,7 @@
         ".claude/skills/orchestrate/**",
         ".claude/skills/encargado/**",
         ".claude/skills/coordinador/**",
+        ".claude/skills/rotate-room-chat/**",
         ".claude/agents/**",
         "?.claude/i18n/agents/**",
         "docs/agents/subagent-contract*.md",
@@ -388,12 +389,20 @@
       "run": "bash scripts/agents/test-worker-done.sh"
     },
     {
+      "name": "rotate-room-chat",
+      "when": [
+        ".claude/skills/rotate-room-chat/**"
+      ],
+      "run": "bash .claude/skills/rotate-room-chat/test-pending.sh && bash .claude/skills/rotate-room-chat/test-context.sh"
+    },
+    {
       "name": "install-coordinador",
       "when": [
         "scripts/agents/install-coordinador.sh",
         "scripts/agents/test-install-coordinador.sh",
         ".claude/skills/coordinador/**",
-        ".claude/skills/encargado/**"
+        ".claude/skills/encargado/**",
+        ".claude/skills/rotate-room-chat/**"
       ],
       "run": "bash scripts/agents/test-install-coordinador.sh"
     },
@@ -401,7 +410,8 @@
       "name": "install-encargado",
       "when": [
         "scripts/agents/install-encargado.sh",
-        "scripts/agents/test-install-encargado.sh"
+        "scripts/agents/test-install-encargado.sh",
+        ".claude/skills/rotate-room-chat/**"
       ],
       "run": "bash scripts/agents/test-install-encargado.sh"
     },

@@ -16,6 +16,7 @@
 #                          anything other than 0 or 2, the command is blocked (exit 2). The rest of the file is kept;
 #                          a hook it wrote before is replaced, not repeated.
 #   skills/encargado/      a copy of --root/.claude/skills/encargado (Orca links .claude/skills to skills/).
+#   skills/rotate-room-chat/  a copy of --root/.claude/skills/rotate-room-chat: how the bot rotates its room chat (#426).
 #   SOUL.md                a section between <!-- encargado:begin --> and <!-- encargado:end --> (project, checkout,
 #                          the skill, never merge). What was there is kept; the section is replaced, not repeated.
 #   coordinador.txt       only with --coordinador: the bot's name, one line.
@@ -27,7 +28,7 @@
 #
 # Exit: 0 installed (or dry run), 64 usage (not a bot home, not a main checkout), 65 the home's settings.json is
 # not a JSON object, or its SOUL.md is not a UTF-8 regular file or has the begin marker with no end marker after
-# it, 66 --root lacks the skill or guardrails.py (a --small project has no encargado), 73 something in the home
+# it, 66 --root lacks the skill, rotate-room-chat or guardrails.py (a --small project has no encargado), 73 something in the home
 # could not be written (what was there is put back).
 set -uo pipefail
 
@@ -41,7 +42,7 @@ while [ $# -gt 0 ]; do
     --project) [ $# -ge 2 ] && [ -n "$2" ] || usage "--project needs a name"; project=$2; shift 2 ;;
     --coordinador) [ $# -ge 2 ] && [ -n "$2" ] || usage "--coordinador needs the name of the bot"; coord=$2; shift 2 ;;
     --dry-run) dry=yes; shift ;;
-    -h|--help) sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) usage "unknown argument $1" ;;
   esac
 done
@@ -70,6 +71,9 @@ case "$project$root_abs" in *"<!-- encargado:"*) usage "--project and --root can
 if [ ! -f "$root_abs/.claude/skills/encargado/SKILL.md" ]; then
   echo "install-encargado.sh: $root_abs has no .claude/skills/encargado (a --small project does not install it)." >&2; exit 66
 fi
+if [ ! -f "$root_abs/.claude/skills/rotate-room-chat/SKILL.md" ]; then
+  echo "install-encargado.sh: $root_abs has no .claude/skills/rotate-room-chat: the bot could not rotate its room chat (#426)." >&2; exit 66
+fi
 if [ ! -f "$root_abs/scripts/agents/guardrails.py" ]; then
   echo "install-encargado.sh: $root_abs has no scripts/agents/guardrails.py: the bot would have no guardrails." >&2; exit 66
 fi
@@ -83,6 +87,8 @@ BEGIN, END = "<!-- encargado:begin -->", "<!-- encargado:end -->"
 settings = os.path.join(home, ".claude", "settings.json")
 skill_src = os.path.join(root, ".claude", "skills", "encargado")
 skill_dst = os.path.join(home, "skills", "encargado")
+rotate_src = os.path.join(root, ".claude", "skills", "rotate-room-chat")   # to rotate the room chat (#426)
+rotate_dst = os.path.join(home, "skills", "rotate-room-chat")
 soul = os.path.join(home, "SOUL.md")
 coord_file = os.path.join(home, "coordinador.txt")
 
@@ -170,6 +176,7 @@ if coord and os.path.lexists(coord_file) and (os.path.islink(coord_file) or not 
 if dry:
     print(f"Would write {settings}: the guardrails hook -> {os.path.join(root, 'scripts', 'agents', 'guardrails.py')}")
     print(f"Would copy {skill_src} to {skill_dst}")
+    print(f"Would copy {rotate_src} to {rotate_dst}")
     print(f"Would {'update' if update else 'add'} the encargado section of {soul}")
     if coord:
         print(f"Would write {coord_file}: {coord}")
@@ -222,6 +229,9 @@ try:
     skill_tmp = tempfile.mkdtemp(prefix=".encargado-", dir=os.path.dirname(skill_dst))
     made.append(skill_tmp)
     shutil.copytree(skill_src, os.path.join(skill_tmp, "encargado"), symlinks=True)
+    rotate_tmp = tempfile.mkdtemp(prefix=".encargado-", dir=os.path.dirname(rotate_dst))
+    made.append(rotate_tmp)
+    shutil.copytree(rotate_src, os.path.join(rotate_tmp, "rotate-room-chat"), symlinks=True)
     soul_tmp = temp_file(soul, soul_text)
     coord_tmp = temp_file(coord_file, coord + "\n") if coord else None
     coord_old = temp_file(coord_file, open(coord_file, encoding="utf-8").read()) if coord and os.path.exists(coord_file) else None
@@ -235,6 +245,12 @@ try:
         undo.append(lambda: os.rename(old_skill, skill_dst))
     os.rename(os.path.join(skill_tmp, "encargado"), skill_dst)
     undo.append(lambda: shutil.rmtree(skill_dst))
+    if os.path.lexists(rotate_dst):
+        old_rotate = os.path.join(rotate_tmp, "old")
+        os.rename(rotate_dst, old_rotate)
+        undo.append(lambda: os.rename(old_rotate, rotate_dst))
+    os.rename(os.path.join(rotate_tmp, "rotate-room-chat"), rotate_dst)
+    undo.append(lambda: shutil.rmtree(rotate_dst))
     if coord_tmp:
         os.replace(coord_tmp, coord_file)
         made.remove(coord_tmp)
@@ -250,6 +266,7 @@ cleanup()
 print(f"Installed the encargado of {project} in {home}:")
 print(f"  {settings}: guardrails hook -> {os.path.join(root, 'scripts', 'agents', 'guardrails.py')}")
 print(f"  {skill_dst}")
+print(f"  {rotate_dst}")
 print(f"  {soul}: encargado section")
 if coord:
     print(f"  {coord_file}: {coord}")
