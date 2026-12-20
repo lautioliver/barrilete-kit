@@ -99,7 +99,7 @@ JSON
 
 # Con --me: lista las preguntas y handoffs míos sin respuesta, y nada más.
 : >"$LOG"; tap_run out 0 python3 "$PENDING" --me "$YO"
-pend=${out%%answered only by its recipient*}   # la parte de los pendientes, antes de las contestadas por su destinatario
+pend=${out%%with a reply from its recipient*}   # la parte de los pendientes, antes de las contestadas por su destinatario
 grep -q msg_q1 <<<"$out"; tap_check $? "lista una pregunta sin respuesta"
 grep -q msg_h1 <<<"$out"; tap_check $? "lista un handoff sin respuesta"
 grep -q msg_q4 <<<"$out"; tap_check $? "un mensaje mío en el hilo no cuenta como respuesta"
@@ -126,8 +126,8 @@ grep -q 'dispatch:ctx_1 is a worker' <<<"$out"; tap_check $? "una pregunta a un 
 
 # Una pregunta cuyo hilo solo tiene respuestas del destinatario puede tener un acuse («sigo esperando…») y no el
 # resultado: va aparte, con la última respuesta, para que el chat viejo decida. Si contestó otro, no va.
-acked=${out#*answered only by its recipient}
-[[ $out == *"answered only by its recipient"* ]]; tap_check $? "separa las contestadas solo por su destinatario"
+acked=${out#*with a reply from its recipient}
+[[ $out == *"with a reply from its recipient"* ]]; tap_check $? "separa las contestadas solo por su destinatario"
 grep -q msg_qa <<<"$acked"; tap_check $? "lista aparte una pregunta con solo un acuse del destinatario"
 [[ $pend != *msg_qa* ]]; tap_check $? "una pregunta con acuse no va entre las pendientes"
 grep -qF 'Sigo esperando el sí de la persona.' <<<"$acked"; tap_check $? "muestra la última respuesta del destinatario"
@@ -178,8 +178,8 @@ grep -q msg_q1 <<<"$out"; tap_check $? "sin --me usa el chat self de orca bot ch
 tap_run out 0 python3 "$PENDING" --me "$YO" --json
 grep -q '"id": "msg_q1"' <<<"$out"; tap_check $? "--json trae el id de cada pendiente"
 json=$out
-tap_run out 0 python3 -c 'import json,sys; d=json.load(sys.stdin); print(" ".join(a["id"]+"="+a["last_reply"]["id"]+"/"+str(a.get("other_replies"))+"/"+str(a.get("to_bot")) for a in d.get("answered_by_recipient", [])))' <<<"$json"
-grep -q 'msg_qa=msg_ra/' <<<"$out"; tap_check $? "--json trae la última respuesta de cada contestada por su destinatario"
+tap_run out 0 python3 -c 'import json,sys; d=json.load(sys.stdin); print(" ".join(a["id"]+"="+a["last_reply"]["id"]+"/"+str(a["other_replies"])+"/"+str(a["to_bot"]) for a in d.get("answered_by_recipient", [])))' <<<"$json"
+grep -q 'msg_qa=msg_ra/0/' <<<"$out"; tap_check $? "--json trae la última respuesta de cada contestada por su destinatario"
 grep -q 'msg_qj=msg_rj/1/' <<<"$out"; tap_check $? "--json trae cuántas respuestas hay de otros"
 grep -q 'msg_qg=msg_rg/0/Reviewer barrilete' <<<"$out"; tap_check $? "--json trae el bot de una pregunta por un run con acuse"
 

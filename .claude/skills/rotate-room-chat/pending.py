@@ -9,7 +9,7 @@ Usage: pending.py [--me <handle>] [--limit <n>] [--json]
   --timeout  seconds to wait for each orca call (default 30); after that it ends with 69.
   --json   one JSON object: {"me", "pending": [{id, type, to, to_kind, to_bot, to_chat, to_chat_closed, subject, body,
            created_at, notices}], "answered_by_recipient": [{id, type, to, to_kind, to_bot, to_chat, to_chat_closed,
-           subject, created_at, last_reply: {id, from, created_at, body}}], "warning"}
+           subject, created_at, last_reply: {id, from, created_at, body}, other_replies}], "warning"}
 
 It reads `orca orchestration inbox --json --full` (every mailbox on this Orca). A message is pending when this chat sent
 it as a question or a handoff and nobody else answered in its thread (a message with thread_id equal to its id, or a
@@ -17,9 +17,11 @@ payload whose requestId is its id). Two things in that thread are not replies: a
 Orca's own notice, which comes from a run: with no payload and says «without answering» (e.g. «<bot> ended its turn
 without answering your question», «<bot> stopped without answering»): the question stays pending and the notice is
 printed with it.
-A question whose thread only has replies from its recipient (its chat, or another room chat of the same bot, which
-rotated too) is listed apart, with the last reply: Orca cannot tell an
-answer from an acknowledgement («sigo esperando…»), so the old chat reads it and decides whether a result is still due.
+A question whose thread has at least one reply from its recipient (its chat, another room chat of the same bot, which
+rotated too, or, for one sent to a run:, any bot that replied: its room chat or the bot in botAnswer.from) is listed
+apart, with the recipient's last reply and how many others wrote: Orca cannot tell an answer from an acknowledgement
+(«sigo esperando…»), so the old chat reads it and decides whether a result is still due. Only replies from others: it
+is not listed.
 How it is sent again depends on the recipient (to_handle):
   orca_session_id:<chat>  a bot's chat: it finds the bot in `orca bot list` and `orca bot chats --bot <name> --all`.
   run:<id>                a bot reached through a room or run (Orca stores a `--to bot:<name>` like this and does not
@@ -158,18 +160,40 @@ def main():
             for c in chats_of(name):
                 where[PREFIX + str(c.get("id"))] = (name, str(c.get("id")), bool(c.get("closed")))
 
-    def from_recipient(r, m):
-        """r comes from m's recipient: its same handle, or another room chat of the same bot (it rotated too)."""
-        bot = where.get(str(m.get("to_handle") or ""), (None,))[0]
-        return r.get("from_handle") == m.get("to_handle") or (
-            bot is not None and where.get(str(r.get("from_handle") or ""), (None,))[0] == bot)
+    def bot_of(r):
+        """The bot a reply comes from: its chat in `bot chats`, or the bot Orca names in its payload (botAnswer.from)."""
+        bot = where.get(str(r.get("from_handle") or ""), (None,))[0]
+        if bot is None:
+            answer = (parsed(r.get("payload")) or {}).get("botAnswer")
+            name = answer.get("from") if isinstance(answer, dict) else None
+            bot = name if isinstance(name, str) and name else None
+        return bot
 
-    # Only replies from its recipient: an answer or an acknowledgement, Orca does not say which.
-    by_recipient = [m for m in replied if all(from_recipient(r, m) for r in replies[m.get("id")])]
+    def recipient_bots(m):
+        """The bots that may be m's recipient. A chat's: its bot. A run:'s: Orca does not record it, so any bot that
+        replied in its thread (its answer comes from the bot's room chat, with botAnswer.from)."""
+        to = str(m.get("to_handle") or "")
+        if to in where:
+            return {where[to][0]}
+        if to.startswith("run:"):
+            return {b for b in map(bot_of, replies.get(m.get("id"), [])) if b}
+        return set()
+
+    def from_recipient(r, m):
+        """r comes from m's recipient: its same handle, or a chat of the same bot (another room chat, if it rotated
+        too; the bot's room chat, for a question sent through a run:)."""
+        return r.get("from_handle") == m.get("to_handle") or bot_of(r) in recipient_bots(m)
+
+    # Any reply from its recipient: an answer or an acknowledgement, Orca does not say which. With «any» and not «all»,
+    # an acknowledgement does not get lost because someone else also wrote in the thread: the old chat reads it.
+    by_recipient = [m for m in replied if any(from_recipient(r, m) for r in replies[m.get("id")])]
 
     def recipient(m):
         to = str(m.get("to_handle") or "")
         bot, chat, closed = where.get(to, (None, None, None))
+        bots = recipient_bots(m)
+        if bot is None and len(bots) == 1:
+            bot = next(iter(bots))   # a run: answered by one bot: that bot (the old chat no longer has to guess it)
         kind = ("chat" if to.startswith(PREFIX) else "run" if to.startswith("run:") else
                 "worker" if to.startswith("dispatch:") else "other")
         return {"id": m.get("id"), "type": m.get("type"), "to": to, "to_kind": kind, "to_bot": bot, "to_chat": chat,
@@ -179,10 +203,12 @@ def main():
             "notices": notices.get(m.get("id"), [])} for m in pending]
     acked = []
     for m in by_recipient:
-        last = max(replies[m.get("id")], key=lambda r: str(r.get("created_at") or ""))
+        own = [r for r in replies[m.get("id")] if from_recipient(r, m)]
+        last = max(own, key=lambda r: str(r.get("created_at") or ""))
         acked.append({**recipient(m), "created_at": m.get("created_at"),
                       "last_reply": {"id": last.get("id"), "from": last.get("from_handle"),
-                                     "created_at": last.get("created_at"), "body": last.get("body") or ""}})
+                                     "created_at": last.get("created_at"), "body": last.get("body") or ""},
+                      "other_replies": len(replies[m.get("id")]) - len(own)})
     full = len(msgs) >= a.limit
     warn = (f"The mailbox filled --limit {a.limit}: older pending messages may be missing; run it again with a higher --limit."
             if full else None)
@@ -219,7 +245,7 @@ def main():
             for line in p["body"].splitlines() or [""]:
                 print(f"    {line}")
         if acked:
-            print(f"\n{len(acked)} answered only by its recipient: read the last reply. If it is an acknowledgement"
+            print(f"\n{len(acked)} with a reply from its recipient: read its last reply. If it is an acknowledgement"
                   f" («sigo esperando…») and a result is still due, the new chat waits for it or sends it again:")
         for p in acked:
             r = p["last_reply"]
@@ -231,6 +257,8 @@ def main():
                 print(f"    {line}")
             if len(lines) > REPLY_LINES:
                 print(f"    … ({len(lines) - REPLY_LINES} more lines; --json has it whole)")
+            if p["other_replies"]:
+                print(f"  and {p['other_replies']} more from others in its thread: read them too.")
         if warn:
             print(f"\n{warn}")
     return 0
