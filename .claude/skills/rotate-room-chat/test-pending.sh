@@ -124,10 +124,11 @@ grep -qF -- '--to "bot:<name>"' <<<"$out"; tap_check $? "una pregunta por un run
 [[ $out != *"run:run_R is not a chat of any bot"* ]]; tap_check $? "una pregunta por un run no se da por perdida"
 grep -q 'dispatch:ctx_1 is a worker' <<<"$out"; tap_check $? "una pregunta a un worker se lo dice a la persona"
 
-# Una pregunta cuyo hilo solo tiene respuestas del destinatario puede tener un acuse («sigo esperando…») y no el
-# resultado: va aparte, con la última respuesta, para que el chat viejo decida. Si contestó otro, no va.
+# Una pregunta con alguna respuesta de su destinatario (regla «any») puede tener un acuse («sigo esperando…») y no el
+# resultado: va aparte, con la última respuesta del destinatario, para que el chat viejo decida. Si solo contestó otro,
+# no va (salvo por un run:, donde cualquier bot que conteste cuenta como destinatario).
 acked=${out#*with a reply from its recipient}
-[[ $out == *"with a reply from its recipient"* ]]; tap_check $? "separa las contestadas solo por su destinatario"
+[[ $out == *"with a reply from its recipient"* ]]; tap_check $? "separa las que tienen alguna respuesta de su destinatario"
 grep -q msg_qa <<<"$acked"; tap_check $? "lista aparte una pregunta con solo un acuse del destinatario"
 [[ $pend != *msg_qa* ]]; tap_check $? "una pregunta con acuse no va entre las pendientes"
 grep -qF 'Sigo esperando el sí de la persona.' <<<"$acked"; tap_check $? "muestra la última respuesta del destinatario"
@@ -140,6 +141,7 @@ grep -q msg_qd <<<"$acked"; tap_check $? "una respuesta desde otro chat de sala 
 # llega desde su chat de sala, con botAnswer.from, no desde el run:. Va aparte, con el bot que la contestó.
 grep -q msg_qf <<<"$acked"; tap_check $? "una pregunta por un run con un acuse desde el chat del bot va aparte"
 grep -q 'msg_qf .*to Implementer barrilete' <<<"$acked"; tap_check $? "una pregunta por un run con acuse dice qué bot la contestó"
+grep -qF "Orca's notice: Implementer barrilete ended its turn without answering" <<<"$acked"; tap_check $? "una contestada por su destinatario muestra también el aviso de Orca de su hilo"
 grep -q msg_qg <<<"$acked"; tap_check $? "una pregunta por un run con un acuse de un chat que no está en bot chats va aparte (botAnswer.from)"
 grep -q msg_qh <<<"$acked"; tap_check $? "una pregunta por un run con un acuse sin payload desde el chat de un bot va aparte"
 grep -q msg_q9 <<<"$acked"; tap_check $? "una pregunta por un run con una respuesta desde el mismo run va aparte"
@@ -157,12 +159,16 @@ if [ -f "$SK/SKILL.es.md" ]; then
   grep -qF "Una con acuse que el item de la rotación marca como esperada" "$SK/SKILL.es.md"; tap_check $? "skill: el chat nuevo espera el resultado de una con acuse (es)"
   grep -qF "any reply from its recipient" "$SK/SKILL.md"; tap_check $? "skill: anota la regla any (en)"
   grep -qF "alguna respuesta de su destinatario" "$SK/SKILL.es.md"; tap_check $? "skill: anota la regla any (es)"
+  grep -qF "check that it is the bot you asked" "$SK/SKILL.md"; tap_check $? "skill: el chat nuevo comprueba el bot de una por un run (en)"
+  grep -qF "comprobá que sea el bot al que le preguntaste" "$SK/SKILL.es.md"; tap_check $? "skill: el chat nuevo comprueba el bot de una por un run (es)"
 else
   for c in "skill: el chat viejo lee la última respuesta de las contestadas por su destinatario (en)" \
            "skill: el chat viejo lee la última respuesta de las contestadas por su destinatario (es)" \
            "skill: el chat nuevo espera el resultado de una con acuse (en)" \
            "skill: el chat nuevo espera el resultado de una con acuse (es)" \
-           "skill: anota la regla any (en)" "skill: anota la regla any (es)"; do
+           "skill: anota la regla any (en)" "skill: anota la regla any (es)" \
+           "skill: el chat nuevo comprueba el bot de una por un run (en)" \
+           "skill: el chat nuevo comprueba el bot de una por un run (es)"; do
     tap_skip "$c" "no existe SKILL.es.md de rotate-room-chat en este proyecto (un solo idioma)"
   done
 fi
@@ -182,6 +188,8 @@ tap_run out 0 python3 -c 'import json,sys; d=json.load(sys.stdin); print(" ".joi
 grep -q 'msg_qa=msg_ra/0/' <<<"$out"; tap_check $? "--json trae la última respuesta de cada contestada por su destinatario"
 grep -q 'msg_qj=msg_rj/1/' <<<"$out"; tap_check $? "--json trae cuántas respuestas hay de otros"
 grep -q 'msg_qg=msg_rg/0/Reviewer barrilete' <<<"$out"; tap_check $? "--json trae el bot de una pregunta por un run con acuse"
+tap_run out 0 python3 -c 'import json,sys; d=json.load(sys.stdin); print(" ".join(a["id"]+"="+str(len(a.get("notices", []))) for a in d["answered_by_recipient"]))' <<<"$json"
+grep -q 'msg_qf=1' <<<"$out"; tap_check $? "--json trae los avisos de Orca de una contestada por su destinatario"
 
 # Si el buzón llega al --limit puede haber más viejos: lo avisa.
 tap_run out 0 python3 "$PENDING" --me "$YO" --limit 39
