@@ -35,9 +35,10 @@ REV=orca_session_id:bot-group-member-REV
 IMP=orca_session_id:bot-group-member-IMP
 
 # El buzón: q1 (pregunta) y h1 (handoff) sin respuesta; q2 con respuesta por thread_id; q3 con respuesta por requestId;
-# s1 es un status; o1 es una pregunta de otro; q4 tiene un mensaje mío en su hilo, que no es una respuesta.
+# s1 es un status; o1 es una pregunta de otro; q4 tiene un mensaje mío en su hilo, que no es una respuesta. Las
+# respuestas de q2, q3, q6, q9 y qa son del destinatario: van aparte, no como pendientes.
 cat >"$FAKE/inbox.json" <<JSON
-{"ok": true, "result": {"count": 9, "messages": [
+{"ok": true, "result": {"count": 25, "messages": [
  {"id": "msg_q1", "from_handle": "$YO", "to_handle": "$REV", "type": "question", "subject": "Review del PR 9", "body": "Mirá el PR 9.", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:00:00Z"},
  {"id": "msg_h1", "from_handle": "$YO", "to_handle": "$IMP", "type": "handoff", "subject": "Implementá el 8", "body": "Te paso el 8.", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:01:00Z"},
  {"id": "msg_q2", "from_handle": "$YO", "to_handle": "$REV", "type": "question", "subject": "Ya contestada", "body": "x", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:02:00Z"},
@@ -53,7 +54,16 @@ cat >"$FAKE/inbox.json" <<JSON
  {"id": "msg_q6", "from_handle": "$YO", "to_handle": "run:run_R", "type": "question", "subject": "Contestada desde un run", "body": "x", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:12:00Z"},
  {"id": "msg_r6", "from_handle": "run:run_R", "to_handle": "$YO", "type": "status", "subject": "Re: Contestada desde un run", "body": "sí", "thread_id": "msg_q6", "payload": "{\"requestId\":\"msg_q6\",\"botAnswer\":{\"from\":\"Reviewer barrilete\"}}", "created_at": "2026-12-19T10:13:00Z"},
  {"id": "msg_q7", "from_handle": "$YO", "to_handle": "run:run_R", "type": "question", "subject": "A un bot por la sala", "body": "x", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:14:00Z"},
- {"id": "msg_q8", "from_handle": "$YO", "to_handle": "dispatch:ctx_1", "type": "question", "subject": "A un worker", "body": "x", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:15:00Z"}
+ {"id": "msg_q8", "from_handle": "$YO", "to_handle": "dispatch:ctx_1", "type": "question", "subject": "A un worker", "body": "x", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:15:00Z"},
+ {"id": "msg_q9", "from_handle": "$YO", "to_handle": "run:run_S", "type": "question", "subject": "Contestada desde un run sin payload", "body": "x", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:16:00Z"},
+ {"id": "msg_r9", "from_handle": "run:run_S", "to_handle": "$YO", "type": "status", "subject": "Re: Contestada desde un run sin payload", "body": "hecho", "thread_id": "msg_q9", "payload": null, "created_at": "2026-12-19T10:17:00Z"},
+ {"id": "msg_qa", "from_handle": "$YO", "to_handle": "$IMP", "type": "question", "subject": "Con acuse del destinatario", "body": "x", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:18:00Z"},
+ {"id": "msg_ra0", "from_handle": "$IMP", "to_handle": "$YO", "type": "status", "subject": "Re: Con acuse", "body": "Recibido, lo miro.", "thread_id": "msg_qa", "payload": null, "created_at": "2026-12-19T10:18:30Z"},
+ {"id": "msg_ra", "from_handle": "$IMP", "to_handle": "$YO", "type": "status", "subject": "Re: Con acuse", "body": "Sigo esperando el sí de la persona.\nCuando llegue, lanzo el worker.", "thread_id": null, "payload": "{\"requestId\":\"msg_qa\",\"botAnswer\":{\"from\":\"Implementer barrilete\"}}", "created_at": "2026-12-19T10:19:00Z"},
+ {"id": "msg_qb", "from_handle": "$YO", "to_handle": "$IMP", "type": "question", "subject": "Contestada por un tercero", "body": "x", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:20:00Z"},
+ {"id": "msg_rb", "from_handle": "$REV", "to_handle": "$YO", "type": "status", "subject": "Re: Contestada por un tercero", "body": "lo vi yo", "thread_id": "msg_qb", "payload": null, "created_at": "2026-12-19T10:21:00Z"},
+ {"id": "msg_qc", "from_handle": "$YO", "to_handle": "run:run_T", "type": "question", "subject": "Parada sin contestar", "body": "x", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:22:00Z"},
+ {"id": "msg_nc", "from_handle": "run:run_T", "to_handle": "$YO", "type": "status", "subject": "Re: Parada sin contestar", "body": "Reviewer barrilete stopped without answering.", "thread_id": "msg_qc", "payload": null, "created_at": "2026-12-19T10:23:00Z"}
 ]}}
 JSON
 cat >"$FAKE/chats-self.json" <<'JSON'
@@ -74,11 +84,12 @@ JSON
 
 # Con --me: lista las preguntas y handoffs míos sin respuesta, y nada más.
 : >"$LOG"; tap_run out 0 python3 "$PENDING" --me "$YO"
+pend=${out%%answered only by its recipient*}   # la parte de los pendientes, antes de las contestadas por su destinatario
 grep -q msg_q1 <<<"$out"; tap_check $? "lista una pregunta sin respuesta"
 grep -q msg_h1 <<<"$out"; tap_check $? "lista un handoff sin respuesta"
 grep -q msg_q4 <<<"$out"; tap_check $? "un mensaje mío en el hilo no cuenta como respuesta"
-[[ $out != *msg_q2* ]]; tap_check $? "no lista una pregunta respondida por thread_id"
-[[ $out != *msg_q3* ]]; tap_check $? "no lista una pregunta respondida por requestId"
+[[ $pend != *msg_q2* ]]; tap_check $? "no lista una pregunta respondida por thread_id"
+[[ $pend != *msg_q3* ]]; tap_check $? "no lista una pregunta respondida por requestId"
 [[ $out != *msg_s1* ]]; tap_check $? "no lista un status"
 [[ $out != *msg_o1* ]]; tap_check $? "no lista una pregunta de otro chat"
 grep -qF 'Review del PR 9' <<<"$out"; tap_check $? "muestra el subject"
@@ -91,12 +102,32 @@ grep -qx -- --json "$LOG"; tap_check $? "lee el buzón en JSON"
 # muestra el aviso. Una respuesta de un run: con payload (requestId) sí cuenta.
 grep -q msg_q5 <<<"$out"; tap_check $? "un aviso de Orca sin payload no cuenta como respuesta"
 grep -q 'ended its turn without answering' <<<"$out"; tap_check $? "muestra el aviso de Orca de la pregunta"
-[[ $out != *msg_q6* ]]; tap_check $? "una respuesta de un run con requestId cuenta"
+[[ $pend != *msg_q6* ]]; tap_check $? "una respuesta de un run con requestId cuenta"
 # Una pregunta a un bot por la sala (to run:<id>, como guarda Orca un --to bot:<nombre>) se reenvía al bot, no se descarta.
 grep -q msg_q7 <<<"$out"; tap_check $? "lista una pregunta mandada por un run"
 grep -qF -- '--to "bot:<name>"' <<<"$out"; tap_check $? "una pregunta por un run se reenvía con --to bot:<nombre>"
 [[ $out != *"run:run_R is not a chat of any bot"* ]]; tap_check $? "una pregunta por un run no se da por perdida"
 grep -q 'dispatch:ctx_1 is a worker' <<<"$out"; tap_check $? "una pregunta a un worker se lo dice a la persona"
+
+# Una pregunta cuyo hilo solo tiene respuestas del destinatario puede tener un acuse («sigo esperando…») y no el
+# resultado: va aparte, con la última respuesta, para que el chat viejo decida. Si contestó otro, no va.
+acked=${out#*answered only by its recipient}
+[[ $out == *"answered only by its recipient"* ]]; tap_check $? "separa las contestadas solo por su destinatario"
+grep -q msg_qa <<<"$acked"; tap_check $? "lista aparte una pregunta con solo un acuse del destinatario"
+[[ $pend != *msg_qa* ]]; tap_check $? "una pregunta con acuse no va entre las pendientes"
+grep -qF 'Sigo esperando el sí de la persona.' <<<"$acked"; tap_check $? "muestra la última respuesta del destinatario"
+[[ $acked != *"Recibido, lo miro."* ]]; tap_check $? "muestra solo la última respuesta, no la primera"
+grep -q msg_q2 <<<"$acked"; tap_check $? "una respuesta por thread_id del destinatario también va aparte"
+[[ $out != *msg_qb* ]]; tap_check $? "una pregunta contestada por otro no se lista"
+# La skill dice qué hacer con ellas en el chat viejo (paso 1.3) y en el nuevo.
+SK="$RAIZ/.claude/skills/rotate-room-chat"
+grep -qF "if the last reply is an acknowledgement" "$SK/SKILL.md"; tap_check $? "skill: el chat viejo lee la última respuesta de las contestadas por su destinatario (en)"
+grep -qF "si la última respuesta es un acuse" "$SK/SKILL.es.md"; tap_check $? "skill: el chat viejo lee la última respuesta de las contestadas por su destinatario (es)"
+grep -qF "An acknowledged one the rotation item says you are still waiting on" "$SK/SKILL.md"; tap_check $? "skill: el chat nuevo espera el resultado de una con acuse (en)"
+grep -qF "Una con acuse que el item de la rotación marca como esperada" "$SK/SKILL.es.md"; tap_check $? "skill: el chat nuevo espera el resultado de una con acuse (es)"
+# El aviso de Orca se reconoce también por el texto: un run sin payload que contesta otra cosa es una respuesta.
+[[ $pend != *msg_q9* ]]; tap_check $? "una respuesta de un run sin payload y sin el aviso cuenta"
+grep -q msg_qc <<<"$pend"; tap_check $? "el aviso «stopped without answering» no cuenta como respuesta"
 
 # Sin --me: toma el chat propio (self) de orca bot chats.
 : >"$LOG"; tap_run out 0 python3 "$PENDING"
@@ -105,9 +136,11 @@ grep -q msg_q1 <<<"$out"; tap_check $? "sin --me usa el chat self de orca bot ch
 # --json: lo mismo, para leerlo con otra herramienta.
 tap_run out 0 python3 "$PENDING" --me "$YO" --json
 grep -q '"id": "msg_q1"' <<<"$out"; tap_check $? "--json trae el id de cada pendiente"
+tap_run out 0 python3 -c 'import json,sys; d=json.load(sys.stdin); print(" ".join(a["id"]+"="+a["last_reply"]["id"] for a in d.get("answered_by_recipient", [])))' <<<"$out"
+grep -q 'msg_qa=msg_ra' <<<"$out"; tap_check $? "--json trae la última respuesta de cada contestada por su destinatario"
 
 # Si el buzón llega al --limit puede haber más viejos: lo avisa.
-tap_run out 0 python3 "$PENDING" --me "$YO" --limit 9
+tap_run out 0 python3 "$PENDING" --me "$YO" --limit 25
 grep -q -- '--limit' <<<"$out"; tap_check $? "avisa cuando el buzón llega al límite"
 
 # Si orca falla, termina con 69 y no dice que no hay pendientes.

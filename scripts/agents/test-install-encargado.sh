@@ -164,6 +164,32 @@ tap_run out 66 "$INST" --home "$CASA_SR" --root "$REPO4" --project demo
 [ "$TAP_RC" = 66 ]; tap_check $? "checkout sin rotate-room-chat: termina con 66" "status $TAP_RC: $out"
 [ ! -e "$CASA_SR/.claude/settings.json" ]; tap_check $? "checkout sin rotate-room-chat: no escribe settings.json"
 
+# Un paso posterior que falla (#426): con una rotate-room-chat ya instalada, si no se puede poner SOUL.md en su lugar,
+# vuelve la versión anterior y no queda la nueva. El falso es un sitecustomize en PYTHONPATH que hace fallar el
+# os.replace sobre SOUL.md; el instalador no toca nada fuera de $TMP (git solo corre sobre los checkouts falsos).
+mkdir -p "$TMP/falla-soul"
+cat >"$TMP/falla-soul/sitecustomize.py" <<'PY'
+import os
+_replace = os.replace
+def replace(src, dst, *a, **k):
+    if os.path.basename(str(dst)) == "SOUL.md":
+        raise PermissionError(1, "falso: SOUL.md no se puede reemplazar", str(dst))
+    return _replace(src, dst, *a, **k)
+os.replace = replace
+PY
+CASA_FS="$TMP/casa-falla-soul"
+nueva_casa "$CASA_FS"
+mkdir -p "$CASA_FS/skills/rotate-room-chat"
+printf 'vieja\n' >"$CASA_FS/skills/rotate-room-chat/SKILL.md"
+cp "$CASA_FS/SOUL.md" "$TMP/soul-falla-antes"
+tap_run out 73 env PYTHONPATH="$TMP/falla-soul" "$INST" --home "$CASA_FS" --root "$REPO" --project demo
+[ "$TAP_RC" = 73 ]; tap_check $? "falla un paso posterior: termina con 73" "status $TAP_RC: $out"
+[ -f "$CASA_FS/skills/rotate-room-chat/SKILL.md" ] && grep -qx vieja "$CASA_FS/skills/rotate-room-chat/SKILL.md"; tap_check $? "falla un paso posterior: vuelve la rotate-room-chat anterior"
+[ ! -e "$CASA_FS/skills/rotate-room-chat/pending.py" ]; tap_check $? "falla un paso posterior: no queda la rotate-room-chat nueva"
+[ -z "$(find "$CASA_FS/skills" -maxdepth 1 -name '.encargado-*')" ]; tap_check $? "falla un paso posterior: no deja carpetas temporales"
+[ ! -e "$CASA_FS/.claude/settings.json" ]; tap_check $? "falla un paso posterior: saca el settings.json que escribió"
+cmp -s "$TMP/soul-falla-antes" "$CASA_FS/SOUL.md"; tap_check $? "falla un paso posterior: no toca SOUL.md"
+
 # El hook que quedó en la casa, corrido como lo corre Claude Code (con el JSON del comando por stdin), desde la casa.
 # guardrails.py del checkout falso no tiene learning.py al lado: no deja eventos fuera del tmp.
 tap_run out 0 python3 "$TMP/hooks.py" "$CASA/.claude/settings.json"

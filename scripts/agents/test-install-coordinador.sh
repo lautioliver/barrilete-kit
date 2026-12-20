@@ -252,6 +252,32 @@ tap_run out 66 "$KIT4/scripts/agents/install-coordinador.sh" --home "$C8R" --pro
 [ "$TAP_RC" = 66 ]; tap_check $? "kit sin rotate-room-chat: termina con 66" "status $TAP_RC: $out"
 [ ! -e "$C8R/.claude/settings.json" ]; tap_check $? "kit sin rotate-room-chat: no escribe settings.json"
 
+# Un paso posterior que falla (#426): con una rotate-room-chat ya instalada, si no se puede poner SOUL.md en su lugar,
+# vuelve la versión anterior y no queda la nueva. El falso es un sitecustomize en PYTHONPATH que hace fallar el
+# os.replace sobre SOUL.md; el instalador no toca nada fuera de $TMP (git solo corre sobre los checkouts falsos).
+mkdir -p "$TMP/falla-soul"
+cat >"$TMP/falla-soul/sitecustomize.py" <<'PY'
+import os
+_replace = os.replace
+def replace(src, dst, *a, **k):
+    if os.path.basename(str(dst)) == "SOUL.md":
+        raise PermissionError(1, "falso: SOUL.md no se puede reemplazar", str(dst))
+    return _replace(src, dst, *a, **k)
+os.replace = replace
+PY
+C_FS="$TMP/casa-falla-soul"
+nueva_casa "$C_FS"
+mkdir -p "$C_FS/skills/rotate-room-chat"
+printf 'vieja\n' >"$C_FS/skills/rotate-room-chat/SKILL.md"
+cp "$C_FS/SOUL.md" "$TMP/soul-falla-antes"
+tap_run out 73 env PYTHONPATH="$TMP/falla-soul" "$INST" --home "$C_FS" --project poncho --repo acme/web --checkout "$TMP/web" --encargado "Encargado web"
+[ "$TAP_RC" = 73 ]; tap_check $? "falla un paso posterior: termina con 73" "status $TAP_RC: $out"
+[ -f "$C_FS/skills/rotate-room-chat/SKILL.md" ] && grep -qx vieja "$C_FS/skills/rotate-room-chat/SKILL.md"; tap_check $? "falla un paso posterior: vuelve la rotate-room-chat anterior"
+[ ! -e "$C_FS/skills/rotate-room-chat/pending.py" ]; tap_check $? "falla un paso posterior: no queda la rotate-room-chat nueva"
+[ -z "$(find "$C_FS/skills" -maxdepth 1 -name '.coordinador-*')" ]; tap_check $? "falla un paso posterior: no deja carpetas temporales"
+[ ! -e "$C_FS/.claude/settings.json" ]; tap_check $? "falla un paso posterior: saca el settings.json que escribió"
+cmp -s "$TMP/soul-falla-antes" "$C_FS/SOUL.md"; tap_check $? "falla un paso posterior: no toca SOUL.md"
+
 # --- --dry-run muestra qué haría y no escribe nada.
 C9="$TMP/casa-dry"
 nueva_casa "$C9"

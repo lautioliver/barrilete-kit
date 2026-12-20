@@ -147,6 +147,14 @@ python3 "$TMP/sql.py" "$TMP/sin-dir.db" "$TMP/sin-dir.sql"
 tap_run out 65 python3 "$CONTEXT" --db "$TMP/sin-dir.db"
 [ "$TAP_RC" = 65 ]; tap_check $? "registro sin launchDirectory: termina con 65"
 
+# Un registro sin providerHandleChain también: no se toma como un chat que no corrió todavía.
+printf '%s\n' "UPDATE agent_session_records SET record_json = json_remove(record_json, '\$.providerHandleChain') WHERE session_id = 'bot-group-member-R1';" >"$TMP/sin-cadena.sql"
+cp "$DB" "$TMP/sin-cadena.db"
+python3 "$TMP/sql.py" "$TMP/sin-cadena.db" "$TMP/sin-cadena.sql"
+tap_run out 65 python3 "$CONTEXT" --db "$TMP/sin-cadena.db"
+[ "$TAP_RC" = 65 ]; tap_check $? "registro sin providerHandleChain: termina con 65"
+grep -q 'providerHandleChain' <<<"$out"; tap_check $? "registro sin providerHandleChain: dice qué falta"
+
 # Sin la base: 66, y no la crea.
 tap_run out 66 python3 "$CONTEXT" --db "$TMP/no-existe.db"
 [ "$TAP_RC" = 66 ]; tap_check $? "sin la base termina con 66"
