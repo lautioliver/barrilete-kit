@@ -9,19 +9,20 @@ Usage: pending.py [--me <handle>] [--limit <n>] [--json]
   --timeout  seconds to wait for each orca call (default 30); after that it ends with 69.
   --json   one JSON object: {"me", "pending": [{id, type, to, to_kind, to_bot, to_chat, to_chat_closed, subject, body,
            created_at, notices}], "answered_by_recipient": [{id, type, to, to_kind, to_bot, to_chat, to_chat_closed,
-           subject, created_at, last_reply: {id, from, created_at, body}, other_replies}], "warning"}
+           subject, created_at, last_reply: {id, from, created_at, body}, other_replies, notices}], "warning"}
 
 It reads `orca orchestration inbox --json --full` (every mailbox on this Orca). A message is pending when this chat sent
 it as a question or a handoff and nobody else answered in its thread (a message with thread_id equal to its id, or a
 payload whose requestId is its id). Two things in that thread are not replies: a message of this chat (a reminder), and
 Orca's own notice, which comes from a run: with no payload and says «without answering» (e.g. «<bot> ended its turn
 without answering your question», «<bot> stopped without answering»): the question stays pending and the notice is
-printed with it.
+printed with it (also with one listed apart, below).
 A question whose thread has at least one reply from its recipient (its chat, another room chat of the same bot, which
 rotated too, or, for one sent to a run:, any bot that replied: its room chat or the bot in botAnswer.from) is listed
 apart, with the recipient's last reply and how many others wrote: Orca cannot tell an answer from an acknowledgement
 («sigo esperando…»), so the old chat reads it and decides whether a result is still due. Only replies from others: it
-is not listed.
+is not listed, except for one sent to a run:, where Orca does not record the recipient and any bot that replied counts
+as it (the new chat checks it is the bot it asked).
 How it is sent again depends on the recipient (to_handle):
   orca_session_id:<chat>  a bot's chat: it finds the bot in `orca bot list` and `orca bot chats --bot <name> --all`.
   run:<id>                a bot reached through a room or run (Orca stores a `--to bot:<name>` like this and does not
@@ -208,7 +209,8 @@ def main():
         acked.append({**recipient(m), "created_at": m.get("created_at"),
                       "last_reply": {"id": last.get("id"), "from": last.get("from_handle"),
                                      "created_at": last.get("created_at"), "body": last.get("body") or ""},
-                      "other_replies": len(replies[m.get("id")]) - len(own)})
+                      "other_replies": len(replies[m.get("id")]) - len(own),
+                      "notices": notices.get(m.get("id"), [])})
     full = len(msgs) >= a.limit
     warn = (f"The mailbox filled --limit {a.limit}: older pending messages may be missing; run it again with a higher --limit."
             if full else None)
@@ -259,6 +261,8 @@ def main():
                 print(f"    … ({len(lines) - REPLY_LINES} more lines; --json has it whole)")
             if p["other_replies"]:
                 print(f"  and {p['other_replies']} more from others in its thread: read them too.")
+            for n in p["notices"]:
+                print(f"  Orca's notice: {n}")
         if warn:
             print(f"\n{warn}")
     return 0
