@@ -33,12 +33,13 @@ unset FAKE_INBOX_RC FAKE_SLEEP ORCA_CLI_COMMAND
 YO=orca_session_id:bot-group-member-OLD
 REV=orca_session_id:bot-group-member-REV
 IMP=orca_session_id:bot-group-member-IMP
+REV2=orca_session_id:bot-group-member-REV2
 
 # El buzón: q1 (pregunta) y h1 (handoff) sin respuesta; q2 con respuesta por thread_id; q3 con respuesta por requestId;
 # s1 es un status; o1 es una pregunta de otro; q4 tiene un mensaje mío en su hilo, que no es una respuesta. Las
 # respuestas de q2, q3, q6, q9 y qa son del destinatario: van aparte, no como pendientes.
 cat >"$FAKE/inbox.json" <<JSON
-{"ok": true, "result": {"count": 25, "messages": [
+{"ok": true, "result": {"count": 29, "messages": [
  {"id": "msg_q1", "from_handle": "$YO", "to_handle": "$REV", "type": "question", "subject": "Review del PR 9", "body": "Mirá el PR 9.", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:00:00Z"},
  {"id": "msg_h1", "from_handle": "$YO", "to_handle": "$IMP", "type": "handoff", "subject": "Implementá el 8", "body": "Te paso el 8.", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:01:00Z"},
  {"id": "msg_q2", "from_handle": "$YO", "to_handle": "$REV", "type": "question", "subject": "Ya contestada", "body": "x", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:02:00Z"},
@@ -62,6 +63,10 @@ cat >"$FAKE/inbox.json" <<JSON
  {"id": "msg_ra", "from_handle": "$IMP", "to_handle": "$YO", "type": "status", "subject": "Re: Con acuse", "body": "Sigo esperando el sí de la persona.\nCuando llegue, lanzo el worker.", "thread_id": null, "payload": "{\"requestId\":\"msg_qa\",\"botAnswer\":{\"from\":\"Implementer barrilete\"}}", "created_at": "2026-12-19T10:19:00Z"},
  {"id": "msg_qb", "from_handle": "$YO", "to_handle": "$IMP", "type": "question", "subject": "Contestada por un tercero", "body": "x", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:20:00Z"},
  {"id": "msg_rb", "from_handle": "$REV", "to_handle": "$YO", "type": "status", "subject": "Re: Contestada por un tercero", "body": "lo vi yo", "thread_id": "msg_qb", "payload": null, "created_at": "2026-12-19T10:21:00Z"},
+ {"id": "msg_qd", "from_handle": "$YO", "to_handle": "$REV", "type": "question", "subject": "Acuse desde otro chat del mismo bot", "body": "x", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:21:30Z"},
+ {"id": "msg_rd", "from_handle": "$REV2", "to_handle": "$YO", "type": "status", "subject": "Re: Acuse desde otro chat", "body": "Rotó y sigue en eso.", "thread_id": "msg_qd", "payload": null, "created_at": "2026-12-19T10:21:40Z"},
+ {"id": "msg_qe", "from_handle": "$YO", "to_handle": "run:run_U", "type": "question", "subject": "Por un run, contestada por un chat desconocido", "body": "x", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:21:50Z"},
+ {"id": "msg_re", "from_handle": "orca_session_id:bot-group-member-ZZZ", "to_handle": "$YO", "type": "status", "subject": "Re", "body": "otro", "thread_id": "msg_qe", "payload": null, "created_at": "2026-12-19T10:21:55Z"},
  {"id": "msg_qc", "from_handle": "$YO", "to_handle": "run:run_T", "type": "question", "subject": "Parada sin contestar", "body": "x", "thread_id": null, "payload": null, "created_at": "2026-12-19T10:22:00Z"},
  {"id": "msg_nc", "from_handle": "run:run_T", "to_handle": "$YO", "type": "status", "subject": "Re: Parada sin contestar", "body": "Reviewer barrilete stopped without answering.", "thread_id": "msg_qc", "payload": null, "created_at": "2026-12-19T10:23:00Z"}
 ]}}
@@ -76,7 +81,7 @@ cat >"$FAKE/list.json" <<'JSON'
 JSON
 cat >"$FAKE/chats-Barnaby.json" <"$FAKE/chats-self.json"
 cat >"$FAKE/chats-Reviewer_barrilete.json" <<'JSON'
-{"ok": true, "result": {"bot": "Reviewer barrilete", "chats": [{"id": "bot-group-member-REV", "title": "Barrilete Group", "home": false, "self": false, "closed": false}]}}
+{"ok": true, "result": {"bot": "Reviewer barrilete", "chats": [{"id": "bot-group-member-REV", "title": "Barrilete Group", "home": false, "self": false, "closed": false}, {"id": "bot-group-member-REV2", "title": "Barrilete Group", "home": false, "self": false, "closed": false}]}}
 JSON
 cat >"$FAKE/chats-Implementer_barrilete.json" <<'JSON'
 {"ok": true, "result": {"bot": "Implementer barrilete", "chats": [{"id": "bot-group-member-IMP", "title": "Barrilete Group", "home": false, "self": false, "closed": true}]}}
@@ -119,6 +124,8 @@ grep -qF 'Sigo esperando el sí de la persona.' <<<"$acked"; tap_check $? "muest
 [[ $acked != *"Recibido, lo miro."* ]]; tap_check $? "muestra solo la última respuesta, no la primera"
 grep -q msg_q2 <<<"$acked"; tap_check $? "una respuesta por thread_id del destinatario también va aparte"
 [[ $out != *msg_qb* ]]; tap_check $? "una pregunta contestada por otro no se lista"
+[[ $out != *msg_qe* ]]; tap_check $? "dos handles sin bot conocido no son el mismo destinatario"
+grep -q msg_qd <<<"$acked"; tap_check $? "una respuesta desde otro chat de sala del mismo bot también va aparte"
 # La skill dice qué hacer con ellas en el chat viejo (paso 1.3) y en el nuevo.
 SK="$RAIZ/.claude/skills/rotate-room-chat"
 grep -qF "if the last reply is an acknowledgement" "$SK/SKILL.md"; tap_check $? "skill: el chat viejo lee la última respuesta de las contestadas por su destinatario (en)"
@@ -140,7 +147,7 @@ tap_run out 0 python3 -c 'import json,sys; d=json.load(sys.stdin); print(" ".joi
 grep -q 'msg_qa=msg_ra' <<<"$out"; tap_check $? "--json trae la última respuesta de cada contestada por su destinatario"
 
 # Si el buzón llega al --limit puede haber más viejos: lo avisa.
-tap_run out 0 python3 "$PENDING" --me "$YO" --limit 25
+tap_run out 0 python3 "$PENDING" --me "$YO" --limit 29
 grep -q -- '--limit' <<<"$out"; tap_check $? "avisa cuando el buzón llega al límite"
 
 # Si orca falla, termina con 69 y no dice que no hay pendientes.

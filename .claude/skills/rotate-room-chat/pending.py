@@ -17,7 +17,8 @@ payload whose requestId is its id). Two things in that thread are not replies: a
 Orca's own notice, which comes from a run: with no payload and says «without answering» (e.g. «<bot> ended its turn
 without answering your question», «<bot> stopped without answering»): the question stays pending and the notice is
 printed with it.
-A question whose thread only has replies from its recipient is listed apart, with the last reply: Orca cannot tell an
+A question whose thread only has replies from its recipient (its chat, or another room chat of the same bot, which
+rotated too) is listed apart, with the last reply: Orca cannot tell an
 answer from an acknowledgement («sigo esperando…»), so the old chat reads it and decides whether a result is still due.
 How it is sent again depends on the recipient (to_handle):
   orca_session_id:<chat>  a bot's chat: it finds the bot in `orca bot list` and `orca bot chats --bot <name> --all`.
@@ -144,13 +145,11 @@ def main():
     mine = [m for m in msgs if m.get("from_handle") == me and m.get("type") in ("question", "handoff")]
     mine.sort(key=lambda m: str(m.get("created_at") or ""))
     pending = [m for m in mine if m.get("id") not in replies]
-    # Only replies from its recipient: an answer or an acknowledgement, Orca does not say which.
-    by_recipient = [m for m in mine if m.get("id") in replies
-                    and all(r.get("from_handle") == m.get("to_handle") for r in replies[m.get("id")])]
+    replied = [m for m in mine if m.get("id") in replies]
 
     # Who each recipient is: its bot and whether its chat is still open.
     where = {}
-    if pending or by_recipient:
+    if pending or replied:
         bots = orca("bot", "list").get("bots", [])
         for b in bots if isinstance(bots, list) else []:
             name = b.get("name") if isinstance(b, dict) else None
@@ -158,6 +157,15 @@ def main():
                 continue
             for c in chats_of(name):
                 where[PREFIX + str(c.get("id"))] = (name, str(c.get("id")), bool(c.get("closed")))
+
+    def from_recipient(r, m):
+        """r comes from m's recipient: its same handle, or another room chat of the same bot (it rotated too)."""
+        bot = where.get(str(m.get("to_handle") or ""), (None,))[0]
+        return r.get("from_handle") == m.get("to_handle") or (
+            bot is not None and where.get(str(r.get("from_handle") or ""), (None,))[0] == bot)
+
+    # Only replies from its recipient: an answer or an acknowledgement, Orca does not say which.
+    by_recipient = [m for m in replied if all(from_recipient(r, m) for r in replies[m.get("id")])]
 
     def recipient(m):
         to = str(m.get("to_handle") or "")
