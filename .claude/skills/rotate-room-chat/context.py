@@ -98,7 +98,9 @@ def read_records(path):
             schema_changed(f"the record of {sid} is not an object")
         home = rec.get("launchDirectory")
         acct = rec.get("accountHome")
-        chain = rec.get("providerHandleChain", [])
+        if "providerHandleChain" not in rec:   # an empty list is a chat with no turn yet; no key is another schema
+            schema_changed(f"the record of {sid} has no providerHandleChain")
+        chain = rec["providerHandleChain"]
         if not isinstance(home, str) or not home:
             schema_changed(f"the record of {sid} has no launchDirectory")
         if not isinstance(acct, dict) or not isinstance(acct.get("path"), str):

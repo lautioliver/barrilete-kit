@@ -8,13 +8,17 @@ Usage: pending.py [--me <handle>] [--limit <n>] [--json]
            it says so.
   --timeout  seconds to wait for each orca call (default 30); after that it ends with 69.
   --json   one JSON object: {"me", "pending": [{id, type, to, to_kind, to_bot, to_chat, to_chat_closed, subject, body,
-           created_at, notices}], "warning"}
+           created_at, notices}], "answered_by_recipient": [{id, type, to, to_kind, to_bot, to_chat, to_chat_closed,
+           subject, created_at, last_reply: {id, from, created_at, body}}], "warning"}
 
 It reads `orca orchestration inbox --json --full` (every mailbox on this Orca). A message is pending when this chat sent
 it as a question or a handoff and nobody else answered in its thread (a message with thread_id equal to its id, or a
 payload whose requestId is its id). Two things in that thread are not replies: a message of this chat (a reminder), and
-Orca's own notice, which comes from a run: with no payload (e.g. «<bot> ended its turn without answering your
-question»): the question stays pending and the notice is printed with it.
+Orca's own notice, which comes from a run: with no payload and says «without answering» (e.g. «<bot> ended its turn
+without answering your question», «<bot> stopped without answering»): the question stays pending and the notice is
+printed with it.
+A question whose thread only has replies from its recipient is listed apart, with the last reply: Orca cannot tell an
+answer from an acknowledgement («sigo esperando…»), so the old chat reads it and decides whether a result is still due.
 How it is sent again depends on the recipient (to_handle):
   orca_session_id:<chat>  a bot's chat: it finds the bot in `orca bot list` and `orca bot chats --bot <name> --all`.
   run:<id>                a bot reached through a room or run (Orca stores a `--to bot:<name>` like this and does not
@@ -34,6 +38,7 @@ import sys
 ORCA = os.environ.get("ORCA_CLI_COMMAND") or "orca"
 TIMEOUT = 30.0
 PREFIX = "orca_session_id:"
+REPLY_LINES = 8   # lines of the last reply shown in text; --json gives it whole
 
 
 def fail(code, msg):
@@ -120,26 +125,32 @@ def main():
         fail(65, "the mailbox has no list of messages")
     msgs = [m for m in msgs if isinstance(m, dict)]
 
-    answered, notices = set(), {}
+    replies, notices = {}, {}
     for m in msgs:
         sender = str(m.get("from_handle") or "")
         if sender == me:
             continue
         payload = parsed(m.get("payload"))
         refs = {m.get("thread_id"), payload.get("requestId") if payload else None} - {None, ""}
-        if sender.startswith("run:") and not payload:
-            # Orca's own notice (no payload): not an answer, but the asker has to see it.
+        body = str(m.get("body") or "")
+        if sender.startswith("run:") and not payload and "without answering" in body:
+            # Orca's own notice («ended its turn / stopped without answering», no payload): not an answer, but the
+            # asker has to see it.
             for ref in refs:
-                notices.setdefault(ref, []).append(str(m.get("body") or "").strip())
+                notices.setdefault(ref, []).append(body.strip())
             continue
-        answered |= refs
-    pending = [m for m in msgs
-               if m.get("from_handle") == me and m.get("type") in ("question", "handoff") and m.get("id") not in answered]
-    pending.sort(key=lambda m: str(m.get("created_at") or ""))
+        for ref in refs:
+            replies.setdefault(ref, []).append(m)
+    mine = [m for m in msgs if m.get("from_handle") == me and m.get("type") in ("question", "handoff")]
+    mine.sort(key=lambda m: str(m.get("created_at") or ""))
+    pending = [m for m in mine if m.get("id") not in replies]
+    # Only replies from its recipient: an answer or an acknowledgement, Orca does not say which.
+    by_recipient = [m for m in mine if m.get("id") in replies
+                    and all(r.get("from_handle") == m.get("to_handle") for r in replies[m.get("id")])]
 
     # Who each recipient is: its bot and whether its chat is still open.
     where = {}
-    if pending:
+    if pending or by_recipient:
         bots = orca("bot", "list").get("bots", [])
         for b in bots if isinstance(bots, list) else []:
             name = b.get("name") if isinstance(b, dict) else None
@@ -148,21 +159,29 @@ def main():
             for c in chats_of(name):
                 where[PREFIX + str(c.get("id"))] = (name, str(c.get("id")), bool(c.get("closed")))
 
-    out = []
-    for m in pending:
+    def recipient(m):
         to = str(m.get("to_handle") or "")
         bot, chat, closed = where.get(to, (None, None, None))
         kind = ("chat" if to.startswith(PREFIX) else "run" if to.startswith("run:") else
                 "worker" if to.startswith("dispatch:") else "other")
-        out.append({"id": m.get("id"), "type": m.get("type"), "to": to, "to_kind": kind, "to_bot": bot, "to_chat": chat,
-                    "to_chat_closed": closed, "subject": m.get("subject") or "", "body": m.get("body") or "",
-                    "created_at": m.get("created_at"), "notices": notices.get(m.get("id"), [])})
+        return {"id": m.get("id"), "type": m.get("type"), "to": to, "to_kind": kind, "to_bot": bot, "to_chat": chat,
+                "to_chat_closed": closed, "subject": m.get("subject") or ""}
+
+    out = [{**recipient(m), "body": m.get("body") or "", "created_at": m.get("created_at"),
+            "notices": notices.get(m.get("id"), [])} for m in pending]
+    acked = []
+    for m in by_recipient:
+        last = max(replies[m.get("id")], key=lambda r: str(r.get("created_at") or ""))
+        acked.append({**recipient(m), "created_at": m.get("created_at"),
+                      "last_reply": {"id": last.get("id"), "from": last.get("from_handle"),
+                                     "created_at": last.get("created_at"), "body": last.get("body") or ""}})
     full = len(msgs) >= a.limit
     warn = (f"The mailbox filled --limit {a.limit}: older pending messages may be missing; run it again with a higher --limit."
             if full else None)
 
     if a.json:
-        print(json.dumps({"me": me, "pending": out, "warning": warn}, indent=2, ensure_ascii=False))
+        print(json.dumps({"me": me, "pending": out, "answered_by_recipient": acked, "warning": warn}, indent=2,
+                         ensure_ascii=False))
     else:
         if not out:
             print(f"No pending questions or handoffs from {me}.")
@@ -191,6 +210,19 @@ def main():
             print("  body:")
             for line in p["body"].splitlines() or [""]:
                 print(f"    {line}")
+        if acked:
+            print(f"\n{len(acked)} answered only by its recipient: read the last reply. If it is an acknowledgement"
+                  f" («sigo esperando…») and a result is still due, the new chat waits for it or sends it again:")
+        for p in acked:
+            r = p["last_reply"]
+            print(f"\n- {p['id']} {p['type']}, {p['created_at']}, to {p['to_bot'] or p['to']}")
+            print(f"  subject: {p['subject']}")
+            print(f"  last reply ({r['id']}, {r['created_at']}):")
+            lines = r["body"].splitlines() or [""]
+            for line in lines[:REPLY_LINES]:
+                print(f"    {line}")
+            if len(lines) > REPLY_LINES:
+                print(f"    … ({len(lines) - REPLY_LINES} more lines; --json has it whole)")
         if warn:
             print(f"\n{warn}")
     return 0
