@@ -150,6 +150,7 @@
         ".claude/skills/orchestrate/**",
         ".claude/skills/encargado/**",
         ".claude/skills/coordinador/**",
+        ".claude/skills/rotate-room-chat/**",
         ".claude/agents/**",
         "?.claude/i18n/agents/**",
         "docs/agents/subagent-contract*.md",

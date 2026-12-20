@@ -63,6 +63,7 @@ Lo que mostró el piloto (#239 → PR #422, mergeado por la persona), con los bo
    - Regla: cuando el chat de sala de un bot pasa de unos 200-300k tokens de contexto, (1) el bot deja en items todo lo que tiene en curso, (2) la persona lo saca de la sala y lo vuelve a sentar, (3) en el chat nuevo el bot reenvía las preguntas a otros bots que mandó desde el chat viejo y siguen sin respuesta (las encuentra con `orca orchestration inbox`), porque Orca no las pasa. No está verificado que `orca orchestration inbox` liste las preguntas enviadas que siguen sin respuesta.
    - El que más se carga es el bot que coordina el proyecto; los roles de implementer y reviewer, menos.
    - Límites de Orca: el reset del chat de sala ya está pedido en https://github.com/stablyai/orca/issues/60456, https://github.com/stablyai/orca/issues/70866 y https://github.com/stablyai/orca/issues/72129. El chat duplicado al volver a sentar al bot y las preguntas sin respuesta que no se pasan están en https://github.com/stablyai/orca/issues/74453.
+   - Cómo se hace (#426): el bot sigue la skill `rotate-room-chat`. Deja su trabajo en items, lista con `pending.py` sus preguntas y handoffs sin respuesta, la persona lo saca de la sala y lo vuelve a sentar, y el chat nuevo los reenvía. `context.py` muestra qué asiento pasa el umbral (250k por defecto).
    - Es el plan de respaldo de lo que P8 deja abierto; no decide P8.
 
 ## Preguntas abiertas

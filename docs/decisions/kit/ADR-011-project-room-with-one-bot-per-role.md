@@ -63,6 +63,7 @@ What the pilot (#239 → PR #422, merged by the person) showed, with the role bo
    - Rule: when a bot's room chat goes past about 200-300k tokens of context, (1) the bot leaves everything in progress in items, (2) the person takes it out of the room and sits it again, (3) in the new chat the bot re-sends the questions it had sent to other bots from the old chat that are still unanswered (it finds them with `orca orchestration inbox`), because Orca does not carry them over. Not verified: that `orca orchestration inbox` lists the sent questions that have no answer.
    - The bot that coordinates the project fills up the most; the implementer and reviewer roles, less.
    - Orca limits: a reset of the room chat is already requested in https://github.com/stablyai/orca/issues/60456, https://github.com/stablyai/orca/issues/70866 and https://github.com/stablyai/orca/issues/72129. The duplicated chat when a bot is sat again and the unanswered questions that are not carried over are in https://github.com/stablyai/orca/issues/74453.
+   - How it is done (#426): the bot follows the `rotate-room-chat` skill. It leaves its work in items, lists its unanswered questions and handoffs with `pending.py`, the person takes it out of the room and seats it again, and the new chat sends them again. `context.py` shows which seat is over the threshold (250k by default).
    - It is the fallback for what Q8 leaves open; it does not decide Q8.
 
 ## Open questions
