@@ -103,3 +103,9 @@ How rules, memory and learning reach the agents today (checked on 2026-12-21):
   - In `barrilete-rules`: the rule `handoff-con-bk-handoff` (it depends on `bk`), the header of `classes.yml` that names `bk learn`, and `applies_to` values for the coordinador and the encargado (D3).
   - The kit's other dependencies on `bk` (ADR-004, ADR-005, `bk done` and `BK_TASK_DIR` in the skills, `bk roles` in ADR-009 D11): out of this ADR, they need their own issue.
 - **Phrases fixed in this PR:** `AGENTS.md` and `AGENTS.es.md` (who reads `check_run`), the `review-pr` skill (who reads the tag), the page of the learning event, en and es (who measures and who writes `finding`), and the indexes. The phrases left as they are, and why, are listed in the PR.
+
+## Amendment (proposed) 2026-12-21 (#440)
+
+By lautioliver/barrilete-kit#440, **proposed**: it takes effect when @lautioliver accepts it by merging its PR.
+
+- **D11.** "In a variable it reads" becomes: in the first line of the file `barrilete-model`, in the git dir of the worker's worktree (`git rev-parse --absolute-git-dir`), which the worker writes as its first step with the model the encargado passed to `worker-start --model`; `learning.py` reads `BK_MODEL`, then `BARRILETE_MODEL`, then that file, and `worker-done.sh --model` overrides it for the `task_end`. Reason: Orca exports no variable, and a variable set by the worker does not reach its hooks (`guardrails.py`) or its later shells, while the git dir is the same for all of them and is never committed.

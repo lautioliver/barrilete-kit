@@ -103,3 +103,9 @@ Cómo llegan hoy las reglas, la memoria y el aprendizaje a los agentes (revisado
   - En `barrilete-rules`: la regla `handoff-con-bk-handoff` (depende de `bk`), el encabezado de `classes.yml` que nombra `bk learn`, y valores de `applies_to` para el coordinador y el encargado (D3).
   - Las otras dependencias del kit con `bk` (ADR-004, ADR-005, `bk done` y `BK_TASK_DIR` en las skills, `bk roles` en ADR-009 D11): fuera de este ADR, necesitan su propio issue.
 - **Frases corregidas en este PR:** `AGENTS.md` y `AGENTS.es.md` (quién lee `check_run`), la skill `review-pr` (quién lee la etiqueta), la página del evento de aprendizaje, en y es (quién mide y quién escribe `finding`), y los índices. Las que quedan como están, y por qué, están listadas en el PR.
+
+## Enmienda (propuesta) 2026-12-21 (#440)
+
+Por lautioliver/barrilete-kit#440, **propuesta**: entra en vigor cuando @lautioliver la acepta mergeando su PR.
+
+- **D11.** "En una variable que lee" pasa a ser: en la primera línea del archivo `barrilete-model`, en el git dir del worktree del worker (`git rev-parse --absolute-git-dir`), que el worker escribe como primer paso con el modelo que el encargado pasó a `worker-start --model`; `learning.py` lee `BK_MODEL`, después `BARRILETE_MODEL` y después ese archivo, y `worker-done.sh --model` lo pisa para el `task_end`. Motivo: Orca no exporta ninguna variable, y una variable que fija el worker no llega a sus hooks (`guardrails.py`) ni a sus shells siguientes, mientras que el git dir es el mismo para todos y nunca se commitea.
