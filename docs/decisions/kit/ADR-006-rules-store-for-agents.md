@@ -156,3 +156,17 @@ barrilete-rules is the source of truth of Barrilete's reusable policies. Its for
   - **kit**: `rules.lock`, `sync-rules`, injection into `.claude/agents/` and `AGENTS.md`, the first check, `pr-metadata`, in `verify.py`, and deleting `lessons.md` (phase 2). It touches CI and infrastructure, and this ADR is the approval;
   - **bk (workspace and bk-shell)**: `bk learn` with classes and `task_id`, proposals to the store and `bk learn effect` on `classes` (phases 0 and 3);
   - **kit**: the next checks in `verify.py` and `rules_checked` in the subagent contract (phase 4 and D12).
+
+## Amendment (proposed) 2026-12-21 (#438)
+
+By lautioliver/barrilete-kit#438, in [ADR-012](ADR-012-agent-memory-and-learning-on-orca.md), **proposed**: it takes effect when @lautioliver accepts ADR-012 by merging its PR. The person decided that Orca runs all of barrilete's work, that bk-shell and barrilete-workspace are deprecated and that the vault is dropped (ADR-012 D1, D2), and answered the questions of ADR-012 (its D7 to D12).
+
+- **D1.** There is no vault, not even for reading (ADR-012 D2; ADR-007 D1 had already replaced this part). "`/improve-skills` and `bk learn` propose rules" becomes `/improve-skills` and whatever replaces `bk learn` in the kit (ADR-012 D5; the reviewer emits the findings and a weekly automation proposes, D10), to the project first (ADR-007 D4). The vault's `INDEX.md` and its import in the global `CLAUDE.md` go away as D9 below says.
+- **D4.** "`bk learn` uses the tag" becomes: the capture of ADR-012 D5 uses it. The classes and the reviewer's tag do not change.
+- **D9.** "The person's global `CLAUDE.md` stops importing lessons" happens when the rules reach the homes of the Orca bots through their installers (ADR-012 D3, D7); the person removes the import, the kit does not write in their home. Injection in the agent definition and in `AGENTS.md` does not change.
+- **D11, phase 2.** Deleting the global `CLAUDE.md` import leaves phase 2: it happens when D9 above says, and the person does it (`lessons.md` was already deleted in #312). Its "what stays the same", "`bk learn` keeps detecting", no longer holds: until what ADR-012 D10 and D11 decide is built, only the kit's emitters capture anything (ADR-012 D5). The rest of phase 2 does not change (#260 is still open).
+- **D11, phase 3.** "`bk learn` and `/improve-skills` propose to the store" becomes: `/improve-skills` and the capture of ADR-012 D5 propose to the project (ADR-007 D4). Phases 0, 1 and 4 do not change (#261 is still open).
+- **Third open question** ("Does `bk learn` open a proposal's PR on its own, or does the person?"): it no longer applies. The weekly automation of ADR-012 D10 opens it, as a PR the person merges: nothing writes to a repo on its own (ADR-007 D4).
+- **Consequences, the `bk` issue (phases 0 and 3):** it was moved to the kit as #437 and is rewritten without `bk` after ADR-012 D10.
+
+The accepted text above is not rewritten.

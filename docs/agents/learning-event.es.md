@@ -1,6 +1,6 @@
 # Evento de aprendizaje (v1)
 
-Lo que un proyecto registra para que `bk learn` pueda medir si sus reglas sirven. Las decisiones están en el [ADR-007](../decisions/kit/ADR-007-per-project-learning.md); esta página es cómo las lleva a cabo el kit. El código es `scripts/agents/learning.py`.
+Lo que un proyecto registra para medir si sus reglas sirven (ADR-007 D5). Las decisiones están en el [ADR-007](../decisions/kit/ADR-007-per-project-learning.md); esta página es cómo las lleva a cabo el kit. El código es `scripts/agents/learning.py`.
 
 ## Dónde va
 
@@ -52,7 +52,8 @@ Una línea JSON por evento, solo con los campos de la tabla del ADR-007 D3. Obli
 | `check_run` | `verify.py` | cada check de regla de `.barrilete/checks.json` que corre |
 | `task_end` | `task_events.py` | el `Stop` que sigue a `bk done`, cuando `task.json` ya es terminal; uno por tarea |
 | `deviation` (`class=guardrail-block`) | `guardrails.py` | cada comando que frena, en Claude Code, Codex, Copilot, Cursor y pi; el registro del hook de cada herramienta pone `BK_HARNESS` (`codex`, `copilot`, `cursor`; pi desde `guardrails.ts`) si no está definida. Va al store del repo de la carpeta de trabajo de la sesión (el `cwd` que recibe el hook, no un `cd` dentro del comando); fuera de un repo (la casa de un bot de Orca, kit/ADR-009 D9), al del checkout del que es ese `guardrails.py`. Nunca cambia lo que responde el hook: si el evento no se puede escribir, frena igual |
-| `deviation` (el resto), `finding` | `bk learn` (barrilete-workspace) | todavía no en el kit |
+| `finding` | el bot reviewer, al publicar una review (kit/ADR-012 D10) | todavía no en el kit |
+| `deviation` (el resto) | nadie por ahora: los desvíos de transcripts se dejan hasta que una regla los necesite (kit/ADR-012 D11) | — |
 
 Escribir nunca frena el trabajo: si el evento no se puede escribir, `verify.py` y el hook siguen.
 

@@ -156,3 +156,17 @@ barrilete-rules es la fuente de verdad de las políticas reutilizables de Barril
   - **kit**: `rules.lock`, `sync-rules`, la inyección en `.claude/agents/` y `AGENTS.md`, el primer check, `pr-metadata`, en `verify.py`, y borrar `lessons.md` (fase 2). Toca CI e infraestructura, y este ADR es la aprobación;
   - **bk (workspace y bk-shell)**: `bk learn` con clases y `task_id`, propuestas al store y `bk learn effect` sobre `classes` (fases 0 y 3);
   - **kit**: los checks siguientes en `verify.py` y `rules_checked` en el contrato de subagentes (fases 4 y D12).
+
+## Enmienda (propuesta) 2026-12-21 (#438)
+
+Por lautioliver/barrilete-kit#438, en el [ADR-012](ADR-012-agent-memory-and-learning-on-orca.md), **propuesta**: rige cuando @lautioliver acepte el ADR-012 al mergear su PR. La persona decidió que Orca maneja todo el trabajo de barrilete, que bk-shell y barrilete-workspace quedan deprecados y que el vault se deja (ADR-012 D1, D2), y contestó las preguntas del ADR-012 (sus D7 a D12).
+
+- **D1.** No hay vault, ni siquiera para lectura (ADR-012 D2; ADR-007 D1 ya había reemplazado esta parte). «`/improve-skills` y `bk learn` proponen reglas» pasa a ser `/improve-skills` y lo que reemplace a `bk learn` en el kit (ADR-012 D5; el reviewer emite los hallazgos y una automatización semanal propone, D10), primero al proyecto (ADR-007 D4). El `INDEX.md` del vault y su import en el `CLAUDE.md` global se van como dice D9 abajo.
+- **D4.** «`bk learn` usa la etiqueta» pasa a ser: la usa la captura del ADR-012 D5. Las clases y la etiqueta del reviewer no cambian.
+- **D9.** «El `CLAUDE.md` global de la persona deja de importar lecciones» pasa cuando las reglas lleguen a las casas de los bots de Orca por sus instaladores (ADR-012 D3, D7); el import lo saca la persona, el kit no escribe en su casa. La inyección en la definición del agente y en `AGENTS.md` no cambia.
+- **D11, fase 2.** Borrar el import del `CLAUDE.md` global sale de la fase 2: pasa cuando dice D9 arriba, y lo hace la persona (`lessons.md` ya se borró en #312). Su «lo que no cambia», «`bk learn` sigue detectando», ya no vale: hasta que se construya lo que deciden ADR-012 D10 y D11, solo capturan los emisores del kit (ADR-012 D5). El resto de la fase 2 no cambia (#260 sigue abierto).
+- **D11, fase 3.** «`bk learn` y `/improve-skills` proponen al store» pasa a ser: `/improve-skills` y la captura del ADR-012 D5 proponen al proyecto (ADR-007 D4). Las fases 0, 1 y 4 no cambian (#261 sigue abierto).
+- **Tercera pregunta abierta** («¿`bk learn` abre solo el PR de una propuesta, o lo abre la persona?»): ya no aplica. Lo abre la automatización semanal del ADR-012 D10, como un PR que mergea la persona: nada escribe solo en un repo (ADR-007 D4).
+- **Consecuencias, el issue de `bk` (fases 0 y 3):** se trajo al kit como #437 y se reescribe sin `bk` después del ADR-012 D10.
+
+El texto aceptado de arriba no se reescribe.
