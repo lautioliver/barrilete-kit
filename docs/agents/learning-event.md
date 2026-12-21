@@ -26,7 +26,7 @@ One JSON line per event, only with the fields of the ADR-007 D3 table. Required:
 | `v` | `1` |
 | `ts` | `YYYY-MM-DDTHH:MM:SS[.ffffff]Z` (UTC) |
 | `project` | the repo name (of `origin`, or else the folder of the main checkout; what is not a letter, number, `.`, `_` or `-` becomes `-`) |
-| `task_id` | the ADR-005 id (`244-implementer`) |
+| `task_id` | the ADR-005 id (`244-implementer`) or an Orca task id (`task_36acabee2e54`) |
 | `pr` | a positive number |
 | `provider`, `harness`, `area`, `role`, `class`, `rule_id`, `outcome` | slug: lowercase, numbers and hyphens |
 | `model` | a model id without spaces (`claude-sonnet-5-5`, `openai/gpt-4o`) |
@@ -37,9 +37,9 @@ One JSON line per event, only with the fields of the ADR-007 D3 table. Required:
 - `class`: in `finding`, an id from `classes.yml`; in `deviation`, the deviation type as a slug (`guardrail-block`, `user-correction`…), which D5 connects to a class through the `deviations` list of `classes.yml` (ADR-007 D3 and D5). The validator only checks that it is a slug.
 - `outcome`: `pass`, `fail` or `skipped` in `check_run`; `completed`, `failed`, `incomplete` or `cancelled` in `task_end`; it does not go in `deviation` or `finding`.
 - A field that is not in the table, or one with free text, makes the event invalid and nothing is written. The error names the field, never its value.
-- `model` comes from `BK_MODEL` (or, without it, from `BARRILETE_MODEL`, which `bk` exports); `harness` from `BK_HARNESS` (or, if it is unset or empty, `claude-code` with `CLAUDECODE=1`; a non-empty invalid one is `unknown`); `provider` from `BK_PROVIDER` (or `BARRILETE_PROVIDER`). Without a known model or harness the event says `unknown`: the emitter never guesses.
+- `model` comes from `BK_MODEL` (or, without it, from `BARRILETE_MODEL`, which `bk` exports, or, without either, from the file `barrilete-model` in the git dir of the worktree where it runs, which an Orca worker writes as its first step: no variable reaches its hooks or its later shells, kit/ADR-012 D11); `harness` from `BK_HARNESS` (or, if it is unset or empty, `claude-code` with `CLAUDECODE=1`; a non-empty invalid one is `unknown`); `provider` from `BK_PROVIDER` (or `BARRILETE_PROVIDER`). Without a known model or harness the event says `unknown`: the emitter never guesses.
 - The v0 lines of #323 (the `check_run` of `verify.py` before v1, with `check` and `branch`) are not migrated: `validate` counts them apart as legacy and does not mark them broken, as long as they have exactly that shape. Their `branch` has the characters of a branch name (letters, `ñ` included, numbers, `.`, `_`, `/`, `@`, `+`, `#` and `-`, without `..`), as v0 wrote it; their `task_id`, the ADR-005 one.
-- With `BK_TASK_DIR` (a `bk` agent, ADR-005) it also carries `task_id`, `role` and `pr` when `task.json` has them, and `rules_ref`.
+- With `BK_TASK_DIR` (a `bk` agent, ADR-005) it also carries `task_id`, `role` and `pr` when `task.json` has them, and `rules_ref`. An Orca worker has no `task.json`: its `task_end` carries the Orca `task_id`, its `role` and the `rules_ref` of that role (`learning.py emit task_end task_id=… role=…` computes it; it is never given by hand), and `emit` accepts `task_id` only in that event.
 
 ### rules_ref
 
@@ -51,6 +51,7 @@ One JSON line per event, only with the fields of the ADR-007 D3 table. Required:
 |---|---|---|
 | `check_run` | `verify.py` | each rule check of `.barrilete/checks.json` that runs |
 | `task_end` | `task_events.py` | the `Stop` after `bk done`, once `task.json` is terminal; one per task |
+| `task_end` (Orca worker) | `worker-done.sh` (`--role`, `--model`) | right before its `worker_done`, with `completed` (`pr`, `blockers`) or `failed` (`dropped`, `escalate`); one per task (kit/ADR-012 D11) |
 | `deviation` (`class=guardrail-block`) | `guardrails.py` | each command it blocks, in Claude Code, Codex, Copilot, Cursor and pi; the hook registration of each tool sets `BK_HARNESS` (`codex`, `copilot`, `cursor`; pi from `guardrails.ts`) when it is unset. It goes to the store of the repo of the session's working directory (the `cwd` the hook gets, not a `cd` inside the command); outside any repo (the home of an Orca bot, kit/ADR-009 D9), to the one of the checkout that `guardrails.py` belongs to. It never changes what the hook answers: if the event cannot be written, it blocks all the same |
 | `finding` | the reviewer bot, when it publishes a review (kit/ADR-012 D10) | not yet in the kit |
 | `deviation` (the rest) | nobody for now: the transcript deviations are dropped until a rule needs them (kit/ADR-012 D11) | — |
