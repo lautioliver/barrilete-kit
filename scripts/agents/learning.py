@@ -89,7 +89,7 @@ CAMPOS = {
     "v": lambda x: _entero(x) and x == 1,
     "ts": _patron(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z"),
     "project": _patron(r"[A-Za-z0-9._-]{1,100}"),
-    "task_id": _patron(rf"{SLUG}|task_[a-z0-9]{{6,40}}"),   # the ADR-005 one, or an Orca task id (task_36acabee2e54)
+    "task_id": _patron(rf"{SLUG}|task_[a-z0-9]{{1,40}}"),   # the ADR-005 one, or an Orca task id (task_36acabee2e54)
     "pr": lambda x: _entero(x) and x > 0,
     "provider": _patron(SLUG),
     "model": _patron(TOKEN),

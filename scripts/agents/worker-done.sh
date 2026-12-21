@@ -14,7 +14,7 @@
 # --role (implementer, reviewer), the role and its rules_ref (never without .barrilete/rules.lock). --model is the id the worker
 # was launched with and wins over the file `barrilete-model` of the worktree (see learning.py); without either, `unknown`.
 # Emitting never stops the work: if it cannot be written, worker_done is sent all the same; a repeated close after a failed
-# send does not leave a second task_end.
+# send does not leave a second task_end. It then removes `barrilete-model`, which is this worker's.
 #
 # It runs, once, the worker_done command of the preamble (`orca orchestration send --type worker_done`,
 # without --environment: the preamble's addressing) with the result in the subject ("pr 412",
@@ -77,10 +77,14 @@ marker=""
 if [ -z "$marker" ] || [ ! -e "$marker" ]; then
   fields=(outcome="$end" task_id="$task")
   [ -z "$role" ] || fields+=(role="$role")
-  if env ${model:+BK_MODEL="$model"} python3 "$here/learning.py" emit task_end "${fields[@]}" >/dev/null 2>&1; then
+  if err=$(env ${model:+BK_MODEL="$model"} python3 "$here/learning.py" emit task_end "${fields[@]}" 2>&1 >/dev/null); then
     [ -z "$marker" ] || : >"$marker" 2>/dev/null || true
+  else
+    echo "worker-done.sh: the task_end learning event was not written (worker_done is sent anyway): $(printf '%s' "$err" | tail -n 1 | cut -c1-200)" >&2
   fi
 fi
+# The model file is this worker's: the next session of the worktree must not inherit it.
+[ -z "$gitdir" ] || rm -f "$gitdir/barrilete-model" 2>/dev/null || true
 
 args=(orchestration send --from "$from" --type worker_done --subject "$subject" --body "$body"
   --task-id "$task" --dispatch-id "$dispatch" --outcome "$outcome")
