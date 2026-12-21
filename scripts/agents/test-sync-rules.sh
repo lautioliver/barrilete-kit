@@ -359,4 +359,30 @@ if [ -f "$RAIZ/scripts/init-template.sh" ] && [ -f "$RAIZ/scripts/update.py" ] &
   unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0 GIT_ALLOW_PROTOCOL
 fi
 
+# 441. `--role <rol>` imprime el bloque de un rol (las generales + las de su rol) y no escribe nada: lo usan los instaladores de los bots.
+regla enc-uno accepted "[encargado]" '"*"' "Regla del encargado."
+regla enc-otro-proyecto accepted "[encargado]" "[otro-proyecto]" "Regla del encargado de otro proyecto."
+git -C "$TMP/rules" add -A && git -C "$TMP/rules" commit -qm v3
+SHA3=$(git -C "$TMP/rules" rev-parse HEAD)
+P441="$TMP/p441"; proyecto "$P441" "$SHA3"
+mkdir -p "$P441/.barrilete/rules"
+printf -- '---\nid: propia\nstatus: accepted\napplies_to: [encargado]\nscope: "*"\n---\nRegla propia del proyecto.\n' >"$P441/.barrilete/rules/propia.md"
+cp -R "$P441" "$TMP/p441-antes"
+tap_run out 0 "$SYNC" --root "$P441" --url "$TMP/rules" --role encargado
+[ "$TAP_RC" = 0 ]; tap_check $? "441 --role: termina con 0" "status $TAP_RC: $out"
+printf '%s\n' "$out" >"$TMP/rol-encargado.txt"
+[ "$(sed -n '/^- /p' "$TMP/rol-encargado.txt")" = $'- Regla del encargado. (`enc-uno`)\n- Regla propia del proyecto. (`propia`)\n- Regla general para todos. (`todos`)' ]; tap_check $? "441 --role: el encargado recibe las generales, las de su rol y las propias del proyecto, y nada más"
+grep -qF "<!-- rules:begin o/rules@$SHA3 " "$TMP/rol-encargado.txt"; tap_check $? "441 --role: el marcador dice el SHA del lock"
+grep -qxF '<!-- rules:end -->' "$TMP/rol-encargado.txt"; tap_check $? "441 --role: cierra con el marcador de fin"
+diff -r "$P441" "$TMP/p441-antes" >/dev/null; tap_check $? "441 --role: no escribe ningún archivo del proyecto"
+tap_run out 0 "$SYNC" --root "$P441" --url "$TMP/rules" --role implementer
+printf '%s\n' "$out" >"$TMP/rol-implementer.txt"
+[ "$(sed -n '/^- /p' "$TMP/rol-implementer.txt")" = $'- Regla con check. (`con-check`) validated by `verify.py`: pr-metadata\n- Regla uno v2 del implementer. (`impl-uno`)\n- Regla de mi proyecto. (`solo-mio`)\n- Regla general para todos. (`todos`)' ]; tap_check $? "441 --role: el implementer recibe las suyas y las generales"
+# Un solo filtro: el bloque de un rol es la unión de lo que sync-rules inyecta en AGENTS.md y en el agente del rol.
+tap_run out 0 "$SYNC" --root "$P441" --url "$TMP/rules"
+{ reglas "$P441/AGENTS.md"; reglas "$P441/.claude/agents/implementer.md"; } | sort >"$TMP/union-implementer.txt"
+sed -n '/^- /p' "$TMP/rol-implementer.txt" | sort | diff - "$TMP/union-implementer.txt" >/dev/null; tap_check $? "441 --role: coincide con lo que sync-rules inyecta en AGENTS.md y en el agente del rol"
+tap_run out 64 "$SYNC" --root "$P441" --url "$TMP/rules" --role "../x"
+[ "$TAP_RC" = 64 ] && grep -qF "role" <<<"$out"; tap_check $? "441 --role: un rol que no es un slug es un uso inválido y lo explica" "status $TAP_RC: $out"
+
 tap_done
