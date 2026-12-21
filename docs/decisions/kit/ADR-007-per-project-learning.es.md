@@ -130,3 +130,16 @@ Esto queda acá y no en el horizonte del proyecto (horizon.md): en el kit ese ar
   - **kit** #324: el evento v1 y el store (D2, D3, D6); #325: los adaptadores de Codex, Copilot, Cursor y pi (toca hooks: hay que preguntar antes);
   - **barrilete-workspace** lautioliver/barrilete-workspace#11: el adaptador de Claude Code; #12: las propuestas al proyecto (D4) y la alerta de stream callado; #13: el reporte por celda (D5); #14: un A/B con tareas del git.
 - **Lo que pide la enmienda de #345** (lautioliver/barrilete-rules#7, #363 y lautioliver/barrilete-workspace#20): en `barrilete-rules`, la lista `deviations` en `classes.yml`, que su validador la acepte y los valores del mapeo; en el kit (#363), que `check-docs.py` acepte la lista en la copia generada, para poder subir `rules.lock` al SHA que la trae; en `bk learn effect` (#13), contar los desvíos mapeados por tarea.
+
+## Enmienda (propuesta) 2026-12-21 (#438)
+
+Por lautioliver/barrilete-kit#438, en el [ADR-012](ADR-012-agent-memory-and-learning-on-orca.md), **propuesta**: rige cuando @lautioliver acepte el ADR-012 al mergear su PR. La persona decidió que Orca maneja todo el trabajo de barrilete, que bk-shell y barrilete-workspace quedan deprecados y que el vault se deja (ADR-012 D1, D2).
+
+- **D1.** Se elimina su segunda mitad: el vault no es una vista, nada la arma desde los stores, y los eventos que ya están en el vault no se leen como fuente heredada (se va la lectura «hasta la fase 3» de lautioliver/barrilete-workspace#12, hoy #431). El store de cada proyecto es la única fuente de los datos de aprendizaje.
+- **D3.** La lista de tipos de desvío era «la del adaptador de Claude Code (`bk learn`, `lib/deviations.py` en barrilete-workspace)». Pasa al kit con lo que reemplace a `bk learn` (ADR-012 D5); hasta entonces, la referencia son los tipos ya mapeados en las listas `deviations` de `classes.yml` y el `guardrail-block` de `guardrails.py`. El evento y sus campos no cambian.
+- **D4.** «`bk learn` y `/improve-skills` proponen» pasa a ser `/improve-skills` y la captura del ADR-012 D5 (quién, Q4). El resto de D4 no cambia.
+- **D5.** Quién arma el reporte por celda (hasta ahora `bk learn effect`) es ADR-012 Q6. La medición no cambia.
+- **D6.** `rules_ref`, igual que el `task_end` de `task_events.py`, va solo con `BK_TASK_DIR`, y un worker de Orca no lo tiene: ninguno llega desde el trabajo lanzado por Orca. ADR-012 Q5 deja abierto cómo llegan; esta enmienda no cambia D6.
+- **Consecuencias, issues:** lautioliver/barrilete-workspace#12, #13 y #14 ahora son lautioliver/barrilete-kit#431, #432 y #433; lautioliver/barrilete-workspace#20 es #434. Su texto nombra `bk learn` y hay que reescribirlo sin `bk` cuando se contesten ADR-012 Q4 y Q6.
+
+El texto aceptado de arriba no se reescribe.
