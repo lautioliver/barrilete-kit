@@ -90,4 +90,4 @@ The person has not decided these. This ADR does not decide them; each has the ag
   - Q4 to Q6: #431, #432, #433, #434 and #437, rewritten without `bk`; `worker-done.sh` if Q5 is (a).
   - In `barrilete-rules`: the rule `handoff-con-bk-handoff` (it depends on `bk`), the header of `classes.yml` that names `bk learn`, and `applies_to` values for the coordinador and the encargado (D3).
   - The kit's other dependencies on `bk` (ADR-004, ADR-005, `bk done` and `BK_TASK_DIR` in the skills, `bk roles` in ADR-009 D11): out of this ADR, they need their own issue.
-- **Phrases fixed in this PR:** `AGENTS.md` and `AGENTS.es.md` (who reads `check_run`), the `review-pr` skill (who reads the tag), `docs/agents/learning-event.md` and `.es.md` (who measures and who writes `finding`), and the indexes. The phrases left as they are, and why, are listed in the PR.
+- **Phrases fixed in this PR:** `AGENTS.md` and `AGENTS.es.md` (who reads `check_run`), the `review-pr` skill (who reads the tag), the page of the learning event, en and es (who measures and who writes `finding`), and the indexes. The phrases left as they are, and why, are listed in the PR.

@@ -90,4 +90,4 @@ La persona no las decidió. Este ADR no las decide; cada una tiene la recomendac
   - Q4 a Q6: #431, #432, #433, #434 y #437, reescritos sin `bk`; `worker-done.sh` si Q5 es (a).
   - En `barrilete-rules`: la regla `handoff-con-bk-handoff` (depende de `bk`), el encabezado de `classes.yml` que nombra `bk learn`, y valores de `applies_to` para el coordinador y el encargado (D3).
   - Las otras dependencias del kit con `bk` (ADR-004, ADR-005, `bk done` y `BK_TASK_DIR` en las skills, `bk roles` en ADR-009 D11): fuera de este ADR, necesitan su propio issue.
-- **Frases corregidas en este PR:** `AGENTS.md` y `AGENTS.es.md` (quién lee `check_run`), la skill `review-pr` (quién lee la etiqueta), `docs/agents/learning-event.md` y `.es.md` (quién mide y quién escribe `finding`), y los índices. Las que quedan como están, y por qué, están listadas en el PR.
+- **Frases corregidas en este PR:** `AGENTS.md` y `AGENTS.es.md` (quién lee `check_run`), la skill `review-pr` (quién lee la etiqueta), la página del evento de aprendizaje, en y es (quién mide y quién escribe `finding`), y los índices. Las que quedan como están, y por qué, están listadas en el PR.
