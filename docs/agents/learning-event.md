@@ -52,7 +52,8 @@ One JSON line per event, only with the fields of the ADR-007 D3 table. Required:
 | `check_run` | `verify.py` | each rule check of `.barrilete/checks.json` that runs |
 | `task_end` | `task_events.py` | the `Stop` after `bk done`, once `task.json` is terminal; one per task |
 | `deviation` (`class=guardrail-block`) | `guardrails.py` | each command it blocks, in Claude Code, Codex, Copilot, Cursor and pi; the hook registration of each tool sets `BK_HARNESS` (`codex`, `copilot`, `cursor`; pi from `guardrails.ts`) when it is unset. It goes to the store of the repo of the session's working directory (the `cwd` the hook gets, not a `cd` inside the command); outside any repo (the home of an Orca bot, kit/ADR-009 D9), to the one of the checkout that `guardrails.py` belongs to. It never changes what the hook answers: if the event cannot be written, it blocks all the same |
-| `deviation` (the rest), `finding` | whatever replaces `bk learn` in the kit (kit/ADR-012 D5; who, Q4) | not yet in the kit |
+| `finding` | the reviewer bot, when it publishes a review (kit/ADR-012 D10) | not yet in the kit |
+| `deviation` (the rest) | nobody for now: the transcript deviations are dropped until a rule needs them (kit/ADR-012 D11) | — |
 
 Writing never stops the work: if the event cannot be written, `verify.py` and the hook go on.
 
