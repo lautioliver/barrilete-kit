@@ -620,6 +620,9 @@ tap_run out 3 python3 "$L" emit task_end outcome=completed "task_id=con espacio"
 [ "$TAP_RC" -eq 3 ]; tap_check $? "440 emit: un task_id con espacios sigue siendo inválido"
 valida '{"v": 1, "ts": "2026-11-16T12:00:00Z", "project": "p", "kind": "task_end", "model": "m", "harness": "pi", "outcome": "completed", "task_id": "Task_X"}'
 [ "$TAP_RC" -eq 3 ]; tap_check $? "440 validador: un task_id con mayúsculas sigue siendo inválido"
+rm -rf "$P/.barrilete/learning"
+tap_run out 0 python3 "$L" emit task_end outcome=completed task_id=task_1
+[ "$TAP_RC" -eq 0 ]; tap_check $? "440 emit: un id de Orca corto (task_1) también vale"
 # El modelo: BK_MODEL, BARRILETE_MODEL y, sin variables, el archivo del worktree (ADR-012 D11: ninguna variable llega a los hooks)
 GD=$(git -C "$P" rev-parse --absolute-git-dir)
 rm -rf "$P/.barrilete/learning"

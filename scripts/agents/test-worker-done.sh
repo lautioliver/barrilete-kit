@@ -213,12 +213,21 @@ eventos
 grep -qx 'model=claude-haiku-5-5' <<<"$ev"; tap_check $? "440 modelo: un check_run del mismo worker lleva el mismo modelo"
 rm -f "$GD/barrilete-model"
 
+# El archivo del modelo es de este worker: al cerrar se borra, así la sesión siguiente del worktree no hereda su modelo
+reinicia; printf 'claude-haiku-5-5\n' >"$GD/barrilete-model"
+tap_run out 0 "$DONE" "${OT[@]}" --role implementer --body "x. y. z." pr 412
+[ ! -e "$GD/barrilete-model" ]; tap_check $? "440 cierre: borra el archivo barrilete-model del worktree"
+reinicia; tap_run out 0 python3 "$P/scripts/agents/learning.py" emit check_run rule_id=r outcome=pass
+eventos
+grep -qx 'model=unknown' <<<"$ev"; tap_check $? "440 cierre: un evento posterior en el worktree no hereda el modelo del worker"
+
 # Si el evento no se puede escribir, worker_done sale igual y con su estado
 printf '{"store": "nube"}\n' >"$P/.barrilete/learning.json"
 : >"$LOG"; reinicia
 tap_run out 0 "$DONE" "${OT[@]}" --role implementer --body "x. y. z." pr 412
 [ "$TAP_RC" -eq 0 ]; tap_check $? "440 escritura fallida: worker-done.sh sale con 0"
 recibio --type worker_done; tap_check $? "440 escritura fallida: worker_done se manda igual"
+grep -q 'task_end' <<<"$out"; tap_check $? "440 escritura fallida: avisa en una línea que no dejó el task_end"
 rm -f "$P/.barrilete/learning.json"
 
 # Si orca falla y el worker repite el cierre, no queda un segundo task_end
