@@ -40,6 +40,7 @@
 # lacks the skill, rotate-room-chat or guardrails.py (a --small project has no coordinador) or, with a rules.lock,
 # scripts/agents/sync-rules, 67 sync-rules could not give the rules (bad lock, no network, a bad rule): nothing is written (it fails
 # closed), 73 something in the home could not be written (what was there is put back).
+# (With a rules.lock, sync-rules clones barrilete-rules, also on --dry-run: it needs the network or a --rules-url.)
 set -uo pipefail
 
 usage() { echo "install-coordinador.sh: $1" >&2; sed -n '4p' "$0" | sed 's/^# //' >&2; exit 64; }
@@ -66,7 +67,7 @@ while [ $# -gt 0 ]; do
     --encargado) need $# "$1" "${2:-}"; [ -z "$cur_enc" ] || usage "--encargado twice for the same --repo"; cur_enc=$2; shift 2 ;;
     --rules-url) need $# "$1" "${2:-}"; rules_url=$2; shift 2 ;;
     --dry-run) dry=yes; shift ;;
-    -h|--help) sed -n '2,42p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,43p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) usage "unknown argument $1" ;;
   esac
 done
@@ -265,7 +266,7 @@ if dry:
     print(f"Would copy {rotate_src} to {rotate_dst}")
     print(f"Would {'update' if update else 'add'} the coordinador section of {soul}" + (", with the rules block" if rules_block else ""))
     if rules_block:
-        print(f"Would write the rules block ({rules_block.splitlines()[0].split()[1]}) inside it")
+        print(f"Would write the rules block ({rules_block.splitlines()[0].split()[2]}) inside it")
     print("Dry run: nothing was written.")
     sys.exit(0)
 
