@@ -6,7 +6,7 @@ Propuesto. Se acepta cuando @lautioliver mergea el PR que lo agrega.
 
 Origen: lautioliver/barrilete-kit#438, a partir de una tarea del coordinador (2026-12-21).
 
-Decidido por @lautioliver (2026-12-21), pasado al agente en la tarea del coordinador y anotado el mismo día en la memoria de Barnaby; cuenta como aprobado cuando se acepte este ADR:
+Decidido por @lautioliver en la sala Barrilete Group de Orca, en mensajes al Coordinador barrilete (2026-12-20, según el coordinador), pasado al agente en la tarea del coordinador del 2026-12-21 y anotado en la memoria de Barnaby. Sus palabras: «toda la estructura de barrilete, o sea, el workspace va a ser manejada por lo que tiene orca ... bk-shell como barrilete-workspace quedan deprecados, ya que no se van a utilizar» y «Arranquemos con el ADR, el vault de obsidian lo dejamos todo va a vivir en repositorios». Esos mensajes de la sala no se pueden enlazar (ningún item ni evento de Orca los tiene, y no están en GitHub), así que acá no se puede cumplir el enlace que pide D4: D1 y D2 quedan confirmados cuando @lautioliver acepte este ADR al mergearlo. Las decisiones:
 - Orca maneja todo el trabajo de barrilete.
 - bk-shell y barrilete-workspace quedan deprecados.
 - El vault de Obsidian se deja: reglas, memoria y aprendizaje viven en repositorios.
