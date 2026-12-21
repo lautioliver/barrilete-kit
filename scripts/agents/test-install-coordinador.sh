@@ -501,6 +501,7 @@ printf 'repo=o/reglas\nsha=%s\n' "$SHA1" >"$CON/.barrilete/rules.lock"
 CASA42="$TMP/casa-reglas-dry"; nueva_casa "$CASA42"
 tap_run out 0 "$INST41" --home "$CASA42" --project poncho --rules-url "$TMP/reglas" --dry-run
 grep -qF "rules block" <<<"$out"; tap_check $? "441 reglas: dry-run dice que escribiría el bloque de reglas" "$out"
+grep -qF "(o/reglas@$SHA1)" <<<"$out"; tap_check $? "441 reglas: dry-run nombra la versión de las reglas (repo@sha del lock)" "$out"
 tap_run n 0 python3 "$TMP/cuenta.py" 'rules:begin' "$CASA42/SOUL.md"
 [ "$n" = 0 ]; tap_check $? "441 reglas: dry-run no escribe el bloque"
 # Sin rules.lock (el KIT de arriba no tiene): instala sin bloque, avisa, y no deja uno viejo.
