@@ -414,11 +414,13 @@ regla impl-uno accepted "[implementer]" '"*"' "Regla del implementer."
 regla propuesta proposed '"*"' '"*"' "Regla propuesta."
 regla vieja deprecated '"*"' '"*"' "Regla retirada."
 regla de-otro accepted '"*"' "[otro-proyecto]" "Regla de otro proyecto."
-git -C "$TMP/reglas" add -A && git -C "$TMP/reglas" commit -qm v1
-SHA1=$(git -C "$TMP/reglas" rev-parse HEAD)
+tap_run out 0 git -C "$TMP/reglas" add -A
+tap_run out 0 git -C "$TMP/reglas" commit -qm v1
+tap_run SHA1 0 git -C "$TMP/reglas" rev-parse HEAD
 regla todos accepted '"*"' '"*"' "Regla general v2."
-git -C "$TMP/reglas" add -A && git -C "$TMP/reglas" commit -qm v2
-SHA2=$(git -C "$TMP/reglas" rev-parse HEAD)
+tap_run out 0 git -C "$TMP/reglas" add -A
+tap_run out 0 git -C "$TMP/reglas" commit -qm v2
+tap_run SHA2 0 git -C "$TMP/reglas" rev-parse HEAD
 
 CON="$TMP/proyecto con reglas"
 cp -R "$REPO" "$CON"

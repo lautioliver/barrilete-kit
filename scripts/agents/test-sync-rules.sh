@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154,SC2319,SC2016  # out lo asigna tap_run; el $? de una aserción es el de la aserción; los backticks de las reglas son texto
+# shellcheck disable=SC2154,SC2319,SC2016,SC2153  # out lo asigna tap_run; el $? de una aserción es el de la aserción; los backticks de las reglas son texto
 # Tests de scripts/agents/sync-rules (#286, ADR-006 D7): genera las reglas por rol, AGENTS.md y classes.yml desde
 # barrilete-rules en el SHA de .barrilete/rules.lock. Usa repos git locales: no toca la red.
 # Salida: 0 ok; 3 hay un problema (regla inválida, check ausente, clone que falla, --check distinto); 64 uso inválido.
@@ -362,8 +362,9 @@ fi
 # 441. `--role <rol>` imprime el bloque de un rol (las generales + las de su rol) y no escribe nada: lo usan los instaladores de los bots.
 regla enc-uno accepted "[encargado]" '"*"' "Regla del encargado."
 regla enc-otro-proyecto accepted "[encargado]" "[otro-proyecto]" "Regla del encargado de otro proyecto."
-git -C "$TMP/rules" add -A && git -C "$TMP/rules" commit -qm v3
-SHA3=$(git -C "$TMP/rules" rev-parse HEAD)
+tap_run out 0 git -C "$TMP/rules" add -A
+tap_run out 0 git -C "$TMP/rules" commit -qm v3
+tap_run SHA3 0 git -C "$TMP/rules" rev-parse HEAD
 P441="$TMP/p441"; proyecto "$P441" "$SHA3"
 mkdir -p "$P441/.barrilete/rules"
 printf -- '---\nid: propia\nstatus: accepted\napplies_to: [encargado]\nscope: "*"\n---\nRegla propia del proyecto.\n' >"$P441/.barrilete/rules/propia.md"
