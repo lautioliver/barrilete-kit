@@ -142,8 +142,10 @@ tap_run RI 0 python3 "$P/scripts/agents/learning.py" rules-ref implementer
 tap_run RR 0 python3 "$P/scripts/agents/learning.py" rules-ref reviewer
 OT=(--task task_36acabee2e54 --dispatch ctx_1 --from orca_session_id:w1)
 GD=$(git -C "$P" rev-parse --absolute-git-dir)
+# Cada caso es un worker nuevo: sin store y sin la marca de cierre que deja worker-done.sh en el git dir.
+reinicia() { rm -rf "$P/.barrilete/learning"; rm -f "$GD"/barrilete-task-end-*; }
 
-rm -rf "$P/.barrilete/learning"; : >"$LOG"
+reinicia; : >"$LOG"
 tap_run out 0 "$DONE" "${OT[@]}" --role implementer --model claude-sonnet-5-5 --body "x. y. z." pr 412
 eventos
 grep -qx 'n=1' <<<"$ev"; tap_check $? "440 pr: deja exactamente un task_end"
@@ -156,29 +158,29 @@ recibio --type worker_done; tap_check $? "440 pr: manda el worker_done igual"
 tap_run chk 0 python3 "$P/scripts/agents/learning.py" validate "$EVL"
 [ "$TAP_RC" -eq 0 ]; tap_check $? "440 pr: el task_end pasa el validador"
 
-rm -rf "$P/.barrilete/learning"
+reinicia
 tap_run out 0 "$DONE" "${OT[@]}" --role reviewer --body "x. y. z." blockers
 eventos
 grep -qx 'task_end completed' <<<"$ev"; tap_check $? "440 blockers: es completed (la revisión terminó)"
 grep -qx "rules_ref=$RR" <<<"$ev"; tap_check $? "440 reviewer: el rules_ref es el del rol reviewer"
-rm -rf "$P/.barrilete/learning"
+reinicia
 tap_run out 0 "$DONE" "${OT[@]}" --role implementer --body "x. y. z." dropped "falta decidir"
 eventos
 grep -qx 'task_end failed' <<<"$ev"; tap_check $? "440 dropped: es failed"
-rm -rf "$P/.barrilete/learning"
+reinicia
 tap_run out 0 "$DONE" "${OT[@]}" --role implementer --body "x. y. z." escalate "toca auth"
 eventos
 grep -qx 'task_end failed' <<<"$ev"; tap_check $? "440 escalate: es failed"
 grep -q 'toca auth' <<<"$ev"; [ $? -eq 1 ]; tap_check $? "440 escalate: el motivo no va al evento (solo metadatos)"
 
 # Sin rules.lock no hay rules_ref; sin rol tampoco
-rm -rf "$P/.barrilete/learning"; mv "$P/.barrilete/rules.lock" "$TMP/rules.lock"
+reinicia; mv "$P/.barrilete/rules.lock" "$TMP/rules.lock"
 tap_run out 0 "$DONE" "${OT[@]}" --role implementer --body "x. y. z." pr 412
 eventos
 grep -qx 'n=1' <<<"$ev"; tap_check $? "440 sin rules.lock: el task_end se escribe"
 grep -q '^rules_ref=' <<<"$ev"; [ $? -eq 1 ]; tap_check $? "440 sin rules.lock: no lleva rules_ref"
 mv "$TMP/rules.lock" "$P/.barrilete/rules.lock"
-rm -rf "$P/.barrilete/learning"
+reinicia
 tap_run out 0 "$DONE" "${OT[@]}" --body "x. y. z." pr 412
 eventos
 grep -q '^rules_ref=' <<<"$ev"; [ $? -eq 1 ]; tap_check $? "440 sin --role: no lleva rules_ref"
@@ -186,26 +188,26 @@ tap_run out 64 "$DONE" "${OT[@]}" --role "Mal Rol" --body "x. y. z." pr 412
 [ "$TAP_RC" -eq 64 ]; tap_check $? "440 un --role que no es un slug se rechaza con 64"
 
 # El modelo: sin --model ni variables, el archivo del worktree; --model manda sobre el archivo; sin nada, unknown
-rm -rf "$P/.barrilete/learning"
+reinicia
 tap_run out 0 "$DONE" "${OT[@]}" --role implementer --body "x. y. z." pr 412
 eventos
 grep -qx 'model=unknown' <<<"$ev"; tap_check $? "440 modelo: sin --model, variable ni archivo es unknown"
-rm -rf "$P/.barrilete/learning"; printf 'claude-haiku-5-5\n' >"$GD/barrilete-model"
+reinicia; printf 'claude-haiku-5-5\n' >"$GD/barrilete-model"
 tap_run out 0 "$DONE" "${OT[@]}" --role implementer --body "x. y. z." pr 412
 eventos
 grep -qx 'model=claude-haiku-5-5' <<<"$ev"; tap_check $? "440 modelo: sin --model lo toma del archivo del worktree"
-rm -rf "$P/.barrilete/learning"
+reinicia
 tap_run out 0 "$DONE" "${OT[@]}" --role implementer --model claude-opus-5-5 --body "x. y. z." pr 412
 eventos
 grep -qx 'model=claude-opus-5-5' <<<"$ev"; tap_check $? "440 modelo: --model manda sobre el archivo"
-rm -rf "$P/.barrilete/learning"
+reinicia
 tap_run out 0 "$DONE" "${OT[@]}" --role implementer --model "no es un modelo" --body "x. y. z." pr 412
 eventos
 grep -qx 'model=unknown' <<<"$ev"; tap_check $? "440 modelo: un --model inválido da unknown, no se adivina"
 rm -f "$GD/barrilete-model"
 
 # Un check_run escrito en ese worker lleva el mismo modelo (lo lee learning.py del mismo archivo)
-rm -rf "$P/.barrilete/learning"; printf 'claude-haiku-5-5\n' >"$GD/barrilete-model"
+reinicia; printf 'claude-haiku-5-5\n' >"$GD/barrilete-model"
 tap_run out 0 python3 "$P/scripts/agents/learning.py" emit check_run rule_id=r outcome=pass
 eventos
 grep -qx 'model=claude-haiku-5-5' <<<"$ev"; tap_check $? "440 modelo: un check_run del mismo worker lleva el mismo modelo"
@@ -213,14 +215,14 @@ rm -f "$GD/barrilete-model"
 
 # Si el evento no se puede escribir, worker_done sale igual y con su estado
 printf '{"store": "nube"}\n' >"$P/.barrilete/learning.json"
-: >"$LOG"; rm -rf "$P/.barrilete/learning"
+: >"$LOG"; reinicia
 tap_run out 0 "$DONE" "${OT[@]}" --role implementer --body "x. y. z." pr 412
 [ "$TAP_RC" -eq 0 ]; tap_check $? "440 escritura fallida: worker-done.sh sale con 0"
 recibio --type worker_done; tap_check $? "440 escritura fallida: worker_done se manda igual"
 rm -f "$P/.barrilete/learning.json"
 
 # Si orca falla y el worker repite el cierre, no queda un segundo task_end
-rm -rf "$P/.barrilete/learning"
+reinicia
 export ORCA_FALSO_RC=3
 tap_run out 3 "$DONE" "${OT[@]}" --role implementer --body "x. y. z." pr 412
 unset ORCA_FALSO_RC
@@ -229,7 +231,7 @@ eventos
 grep -qx 'n=1' <<<"$ev"; tap_check $? "440 reintento: repetir el cierre tras un fallo de orca no duplica el task_end"
 
 # Una entrada inválida (64) no deja task_end
-rm -rf "$P/.barrilete/learning"
+reinicia
 tap_run out 64 "$DONE" "${OT[@]}" --role implementer --body "x. y. z." pr abc
 eventos
 grep -qx 'n=0' <<<"$ev"; tap_check $? "440 entrada inválida: no deja task_end"

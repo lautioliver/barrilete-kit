@@ -5,7 +5,10 @@ The event (ADR-007 D3, documented in docs/agents/learning-event.md) is one JSON 
 CAMPOS: no free text, nothing that is not in the table. `v`, `ts`, `project`, `kind`, `model` and `harness` are required;
 an emitter that cannot know the model or the harness writes `unknown`, it never guesses. The model and the provider come
 from BK_MODEL and BK_PROVIDER or, without them, from BARRILETE_MODEL and BARRILETE_PROVIDER (what `bk` exports); the harness,
-from BK_HARNESS or, if it is unset or empty, `claude-code` with CLAUDECODE=1.
+from BK_HARNESS or, if it is unset or empty, `claude-code` with CLAUDECODE=1. An Orca worker has no variable that reaches its
+hooks and later shells (kit/ADR-012 D11), so without BK_MODEL or BARRILETE_MODEL the model is the first line of the file
+`barrilete-model` in the git dir of the checkout where it runs (`git rev-parse --absolute-git-dir`: one per worktree, never
+committed), which the worker writes first; without it, or if it is not a model id, `unknown`.
 
 Where it goes (D2) is said by .barrilete/learning.json of the main checkout (also from a worktree), {"store": "local"} or
 {"store": "branch"}; without the file, local:
@@ -15,14 +18,16 @@ Where it goes (D2) is said by .barrilete/learning.json of the main checkout (als
           to the network.
 
 rules_ref (D6): "<12 of the rules.lock SHA>.<12 of the sha256 of the generated sections the role reads>" (the rules block of
-AGENTS.md and the one of .claude/agents/<role>.md). It only goes in the events of a `bk` agent (BK_TASK_DIR), and
-never without rules.lock.
+AGENTS.md and the one of .claude/agents/<role>.md). It goes in the events of a `bk` agent (BK_TASK_DIR) and in the task_end of
+an Orca worker (`emit task_end task_id=<Orca task id> role=<role>`, which worker-done.sh runs; kit/ADR-012 D11), and never
+without rules.lock. It is always computed, never given by hand.
 
 Usage:
   learning.py validate <events.jsonl>    # exits with 3 and says the line of each broken event; v0 lines of #323 are legacy
   learning.py emit <kind> [field=value…] # adds model, harness, provider, project and the task's fields; 3 if invalid,
                                          # 64 with a field that is not the event's own: only ts, pr,
-                                         # area, role, class, rule_id, outcome, evidence_ref (role/pr not in a bk task)
+                                         # area, role, class, rule_id, outcome, evidence_ref (role/pr not in a bk task),
+                                         # and task_id in a task_end outside a bk task (an Orca worker)
   learning.py push                       # store branch: uploads agents/learning to origin
   learning.py rules-ref [role]           # prints the rules_ref of that role (1 without rules.lock)
 Exit status: 0 ok; 1 nothing to print (rules-ref without lock) or a git failure in push; 3 an invalid event or
@@ -84,7 +89,7 @@ CAMPOS = {
     "v": lambda x: _entero(x) and x == 1,
     "ts": _patron(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z"),
     "project": _patron(r"[A-Za-z0-9._-]{1,100}"),
-    "task_id": _patron(SLUG),
+    "task_id": _patron(rf"{SLUG}|task_[a-z0-9]{{6,40}}"),   # the ADR-005 one, or an Orca task id (task_36acabee2e54)
     "pr": lambda x: _entero(x) and x > 0,
     "provider": _patron(SLUG),
     "model": _patron(TOKEN),
@@ -273,10 +278,23 @@ def rules_ref(rol=None, cwd=None):
     return f"{m.group(1)[:12]}.{h[:12]}"
 
 
+def modelo_del_worktree(cwd=None):
+    """The model an Orca worker wrote in `barrilete-model`, in the git dir of its checkout (one per worktree), or "" if
+    there is none. No variable reaches the hooks or the later shells of an Orca worker (kit/ADR-012 D11)."""
+    try:
+        r = _git("rev-parse", "--absolute-git-dir", cwd=cwd)
+        if r.returncode != 0:
+            return ""
+        with open(os.path.join(r.stdout.strip(), "barrilete-model"), encoding="utf-8") as fh:
+            return fh.readline(200).strip()
+    except (OSError, ValueError):
+        return ""
+
+
 def contexto(cwd=None):
     """The fields every event of this process shares: project, model, harness, provider and, inside a `bk` task, the task's."""
     ctx = {"v": 1, "project": proyecto(cwd)}
-    model = os.environ.get("BK_MODEL") or os.environ.get("BARRILETE_MODEL", "")   # bk exports BARRILETE_*
+    model = os.environ.get("BK_MODEL") or os.environ.get("BARRILETE_MODEL") or modelo_del_worktree(cwd)   # bk exports BARRILETE_*
     ctx["model"] = model if CAMPOS["model"](model) else "unknown"
     harness = os.environ.get("BK_HARNESS")
     if harness:   # set and not empty: it is the only source, and an invalid one is unknown (not claude-code)
@@ -381,20 +399,33 @@ def escribir(eventos, cwd=None):
         _escribir_local(lineas, cwd)
 
 
-def ajenos(campos, ctx):
+def _de_worker(kind, campos, ctx):
+    """An Orca worker's task_end (kit/ADR-012 D11): it carries its own task_id, and there is no bk task."""
+    return kind == "task_end" and "task_id" in campos and "task_id" not in ctx
+
+
+def ajenos(campos, ctx, kind=None):
     """The given fields that are not the event's own: outside PROPIOS, or already set by the context (role and pr in a `bk`
-    task come from task.json, and rules_ref is the one of that role)."""
-    return sorted(k for k in campos if k not in PROPIOS or k in ctx)
+    task come from task.json, and rules_ref is the one of that role). task_id is the event's own only in the task_end of an
+    Orca worker, which is not in a `bk` task."""
+    propios = PROPIOS + ("task_id",) if kind == "task_end" else PROPIOS
+    return sorted(k for k in campos if k not in propios or k in ctx)
 
 
 def evento(kind, campos=None, ctx=None, cwd=None):
     """An event of this kind with the shared context, ts and the given fields, which never overwrite the context."""
     ev = dict(ctx if ctx is not None else contexto(cwd))
-    malos = ajenos(campos or {}, ev)
+    campos = campos or {}
+    malos = ajenos(campos, ev, kind)
     if malos:
         raise LearningError(f"fields that are not the event's own: {', '.join(malos)}")
+    worker = _de_worker(kind, campos, ev)
     ev.update({"ts": ahora(), "kind": kind})
-    ev.update(campos or {})
+    ev.update(campos)
+    if worker and campos.get("role"):
+        ref = rules_ref(campos["role"], cwd)   # the same function and format as for a bk agent (ADR-007 D6)
+        if ref:
+            ev["rules_ref"] = ref
     return ev
 
 
@@ -472,10 +503,11 @@ def main(argv):
                     return 64
                 campos[k] = _valor(k, v)
             ctx = contexto()
-            malos = ajenos(campos, ctx)
+            malos = ajenos(campos, ctx, args[0])
             if malos:
-                print(f"learning.py: emit does not set {', '.join(malos)}: it sets {', '.join(PROPIOS)}, and inside a bk "
-                      "task not role or pr (they come from task.json)", file=sys.stderr)
+                print(f"learning.py: emit does not set {', '.join(malos)}: it sets {', '.join(PROPIOS)} (task_id only in a "
+                      "task_end of an Orca worker), and inside a bk task not role, pr or task_id (they come from task.json); "
+                      "rules_ref is computed", file=sys.stderr)
                 return 64
             escribir([evento(args[0], campos, ctx)])
             return 0
