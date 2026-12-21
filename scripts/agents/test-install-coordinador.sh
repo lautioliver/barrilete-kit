@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154,SC2319  # out lo asigna tap_run; el $? de una aserción es el de la aserción
+# shellcheck disable=SC2154,SC2319,SC2016  # out lo asigna tap_run; el $? de una aserción es el de la aserción; los backticks de las reglas son texto
 # Tests de scripts/agents/install-coordinador.sh y de la skill coordinador (ADR-010, #417).
 # El coordinador es el bot que está por encima de los encargados de varios repos de un mismo proyecto: el instalador
 # deja en su casa la skill, el hook de guardrails, una sección de SOUL.md y encargados.json (qué bot es el

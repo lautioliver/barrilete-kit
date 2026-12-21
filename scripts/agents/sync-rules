@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """sync-rules: generates the rules of each role from barrilete-rules (ADR-006 D7, D9).
 
-Usage: scripts/agents/sync-rules [--root DIR] [--url GIT_URL] [--check]
+Usage: scripts/agents/sync-rules [--root DIR] [--url GIT_URL] [--check | --role ROLE]
 
 Reads <root>/.barrilete/rules.lock (`repo=<owner>/<name>`, `sha=<40 hex>`), clones the repo
 into a temporary directory at that exact SHA (default URL: https://github.com/<repo>.git) and writes, between the markers
@@ -17,6 +17,9 @@ project (the `project` of .agent-kit.json; the kit has its own, with `template: 
 Everything is validated before anything is written: a bad rule leaves no file half written.
 
   --check   (the CI of the kit runs it, .github/workflows/docs.yml) writes nothing: it exits with 3 and names the files whose generated part is not what the lock gives.
+  --role R  writes nothing in the project: prints on stdout the rules block of role R, the `applies_to: "*"` rules plus those of R (same filter as above, from
+            the same lock and with the project's own rules), between the same markers. The installers of the Orca bots copy it into their SOUL.md
+            (kit/ADR-012 D7); a role with no rules of its own, like the encargado or the coordinador today, gets only the general ones.
 Exit status: 0 ok; 3 a problem (bad lock or rule, missing check, git failure, --check differs); 64 invalid usage.
 (1 and 2 are left for a crash, a Python traceback, so that a test can tell it from an expected failure.)
 """
@@ -33,7 +36,7 @@ SHA = re.compile(r"^[0-9a-f]{40}$")
 STATUS = {"proposed", "accepted", "deprecated"}
 BEGIN = "<!-- rules:begin"
 END = "<!-- rules:end -->"
-USAGE = "Usage: scripts/agents/sync-rules [--root DIR] [--url GIT_URL] [--check]"
+USAGE = "Usage: scripts/agents/sync-rules [--root DIR] [--url GIT_URL] [--check | --role ROLE]"
 
 
 class Problem(Exception):
@@ -179,8 +182,9 @@ def read(path):
     return open(path, encoding="utf-8").read() if os.path.isfile(path) else None
 
 
-def compute(root, lock, project, src):
-    """{relative path: new content} of every file that gets a generated part. Writes nothing."""
+def compute(root, lock, project, src, role=None):
+    """{relative path: new content} of every file that gets a generated part. Writes nothing.
+    With `role`, {"": block} instead: the block of that role (general rules plus its own), the only output."""
     own = load_rules(os.path.join(root, ".barrilete", "rules"), ".barrilete/rules")
     theirs = load_rules(os.path.join(src, "rules"), "rules")
     for rid in sorted(set(own) & set(theirs)):
@@ -195,6 +199,9 @@ def compute(root, lock, project, src):
         if chk and runs_checks and not os.path.isfile(os.path.join(root, "scripts", "agents", "checks", chk)):
             fail(f"rule {rid}: its check {chk} is missing in scripts/agents/checks/{chk} (the checks live in the kit)")
     repo, sha = lock["repo"], lock["sha"]
+    if role:
+        return {"": section(repo, sha, [(rid, v[1], v[0].get("check") if runs_checks else None) for rid, v in applied.items()
+                                       if v[0]["applies_to"] == ["*"] or role in v[0]["applies_to"]])}
     outputs = {}
     checks = []
     for rid, (fields, _text) in sorted(applied.items()):
@@ -234,12 +241,14 @@ def compute(root, lock, project, src):
 
 
 def main(argv):
-    root, url, check = ".", None, False
+    root, url, check, role = ".", None, False, None
     args = list(argv[1:])
     while args:
         a = args.pop(0)
         if a == "--check":
             check = True
+        elif a == "--role" and args:
+            role = args.pop(0)
         elif a == "--root" and args:
             root = args.pop(0)
         elif a == "--url" and args:
@@ -247,6 +256,9 @@ def main(argv):
         else:
             print(USAGE, file=sys.stderr)
             return 64
+    if role is not None and (check or not SLUG.match(role)):
+        print(f"sync-rules: --role takes a role (a slug) and not --check\n{USAGE}", file=sys.stderr)
+        return 64
     root = os.path.abspath(root)
     try:
         if not os.path.isdir(root):
@@ -256,7 +268,10 @@ def main(argv):
         with tempfile.TemporaryDirectory(prefix="sync-rules-") as tmp:
             src = os.path.join(tmp, "src")
             fetch(url or f"https://github.com/{lock['repo']}.git", lock["sha"], src)
-            outputs = compute(root, lock, project, src)
+            outputs = compute(root, lock, project, src, role)
+        if role:
+            sys.stdout.write(outputs[""])
+            return 0
         changed = [rel for rel, new in sorted(outputs.items()) if read(os.path.join(root, rel)) != new]
         if check:
             for rel in changed:

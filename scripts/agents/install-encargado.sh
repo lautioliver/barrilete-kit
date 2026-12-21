@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Installs the encargado in the home of an Orca bot (kit/ADR-009 D7, D9, #394).
 #
-# Usage: install-encargado.sh --home <bot home> --root <project main checkout> [--project <name>] [--coordinador <bot name>] [--dry-run]
+# Usage: install-encargado.sh --home <bot home> --root <project main checkout> [--project <name>] [--coordinador <bot name>] [--rules-url <git url>] [--dry-run]
 #   --home     the bot's home, ~/.orca/bots/<name>/ (it has a bot.json)
 #   --root     the project's main checkout, the one the encargado works from (not a worktree)
 #   --project  the name the bot's SOUL.md uses for the project (default: the folder name of --root)
 #   --coordinador  the name of the Orca bot that is this project's coordinador (kit/ADR-010): it is written to
 #              coordinador.txt in the home, and it is the only sender whose quoted «yes» the encargado accepts (section 5
 #              of its skill). Without the flag the file is left as it is; with no file the encargado accepts no relayed «yes».
+#   --rules-url  where `sync-rules` clones barrilete-rules from (default: https://github.com/<repo of rules.lock>.git); for tests and offline use
 #   --dry-run  says what it would write and writes nothing
 #
 # What it writes, all inside the home, and nothing else:
@@ -18,7 +19,11 @@
 #   skills/encargado/      a copy of --root/.claude/skills/encargado (Orca links .claude/skills to skills/).
 #   skills/rotate-room-chat/  a copy of --root/.claude/skills/rotate-room-chat: how the bot rotates its room chat (#426).
 #   SOUL.md                a section between <!-- encargado:begin --> and <!-- encargado:end --> (project, checkout,
-#                          the skill, never merge). What was there is kept; the section is replaced, not repeated.
+#                          the skill, never merge) and, inside it, the rules of the role (kit/ADR-012 D7, #441): the block that
+#                          `scripts/agents/sync-rules --role encargado` prints for the `rules.lock` of --root (the `*` rules, those of
+#                          the role and the project's own). What was there is kept; the section is replaced, not repeated, so
+#                          running it again after a PR that moves the lock updates the block. Without .barrilete/rules.lock in --root
+#                          the section is written with no rules block (and a warning): there is no SHA to pin.
 #   coordinador.txt       only with --coordinador: the bot's name, one line.
 # It never touches AGENTS.md, CLAUDE.md or bot.json: Orca rewrites them.
 #
@@ -28,21 +33,23 @@
 #
 # Exit: 0 installed (or dry run), 64 usage (not a bot home, not a main checkout), 65 the home's settings.json is
 # not a JSON object, or its SOUL.md is not a UTF-8 regular file or has the begin marker with no end marker after
-# it, 66 --root lacks the skill, rotate-room-chat or guardrails.py (a --small project has no encargado), 73 something in the home
-# could not be written (what was there is put back).
+# it, 66 --root lacks the skill, rotate-room-chat or guardrails.py (a --small project has no encargado) or, with a rules.lock,
+# scripts/agents/sync-rules, 67 sync-rules could not give the rules (bad lock, no network, a bad rule): nothing is written (it fails
+# closed), 73 something in the home could not be written (what was there is put back).
 set -uo pipefail
 
 usage() { echo "install-encargado.sh: $1" >&2; sed -n '4p' "$0" | sed 's/^# //' >&2; exit 64; }
 
-home="" root="" project="" coord="" dry=no
+home="" root="" project="" coord="" dry=no rules_url=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --home) [ $# -ge 2 ] && [ -n "$2" ] || usage "--home needs a folder"; home=$2; shift 2 ;;
     --root) [ $# -ge 2 ] && [ -n "$2" ] || usage "--root needs a folder"; root=$2; shift 2 ;;
     --project) [ $# -ge 2 ] && [ -n "$2" ] || usage "--project needs a name"; project=$2; shift 2 ;;
     --coordinador) [ $# -ge 2 ] && [ -n "$2" ] || usage "--coordinador needs the name of the bot"; coord=$2; shift 2 ;;
+    --rules-url) [ $# -ge 2 ] && [ -n "$2" ] || usage "--rules-url needs a git URL or a path"; rules_url=$2; shift 2 ;;
     --dry-run) dry=yes; shift ;;
-    -h|--help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) usage "unknown argument $1" ;;
   esac
 done
@@ -78,10 +85,26 @@ if [ ! -f "$root_abs/scripts/agents/guardrails.py" ]; then
   echo "install-encargado.sh: $root_abs has no scripts/agents/guardrails.py: the bot would have no guardrails." >&2; exit 66
 fi
 
+# The rules of the role (kit/ADR-012 D7): the block sync-rules prints for the rules.lock of --root, never a file of the machine.
+# Without rules.lock there is no SHA to pin: no block. With it, any failure stops before anything is written.
+export RULES_BLOCK=""
+if [ -f "$root_abs/.barrilete/rules.lock" ]; then
+  if [ ! -f "$root_abs/scripts/agents/sync-rules" ]; then
+    echo "install-encargado.sh: $root_abs has .barrilete/rules.lock and no scripts/agents/sync-rules: the bot's rules cannot be read." >&2; exit 66
+  fi
+  rules_args=(--root "$root_abs" --role encargado)
+  [ -z "$rules_url" ] || rules_args+=(--url "$rules_url")
+  RULES_BLOCK=$(python3 "$root_abs/scripts/agents/sync-rules" "${rules_args[@]}") || {
+    echo "install-encargado.sh: sync-rules could not give the rules of the role (see above): nothing was written." >&2; exit 67; }
+else
+  echo "install-encargado.sh: warning: $root_abs has no .barrilete/rules.lock: the section is written with no rules block." >&2
+fi
+
 exec python3 - "$home_abs" "$root_abs" "$project" "$dry" "$coord" <<'PY'
 import json, os, shutil, sys, tempfile
 
 home, root, project, dry, coord = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "yes", sys.argv[5]
+rules_block = os.environ.get("RULES_BLOCK", "").rstrip("\n")   # the role's rules (kit/ADR-012 D7), or "" with no rules.lock
 MARK = "(kit/ADR-009 D9)"
 BEGIN, END = "<!-- encargado:begin -->", "<!-- encargado:end -->"
 settings = os.path.join(home, ".claude", "settings.json")
@@ -146,6 +169,7 @@ section = "\n".join([
     "with `cd <root> && …` and follow the `encargado` skill on every wake. I never merge, approve or publish on a PR",
     "without the person's \"yes\" in this chat. This section is written by `scripts/agents/install-encargado.sh`:",
     "run it again instead of editing it.",
+    *(["", rules_block] if rules_block else []),
     END,
 ])
 old = ""
@@ -177,7 +201,9 @@ if dry:
     print(f"Would write {settings}: the guardrails hook -> {os.path.join(root, 'scripts', 'agents', 'guardrails.py')}")
     print(f"Would copy {skill_src} to {skill_dst}")
     print(f"Would copy {rotate_src} to {rotate_dst}")
-    print(f"Would {'update' if update else 'add'} the encargado section of {soul}")
+    print(f"Would {'update' if update else 'add'} the encargado section of {soul}" + (", with the rules block" if rules_block else ""))
+    if rules_block:
+        print(f"Would write the rules block ({rules_block.splitlines()[0].split()[1]}) inside it")
     if coord:
         print(f"Would write {coord_file}: {coord}")
     print("Dry run: nothing was written.")
@@ -267,7 +293,7 @@ print(f"Installed the encargado of {project} in {home}:")
 print(f"  {settings}: guardrails hook -> {os.path.join(root, 'scripts', 'agents', 'guardrails.py')}")
 print(f"  {skill_dst}")
 print(f"  {rotate_dst}")
-print(f"  {soul}: encargado section")
+print(f"  {soul}: encargado section" + (", with the rules block" if rules_block else ""))
 if coord:
     print(f"  {coord_file}: {coord}")
 PY

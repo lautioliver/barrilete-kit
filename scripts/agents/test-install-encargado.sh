@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154,SC2319  # out lo asigna tap_run; el $? de una aserción es el de la aserción
+# shellcheck disable=SC2154,SC2319,SC2016  # out lo asigna tap_run; el $? de una aserción es el de la aserción; los backticks de las reglas son texto
 # Tests de scripts/agents/install-encargado.sh: instala el encargado en la casa de un bot de Orca (ADR-009 D7, D9, #394).
 # Todo pasa en carpetas temporales: una casa de bot falsa y un checkout falso con la skill y guardrails.py del kit.
 # La ruta del checkout lleva un espacio y un apóstrofo, para probar las comillas del hook.
