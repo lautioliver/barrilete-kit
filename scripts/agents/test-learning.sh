@@ -580,4 +580,79 @@ LARGO=$(python3 -c "print('https://github.com/' + 'a-' * 50000 + '/r/pull/1')")
 rechaza "$LARGO"
 [ "$TAP_RC" -eq 3 ]; tap_check $? "348 evidence_ref hostil: un owner larguisimo se rechaza en menos de 5 s"
 
+# --- 440. Un worker de Orca (ADR-012 D11): task_end con task_id y rules_ref del rol, y el modelo desde el worktree ---
+cd "$P" || exit 2
+printf '{"store": "local"}\n' >"$P/.barrilete/learning.json"
+rm -rf "$P/.barrilete/learning"
+OTID=task_36acabee2e54
+printf 'repo=o/barrilete-rules\nsha=9abec4a99f6d1dfc7f1d879e9f20427db60500e0\n' >"$P/.barrilete/rules.lock"
+bloque "regla común" >"$P/AGENTS.md"
+bloque "regla del implementer" >"$P/.claude/agents/implementer.md"
+tap_run out 0 python3 "$L" rules-ref implementer
+R2=$out
+tap_run out 0 python3 "$L" emit task_end outcome=completed task_id=$OTID role=implementer
+ev file "$EVL"
+grep -qx 'n=1' <<<"$out"; tap_check $? "440 emit: un task_end con el task_id de Orca se escribe"
+grep -qx "task_id=$OTID" <<<"$out"; tap_check $? "440 emit: el task_id de Orca llega al evento"
+grep -qx "rules_ref=$R2" <<<"$out"; tap_check $? "440 emit: el rules_ref es el del rol, el mismo que rules-ref"
+grep -qx 'role=implementer' <<<"$out"; tap_check $? "440 emit: el evento lleva el rol"
+tap_run out 0 python3 "$L" validate "$EVL"
+[ "$TAP_RC" -eq 0 ]; tap_check $? "440 emit: el task_end de Orca pasa el validador"
+rm -rf "$P/.barrilete/learning"
+tap_run out 0 python3 "$L" emit task_end outcome=completed task_id=$OTID
+ev file "$EVL"
+grep -q '^rules_ref=' <<<"$out"; [ $? -eq 1 ]; tap_check $? "440 emit: sin rol no hay rules_ref"
+rm -f "$P/.barrilete/rules.lock"; rm -rf "$P/.barrilete/learning"
+tap_run out 0 python3 "$L" emit task_end outcome=failed task_id=$OTID role=implementer
+ev file "$EVL"
+grep -qx 'n=1' <<<"$out"; tap_check $? "440 emit: sin rules.lock el task_end igual se escribe"
+grep -q '^rules_ref=' <<<"$out"; [ $? -eq 1 ]; tap_check $? "440 emit: sin rules.lock no hay rules_ref"
+# Lo demás sigue cerrado: task_id solo en un task_end de un worker (sin tarea de bk), y rules_ref nunca a mano
+tap_run out 64 python3 "$L" emit check_run rule_id=r outcome=pass task_id=$OTID
+[ "$TAP_RC" -eq 64 ]; tap_check $? "440 emit: un check_run no acepta task_id"
+tap_run out 64 python3 "$L" emit finding class=x task_id=$OTID
+[ "$TAP_RC" -eq 64 ]; tap_check $? "440 emit: un finding no acepta task_id"
+tap_run out 64 python3 "$L" emit task_end outcome=completed task_id=$OTID rules_ref=000000000000.000000000000
+[ "$TAP_RC" -eq 64 ]; tap_check $? "440 emit: rules_ref no se da a mano ni en un task_end"
+BK_TASK_DIR="$TMP/tarea" tap_run out 64 python3 "$L" emit task_end outcome=completed task_id=$OTID
+[ "$TAP_RC" -eq 64 ]; tap_check $? "440 emit: en una tarea bk el task_id sigue siendo el de task.json"
+tap_run out 3 python3 "$L" emit task_end outcome=completed "task_id=con espacio"
+[ "$TAP_RC" -eq 3 ]; tap_check $? "440 emit: un task_id con espacios sigue siendo inválido"
+valida '{"v": 1, "ts": "2026-11-16T12:00:00Z", "project": "p", "kind": "task_end", "model": "m", "harness": "pi", "outcome": "completed", "task_id": "Task_X"}'
+[ "$TAP_RC" -eq 3 ]; tap_check $? "440 validador: un task_id con mayúsculas sigue siendo inválido"
+# El modelo: BK_MODEL, BARRILETE_MODEL y, sin variables, el archivo del worktree (ADR-012 D11: ninguna variable llega a los hooks)
+GD=$(git -C "$P" rev-parse --absolute-git-dir)
+rm -rf "$P/.barrilete/learning"
+printf 'claude-sonnet-5-5\n' >"$GD/barrilete-model"
+tap_run out 0 python3 "$L" emit check_run rule_id=r-modelo outcome=pass
+ev file "$EVL"
+grep -qx 'model=claude-sonnet-5-5' <<<"$out"; tap_check $? "440 modelo: sin variables lo da el archivo barrilete-model del worktree"
+rm -rf "$P/.barrilete/learning"
+BARRILETE_MODEL=claude-haiku-5-5 tap_run out 0 python3 "$L" emit check_run rule_id=r-modelo outcome=pass
+ev file "$EVL"
+grep -qx 'model=claude-haiku-5-5' <<<"$out"; tap_check $? "440 modelo: BARRILETE_MODEL manda sobre el archivo"
+rm -rf "$P/.barrilete/learning"
+BK_MODEL=claude-opus-5-5 BARRILETE_MODEL=claude-haiku-5-5 tap_run out 0 python3 "$L" emit check_run rule_id=r-modelo outcome=pass
+ev file "$EVL"
+grep -qx 'model=claude-opus-5-5' <<<"$out"; tap_check $? "440 modelo: BK_MODEL manda sobre todo"
+rm -rf "$P/.barrilete/learning"
+printf 'un modelo con espacios\n' >"$GD/barrilete-model"
+tap_run out 0 python3 "$L" emit check_run rule_id=r-modelo outcome=pass
+ev file "$EVL"
+grep -qx 'model=unknown' <<<"$out"; tap_check $? "440 modelo: un archivo con algo que no es un id de modelo da unknown"
+rm -rf "$P/.barrilete/learning"; rm -f "$GD/barrilete-model"
+tap_run out 0 python3 "$L" emit check_run rule_id=r-modelo outcome=pass
+ev file "$EVL"
+grep -qx 'model=unknown' <<<"$out"; tap_check $? "440 modelo: sin variables ni archivo es unknown"
+# Otro worktree no lee el archivo de este
+git -C "$P" worktree add -q "$TMP/otro-wt" -b claude/otro 2>/dev/null
+printf 'claude-sonnet-5-5\n' >"$GD/barrilete-model"
+rm -rf "$P/.barrilete/learning"
+cd "$TMP/otro-wt" || exit 2
+tap_run out 0 python3 "$P/$L" emit check_run rule_id=r-otro outcome=pass
+cd "$P" || exit 2
+ev file "$EVL"
+grep -qx 'model=unknown' <<<"$out"; tap_check $? "440 modelo: el archivo es de cada worktree, otro worktree no lo lee"
+rm -f "$GD/barrilete-model"
+
 tap_done
