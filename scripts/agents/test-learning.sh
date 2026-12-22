@@ -662,7 +662,13 @@ rm -f "$GD/barrilete-model"
 cuenta_linea() { local c=0 l; while IFS= read -r l; do [ "$l" = "$1" ] && c=$((c + 1)); done <<<"$out"; echo "$c"; }
 cuenta_prefijo() { local c=0 l; while IFS= read -r l; do [[ "$l" == "$1"* ]] && c=$((c + 1)); done <<<"$out"; echo "$c"; }
 mkdir -p "$P/docs/agents"
-cp "$RAIZ/docs/agents/classes.yml" "$P/docs/agents/classes.yml"
+cat >"$P/docs/agents/classes.yml" <<'EOF2'
+# fixture: las clases de ADR-006 D4 que usa este test
+- id: stale-docs
+  description: a doc still says what the change made false
+- id: test-cannot-fail
+  description: a test that still passes if what it checks is removed
+EOF2
 cat >"$TMP/review.md" <<'EOF2'
 ## Review of #77
 
