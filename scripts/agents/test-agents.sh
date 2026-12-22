@@ -95,6 +95,10 @@ printf -- '---\r\nname: x\r\ndescription: d\r\ntools: Read\r\nmodel: haiku\r\n--
 sin_errores_agentes; tap_check $? "456: check-docs acepta un subagente con fin de línea CRLF, sin pedirle un hermano en español"
 printf -- '---\nname: "x"\ndescription: d\ntools: Read\nmodel: "haiku"\n---\nVer %s.\n' "$CONTRATO" >"$TMP/r/$AGENTES/x.md"
 sin_errores_agentes; tap_check $? "456: check-docs acepta valores entre comillas, sin pedirle un hermano en español"
+# A copy of an agent (a translation next to it, for example) is a second agent with the same name for Claude Code.
+cp "$TMP/r/$AGENTES/x.md" "$TMP/r/$AGENTES/x.es.md"
+salida=$(check); grep -q "$AGENTES/x.md: .*second agent named 'x', like $AGENTES/x.es.md" <<<"$salida"; tap_check $? "456: check-docs rechaza dos subagentes con el mismo name"
+rm "$TMP/r/$AGENTES/x.es.md"
 
 if [ -f "$RAIZ/scripts/init-template.sh" ]; then
 ! grep -Eq 'Mapa para agentes|Integrantes del equipo|cambió|cambiaron|Se edita con|qué documento|por ejemplo:|TODO: (comando|tests,|verificar|comparar)' "$RAIZ/docs/agents-map.json" "$RAIZ/.github/team.json" 2>/dev/null; tap_check $? "el _help, los reason y los TODO de docs/agents-map.json y de .github/team.json están en inglés"

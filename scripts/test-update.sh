@@ -206,6 +206,10 @@ if [ -n "$hay_es" ]; then
   echo 2.3.1 >"$PE/VERSION" && echo "Línea de v2.3.1." >>"$PE/.claude/skills/debug/SKILL.es.md"
   prep "$PE" git commit -qam "2.3.1"
   prep "$PE" git tag v2.3.1
+  # A commit after it that still has Spanish and no version: what install.py records as `ref`.
+  echo "Línea sin versión." >>"$PE/.claude/skills/debug/SKILL.es.md"
+  prep "$PE" git commit -qam "sin version"
+  REF_ES=$(git -C "$PE" rev-parse HEAD)
   find "$PE" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
   (cd "$RAIZ" && git ls-files -z -co --exclude-standard | tar --null -T - -cf - 2>/dev/null || :) | tar -xf - -C "$PE"
   echo 9.0.0 >"$PE/VERSION"
@@ -257,6 +261,23 @@ for cual in new installed; do
     tap_skip "456: [<which> grow.py] a small project in Spanish stops with a message that says the kit is English-only" "no tag $ULTIMA_ES in this clone"
   fi
 done
+# Installed from a commit newer than the last version with Spanish: going to that version would be refused, so it is not offered.
+if [ -n "$hay_es" ]; then
+  D="$TMP/es-ref"
+  proyecto_real "$D" completo es
+  python3 - "$D/.agent-kit.json" "$REF_ES" <<'PY'
+import json, sys
+k = json.load(open(sys.argv[1], encoding="utf-8"))
+k.update(ref=sys.argv[2], version=None)
+json.dump(k, open(sys.argv[1], "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PY
+  prep "$D" git commit -qam ref
+  c=0; s=$(trap - ERR; cd "$D" && PYTHONDONTWRITEBYTECODE=1 python3 "$RAIZ/scripts/update.py" --template "$PE" 2>&1) || c=$?; tap_status "$c" 1; tap_no_traceback "$s"
+  [ "$c" -eq 1 ] && grep -q 'English-only' <<<"$s" && grep -q 'newer than v2.3.1' <<<"$s" && ! grep -q -- '--version' <<<"$s"
+  tap_check $? "456: a project in Spanish installed from a commit after the last version with Spanish is not sent to that version"
+else
+  tap_skip "456: a project in Spanish installed from a commit after the last version with Spanish is not sent to that version" "no tag $ULTIMA_ES in this clone"
+fi
 # A project in English ("language": "en", every one since #130) updates with its own update.py and with the new one, which drops the field.
 for cual in new installed; do
   if [ -n "$hay_es" ]; then

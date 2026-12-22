@@ -84,6 +84,27 @@ printf '\n~~~\nx\n~~~\n' >>"$TMP/r/README.es.md"
 s=$(check)
 grep -q 'README.es.md: .* code blocks' <<<"$s" && ! grep -q 'README.es.md: .* headings' <<<"$s"; tap_check $? "README: fences of four backticks and of ~~~ count as blocks, and their comments are not headings"
 
+# labels.yml: labels.py reads it line by line, so another YAML shape would lose a label or an alias without a word.
+copia
+perl -0pi -e 's/^- name: "type:bug"/-   name: "type:bug"/m' "$TMP/r/.github/labels.yml"
+s=$(check)
+grep -q '.github/labels.yml: .*items.*blocks' <<<"$s"; tap_check $? "labels: un ítem con formato que el parser no lee (-   name:) falla en vez de perderse"
+while IFS='|' read -r archivo nombre buscar poner; do
+  copia
+  perl -0pi -e "s/$buscar/$poner/mg" "$TMP/r/$archivo"
+  s=$(check)
+  grep -Eq "^- $archivo:[0-9]+: .*format not supported" <<<"$s"; tap_check $? "labels: <nombre> falla en vez de perderse" "labels: $nombre falla en vez de perderse ($archivo)"
+done <<'FORMATOS'
+.github/labels.yml|aliases en una línea|aliases:\n    - "\x74ipo:bug"|aliases: ["\x74ipo:bug"]
+.github/labels.yml|alias con comentario|- "\x74ipo:bug"|- "\x74ipo:bug"  # old
+.github/labels.yml|alias sin espacio tras el guion|^    - "\x74ipo:bug"|    -"\x74ipo:bug"
+.github/labels.yml|alias con varios espacios tras el guion|^    - "\x74ipo:bug"|    -   "\x74ipo:bug"
+.github/labels.yml|alias suelto fuera de aliases|^- name: "type:bug"|- name: "type:bug"\n    - "suelto"
+.github/labels.yml|guion solo en su línea|^- name: "type:bug"|-\n  name: "type:bug"
+.github/labels.yml|lista indentada|^- name: "type:bug"|  - name: "type:bug"
+profiles/small/.github/labels.yml|aliases en una línea|aliases:\n    - "\x74ipo:bug"|aliases: ["\x74ipo:bug"]
+FORMATOS
+
 # The warning of the PR: agents_map.py says when the README changed on one side only (docs.yml turns it into a ::warning::).
 copia
 (cd "$TMP/r" && git checkout -qb feat && echo "More." >>README.md && git commit -qam change)
