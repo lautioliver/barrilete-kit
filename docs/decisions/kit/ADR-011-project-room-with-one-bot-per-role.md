@@ -12,6 +12,8 @@ Decided by @lautioliver in the Orca chat and in the room (2026-12-18/19), record
 - **Implementer and reviewer are fixed bots in the room**, like the coordinador and the encargado. This changes the proposal of #420, which kept them as workers. The rooms of Poncho and Abra are already built that way.
 - From the proposal of #420, kept: the person's «yes» with @ to the bot that acts replaces the coordinador's quoted relay (ADR-010 D5) where there is a room (D2); one installer per project (D6); one room per project, not per repo (D1). The sidebar noise is accepted (Consequences).
 
+Q6 closed by @lautioliver (2026-12-22), asked through the coordinator while implementing #430 (PR #452): the role bots' installer is **a new script, `install-role-bot.sh`, one for both roles** (implementer and reviewer), not an extension of `install-encargado.sh` and `install-coordinador.sh`. It copies `rotate-room-chat` and writes the role's section of `SOUL.md` with its rules block (`sync-rules --role`, as #441); it installs no guardrails hook and no other skill. The rest of the installer of D6 (the coordinador and encargado with the same flow, the project-level script) stays open.
+
 Added later at the person's request: D7 on rotating a seat's room chat, approved by @lautioliver in [a comment on PR #425](https://github.com/lautioliver/barrilete-kit/pull/425#issuecomment-7876572541) («Si.»).
 
 Proposed by the agent, for the person to accept or change when merging: D3, D4, D5, and the wording of D6. They apply to the new bots rules that ADR-009 already has; what the person has not decided is in **Open questions**, and this ADR does not decide it.
@@ -56,7 +58,7 @@ What the pilot (#239 → PR #422, merged by the person) showed, with the role bo
 6. **D6. One installer per project; the person does by hand in the app what has no CLI.**
    - The installer creates or updates the project's bots (coordinador, encargado, implementer, reviewer) with their skills, `SOUL.md` sections, guardrails hook (D4) and the coordinador's `encargados.json` (ADR-010 D3); it is idempotent and fail-closed, like `install-encargado.sh` and `install-coordinador.sh`.
    - It prints what the person does in the app: create the room, seat the bots. It lists them in the project's README. There is no CLI to create, seat or list rooms (#420, point 1).
-   - Adding a project is running it again with the new project. Its name and whether it extends the two existing installers or is a new one is open (Q6). This PR writes no script.
+   - Adding a project is running it again with the new project. For the implementer and reviewer it is a new script, `install-role-bot.sh`, one for both roles (Q6, decided by the person; #430). The project-level script that covers the four roles stays open.
 
 7. **D7. Rotating a seat's room chat (proposed rule, while Orca has no reset of its own).** Added at the person's request, approved in the PR comment linked in Status; it covers only this.
    - What a real test showed: sitting a bot in the room again (taking it out and adding it back in the app) gives it a new room chat with no history. Orca closes the old one and moves its items, workers and waits to the bot's Home Chat.
@@ -77,7 +79,7 @@ The person has not decided these. This ADR does not decide them; each has the ag
 | Q3 | Which skill carries the launch procedure for the implementer? | (a) the `encargado` skill (section 2); (b) a new `implementer` skill that moves it; (c) both share a procedure | (b) if Q1 is (c); (a) otherwise |
 | Q4 | One implementer and one reviewer per project, or per repo? | (a) per project; (b) per repo | (a): fewer bots, and the sidebar noise already counts |
 | Q5 | Who creates the review worktree, the encargado (ADR-009 D11, amending ADR-008 D4) or the reviewer? | (a) the encargado, as today; (b) the reviewer bot, with the commands of `reviewer.md` | follows Q1 |
-| Q6 | The installer: its name and shape | (a) `install-sala.sh <project>`; (b) extend `install-encargado.sh` and `install-coordinador.sh` | (a) if it is to cover four roles, with the existing ones as functions |
+| Q6 (closed: a new `install-role-bot.sh` for both role bots, person's decision, #430/#452) | The installer: its name and shape | (a) `install-sala.sh <project>`; (b) extend `install-encargado.sh` and `install-coordinador.sh` | (a) if it is to cover four roles, with the existing ones as functions |
 | Q7 | To whom does the coordinador hand the code work: the repo's encargado (ADR-010 D2) or the implementer? | (a) the encargado, which proposes, and the implementer launches; (b) the implementer directly | follows Q1 |
 | Q8 | What if a seat does not compact? | (a) wait to see it with use; (b) the encargado keeps the state in its items, not in the conversation, so a new session picks up | (a), and (b) if it fails (#420, point 8) |
 | Q9 | Does a seat wake up with `ask` and `escalation`? And does `author.kind = owner` (D2) hold? | `worker_done` is verified (#420, point 4 and pilot); `author.kind = owner` was observed in the pilot and is not a documented Orca contract | verify both in the first real use |
@@ -102,8 +104,8 @@ Marked with an `## Amendment (proposed)` section in each; the accepted text is n
 - Accepted risk: that the hook does not stop launching workers or publishing a review (D4) leaves those two rules resting on the role's text, and the pilot showed a role bot skipping the procedure. This ADR adds no check; a hook or check for it would be a follow-up the person decides.
 - Costs: more bots to install and keep in each project, and what Orca has no CLI for (create the room, seat the bots) stays by hand.
 - Costs: the role bots only work if they have the kit (D4). A new project without the installer has bots that do not know the procedure, which is what the pilot found.
-- Costs: Q1 to Q9 stay open, and the kit's text that describes today's flow stays as it is until the person decides.
-- Follow-up, after the person answers Q1, Q3 and Q6 (new issues; this PR writes no code, script or skill). Phrases that describe what this ADR changes and that stay for now:
+- Costs: Q1 to Q5 and Q7 to Q9 stay open, and the kit's text that describes today's flow stays as it is until the person decides.
+- Follow-up, after the person answers Q1 and Q3 (new issues; this PR writes no code, script or skill). Phrases that describe what this ADR changes and that stay for now:
   - `AGENTS.md` and `AGENTS.es.md`, the **Encargado** and **Coordinador** paragraphs («With the person's "yes" to each batch it starts Orca workers», «The person's «yes» to a batch may go through it only quoted»).
   - `README.md` and `README.es.md`: the `encargado` and `coordinador` rows, «The encargado, an Orca bot per project» and «The coordinador, a bot above the encargados».
   - The `encargado` skill (section 5, handoffs and quoted «yes») and the `coordinador` skill (section 3), en and es.

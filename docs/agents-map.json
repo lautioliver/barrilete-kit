@@ -133,6 +133,7 @@
         "scripts/agents/guardrails.py",
         "scripts/agents/install-encargado.sh",
         "scripts/agents/install-coordinador.sh",
+        "scripts/agents/install-role-bot.sh",
         ".codex/hooks.json",
         ".github/hooks/**",
         ".cursor/hooks.json"
@@ -405,6 +406,16 @@
         ".claude/skills/rotate-room-chat/**"
       ],
       "run": "bash scripts/agents/test-install-coordinador.sh"
+    },
+    {
+      "name": "install-role-bot",
+      "when": [
+        "scripts/agents/install-role-bot.sh",
+        "scripts/agents/test-install-role-bot.sh",
+        "scripts/agents/sync-rules",
+        ".claude/skills/rotate-room-chat/**"
+      ],
+      "run": "bash scripts/agents/test-install-role-bot.sh"
     },
     {
       "name": "install-encargado",
