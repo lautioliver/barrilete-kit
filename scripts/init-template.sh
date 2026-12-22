@@ -17,11 +17,13 @@ CHICO=""
 FLOW_LINE=""
 POS=()
 # --lang is not an option anymore (#456), but the update.py and grow.py that the projects already have (v1.0.0 to v2.3.0) pass it when
-# they find this branch: `en`, which every one of those projects records, changes nothing; any other language stops here, before touching
-# a file. Without the branch they would not pass it, and a project in Spanish would get the English prose without a word.
+# they find this branch. `en`, which every one of those projects records, changes nothing. `es` goes on only when an update.py runs the
+# init (it always sets AGENT_KIT_DATE, empty if the project has no date): the project moves to English, and its update.py leaves what it
+# edited alone. A person who asks for Spanish, or an installed grow.py, stops here before touching a file.
 solo_ingles() {
   [ "$1" = en ] && return 0
-  echo "The kit is English-only since #456: --lang '$1' does not exist (https://github.com/lautioliver/barrilete-kit/issues/456)." >&2
+  [ "$1" = es ] && [ -n "${AGENT_KIT_DATE+set}" ] && return 0
+  echo "The kit is English-only since #456: --lang '$1' does not exist. If grow.py ran this, run scripts/update.py first: it moves the project to English." >&2
   exit 1
 }
 while [ $# -gt 0 ]; do

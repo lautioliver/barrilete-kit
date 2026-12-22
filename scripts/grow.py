@@ -9,6 +9,7 @@ and, for each file:
   - if the project has it unchanged since the init → replaces it;
   - if the project modified it → does NOT overwrite it: leaves the full version in
     .agent-kit/pending/<path> to integrate by hand (or with the update-docs skill).
+A project installed in Spanish moves to English on the way: the kit is English-only (ADR-001, amendment of 2026-12-22).
 It does not commit: the changes stay in the working tree to review them and open a PR.
 """
 import hashlib
@@ -236,14 +237,12 @@ def main():
         etiquetas = [t for t in sh("git", "tag", "--points-at", "HEAD", cwd=tmp).split() if re.fullmatch(r"v\d+\.\d+\.\d+", t)]
         etiqueta = max(etiquetas, key=lambda t: tuple(int(x) for x in t[1:].split("."))).lstrip("v") if etiquetas else None
         init = ["./scripts/init-template.sh", kit["project"], kit["base_branch"]] + (["releases"] if releases else [])
-        if kit.get("language") not in (None, "", "en"):
-            # The kit is English-only (#456): a project in Spanish would get the full files in English over the ones it did not touch.
-            if not os.path.exists(os.path.join(tmp, "AGENTS.es.md")):
-                salir(f"this project was installed with \"language\": \"{kit['language']}\" (.agent-kit.json) and the kit is English-only "
-                      "since #456: the full mode would replace its prose with the English one. I changed nothing. What happens with these "
-                      "projects is being decided in https://github.com/lautioliver/barrilete-kit/issues/456. Meanwhile you can grow with "
-                      "the last version with Spanish: --template <a clone of the kit with v2.3.0 checked out>.")
-            init += ["--lang", kit["language"]]  # a template that still has Spanish
+        idioma, a_ingles = kit.get("language"), False
+        if idioma not in (None, "", "en"):
+            if os.path.exists(os.path.join(tmp, "AGENTS.es.md")):
+                init += ["--lang", idioma]  # a template that still has Spanish
+            else:  # the kit is English-only (#456): the project moves to English
+                kit["language"], a_ingles = "en", True
         if kit.get("flow_line"):  # and the flow line it chose (#181)
             init.append("--flow-line")
         sh(*init, cwd=tmp)
@@ -367,6 +366,10 @@ def main():
 
     print(f"\nDone: {len(agregados)} added, {len(reemplazados)} replaced (you had not touched them), "
           f"{iguales} already equal, {len(pendientes)} pending.")
+    if a_ingles:
+        print(f"\nLanguage: the project was in Spanish (\"language\": \"{idioma}\") and it moved to English, because the kit is "
+              "English-only since #456. The files you had not touched came in English. The ones you had edited are still in Spanish: "
+              "translate your part when you integrate the pending ones.")
     if movido:
         print(f"Moved: {movido}")
     for viejo, nuevo in GLOSARIO_Y_CONTEXTOS:

@@ -321,7 +321,7 @@ The init's second argument sets where PRs go:
 
 For one- or two-person projects, add `--small`: `./scripts/init-template.sh "X" main --small`.
 
-The kit is English-only: everything the init installs is in English. A project installed in Spanish with 2.3.0 or earlier is not updated for now: see [Updating the template in your project](#update).
+The kit is English-only: everything the init installs is in English. A project installed in Spanish with 2.3.0 or earlier moves to English when you update it: see [Updating the template in your project](#update).
 
 | | 🦅 Full | 🐣 `--small` |
 |---|---|---|
@@ -368,7 +368,7 @@ It initializes the new version with the project's data and compares it file by f
 - The glossary and the map of contexts (ADR-003) arrive like any new file; if your docs index (`docs/README.md`, and `docs/llms.txt` in full mode) does not link them, the summary names what to add.
 - Files the project deleted don't come back.
 
-A project installed in Spanish (`"language": "es"` in `.agent-kit.json`) stops with a message and nothing changes, because the kit is English-only: `update.py` would replace its prose with the English one. It can still go to the last version with Spanish, which the message names (`--version vX.Y.Z`). What happens with these projects after that is being decided in [#456](https://github.com/lautioliver/barrilete-kit/issues/456).
+A project installed in Spanish (`"language": "es"` in `.agent-kit.json`) moves to English, because the kit is English-only: the files it never touched come in English, and the ones it edited stay as they are, with the merge in `.agent-kit/pending/` for you to translate your part. To stay in Spanish, ask for the last version that had it: `--version v2.3.0`. `grow.py` moves the project to English too; if yours says to run `update.py` first, it is from 2.3.0 or earlier.
 
 A project created with 0.9 (Spanish names) is migrated in the same run to the new names, keys and labels, keeping its changes. Its steps are in [From 0.9](#from-09) below.
 
@@ -378,7 +378,7 @@ It shows what changed according to the changelog and doesn't commit: you review 
 
 A 0.9 project has no `update.py`: its old update script (its 0.9 name is in the renames table of `CHANGELOG.md`) can't migrate it, because it looks for the old init. Update like this:
 
-1. The kit is English-only: the files you didn't touch are replaced by the English ones. If the project is in Spanish and you want to keep it that way, add `"language": "es"` to `.agent-kit.json` and commit it **before** updating: then `update.py` stops and names the last version with Spanish, which you can ask for with `--version`. `update.py` doesn't run with uncommitted changes. If you already ran it without `language`: `git reset --hard && git clean -fd && rm -rf .agent-kit` (it works even after `git add -A`; `.agent-kit/` is ignored, so `git clean` doesn't remove it), add it, commit, and run again.
+1. The kit is English-only: the files you didn't touch are replaced by the English ones. If the project is in Spanish and you want to keep it that way, add `"language": "es"` to `.agent-kit.json`, commit it **before** updating (`update.py` doesn't run with uncommitted changes) and in step 2 ask for the last version with Spanish, `--version v2.3.0`. If you already ran it without that: `git reset --hard && git clean -fd && rm -rf .agent-kit` (it works even after `git add -A`; `.agent-kit/` is ignored, so `git clean` doesn't remove it), and start again.
 2. Download `update.py` from the new version **outside the repo** (so it doesn't count as a change) and run it from the project root:
    ```bash
    curl -fsSLo /tmp/update.py https://raw.githubusercontent.com/lautioliver/barrilete-kit/<tag>/scripts/update.py && python3 /tmp/update.py

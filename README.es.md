@@ -321,7 +321,7 @@ El segundo argumento del init define a dónde van los PRs:
 
 Para proyectos de una o dos personas, agregá `--small`: `./scripts/init-template.sh "X" main --small`.
 
-El kit está solo en inglés: todo lo que instala el init está en inglés. Un proyecto instalado en español con 2.3.0 o una versión anterior por ahora no se actualiza: ver [Actualizar la plantilla en tu proyecto](#actualizar).
+El kit está solo en inglés: todo lo que instala el init está en inglés. Un proyecto instalado en español con 2.3.0 o una versión anterior pasa a inglés cuando lo actualizás: ver [Actualizar la plantilla en tu proyecto](#actualizar).
 
 | | 🦅 Completo | 🐣 `--small` |
 |---|---|---|
@@ -368,7 +368,7 @@ Inicializa la versión nueva con los datos del proyecto y la compara archivo por
 - El glosario y el mapa de contextos (ADR-003) llegan como cualquier archivo nuevo; si tu índice de docs (`docs/README.md`, y `docs/llms.txt` en el modo completo) no los enlaza, el resumen dice qué agregar.
 - Lo que el proyecto borró no vuelve.
 
-Un proyecto instalado en español (`"language": "es"` en `.agent-kit.json`) frena con un mensaje y no cambia nada, porque el kit está solo en inglés: `update.py` le reemplazaría la prosa por la inglesa. Todavía puede ir a la última versión con español, que el mensaje nombra (`--version vX.Y.Z`). Qué pasa después con estos proyectos se está decidiendo en [#456](https://github.com/lautioliver/barrilete-kit/issues/456).
+Un proyecto instalado en español (`"language": "es"` en `.agent-kit.json`) pasa a inglés, porque el kit está solo en inglés: los archivos que no tocó llegan en inglés, y los que editó quedan como están, con la fusión en `.agent-kit/pending/` para que traduzcas tu parte. Para seguir en español, pedí la última versión que lo tenía: `--version v2.3.0`. `grow.py` también pasa el proyecto a inglés; si el tuyo pide correr antes `update.py`, es de 2.3.0 o anterior.
 
 Un proyecto creado con 0.9 (nombres en español) se migra en la misma corrida a los nombres, claves y labels nuevos, conservando sus cambios; sus pasos están en [Desde 0.9](#desde-09) más abajo.
 
@@ -378,7 +378,7 @@ Muestra qué cambió según el changelog y no commitea: revisás el diff y abrí
 
 Un proyecto de 0.9 no tiene `update.py`: su script de actualización viejo (su nombre de 0.9 está en la tabla de renombres de `CHANGELOG.md`) no sirve para migrarlo, porque busca el init viejo. Actualizá así:
 
-1. El kit está solo en inglés: los archivos que no tocaste se reemplazan por los ingleses. Si el proyecto está en español y lo querés dejar así, agregá `"language": "es"` a `.agent-kit.json` y commitealo **antes** de actualizar: con eso `update.py` frena y nombra la última versión con español, que podés pedir con `--version`. `update.py` no corre con cambios sin commitear. Si ya lo corriste sin `language`: `git reset --hard && git clean -fd && rm -rf .agent-kit` (sirve aunque ya hayas hecho `git add -A`; `.agent-kit/` está ignorado, así que `git clean` no lo borra), agregalo, commitealo y volvé a correr.
+1. El kit está solo en inglés: los archivos que no tocaste se reemplazan por los ingleses. Si el proyecto está en español y lo querés dejar así, agregá `"language": "es"` a `.agent-kit.json`, commitealo **antes** de actualizar (`update.py` no corre con cambios sin commitear) y en el paso 2 pedí la última versión con español, `--version v2.3.0`. Si ya lo corriste sin eso: `git reset --hard && git clean -fd && rm -rf .agent-kit` (sirve aunque ya hayas hecho `git add -A`; `.agent-kit/` está ignorado, así que `git clean` no lo borra), y empezá de nuevo.
 2. Bajá `update.py` de la versión nueva **fuera del repo** (así no cuenta como cambio) y corrélo desde la raíz del proyecto:
    ```bash
    curl -fsSLo /tmp/update.py https://raw.githubusercontent.com/lautioliver/barrilete-kit/<tag>/scripts/update.py && python3 /tmp/update.py

@@ -21,8 +21,9 @@ Cambios de la plantilla por versión. `scripts/update.py` muestra las secciones 
 
 - **Ruptura: el kit está solo en inglés** (#456, aprobado por @lautioliver; enmienda del ADR-001). Se borran los archivos `.es.md`, `.es.txt` y `.es.yml` del kit; solo el README sigue en los dos idiomas. Se van `--lang` del init y de `install.py`, el campo `language` de `.agent-kit.json`, `parity` y `parity_ignore` del mapa y el marcador `<COMMIT_LANG>`. `check-docs.py` ya no pide hermanos en español: en el kit falla si aparece uno que no sea `README.es.md`. Las páginas nuevas de `/bitacora` y la poda de los nombres de rama van en inglés. Qué hacer al actualizar:
   - Proyecto en inglés: nada. `update.py` quita `language` de `.agent-kit.json`.
-  - Proyecto en español (`"language": "es"`): `update.py` y `grow.py` cortan con un mensaje y no cambian nada, también los que el proyecto ya tiene instalados. Con el `update.py` nuevo se puede ir a la última versión con español (`--version vX.Y.Z`, la nombra el mensaje). Qué pasa después con estos proyectos se decide en #456.
-  - Proyecto de 0.9 sin `language`: se migra en inglés, y el resumen dice cómo volver atrás si está en español.
+  - Proyecto en español (`"language": "es"`): pasa a inglés al actualizar, también con el `update.py` que ya tiene instalado. Lo que no tocaste llega en inglés; lo que editaste queda como estaba y la fusión va a `.agent-kit/pending/`: traducí tu parte al integrarla. `grow.py` hace lo mismo, pero el que ya tenés instalado corta sin cambiar nada: corré antes `update.py`. Para quedarte en español, `--version` con la última versión que lo tenía (v2.3.0).
+  - Proyecto de 0.9 sin `language`: se migra en inglés, y el resumen dice cómo quedarse en la última versión con español.
+  - En el kit, los commits y los títulos de PR también van en inglés.
 
 ## [2.3.0] - 2026-12-15
 
