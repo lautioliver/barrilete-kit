@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Installs the coordinador in the home of an Orca bot and keeps its list of encargados (kit/ADR-010 D3, D6, #417).
 #
-# Usage: install-coordinador.sh --home <bot home> [--project <name>] [--repo <owner/name> --checkout <main checkout> --encargado <bot name>]... [--dry-run]
+# Usage: install-coordinador.sh --home <bot home> [--project <name>] [--repo <owner/name> --checkout <main checkout> --encargado <bot name>]... [--rules-url <git url>] [--dry-run]
 #   --home       the bot's home, ~/.orca/bots/<name>/ (it has a bot.json)
 #   --project    the project or organization the coordinador covers (needed the first time; later runs keep it)
 #   --repo       a repo of the project, as owner/name; each one takes its own --checkout and --encargado
 #   --checkout   the main checkout of that repo (not a worktree): the coordinador reads it, never changes it
 #   --encargado  the name of the Orca bot that is the encargado of that repo (what `orca bot list` prints)
+#   --rules-url  where `sync-rules` clones barrilete-rules from (default: https://github.com/<repo of rules.lock>.git); for tests and offline use
 #   --dry-run    says what it would write and writes nothing
 # The kit it installs from is the checkout this script lives in (it has to be a main checkout, not a worktree).
 # Run it again for each repo you add: a repo that is already in the list is replaced, not repeated.
@@ -22,7 +23,11 @@
 #   skills/coordinador/    a copy of .claude/skills/coordinador of the kit (Orca links .claude/skills to skills/).
 #   skills/rotate-room-chat/  a copy of .claude/skills/rotate-room-chat of the kit: how the bot rotates its room chat (#426).
 #   SOUL.md                a section between <!-- coordinador:begin --> and <!-- coordinador:end --> (project, the list,
-#                          the skill, never merge). What was there is kept; the section is replaced, not repeated.
+#                          the skill, never merge) and, inside it, the rules of the role (kit/ADR-012 D7, #441): the block that
+#                          `scripts/agents/sync-rules --role coordinador` prints for the `rules.lock` of the kit checkout this script
+#                          lives in (the `*` rules, those of the role and the checkout's own). What was there is kept; the section is
+#                          replaced, not repeated, so running it again after a PR that moves the lock updates the block. Without
+#                          .barrilete/rules.lock in the kit the section is written with no rules block (and a warning).
 # It never touches AGENTS.md, CLAUDE.md or bot.json: Orca rewrites them.
 #
 # Everything is validated and prepared in temporary files first and then put in place, settings.json first: if
@@ -32,13 +37,15 @@
 # Exit: 0 installed (or dry run), 64 usage (not a bot home, a repo without its checkout or encargado, a checkout that
 # is not a main checkout, no project the first time), 65 the home's settings.json or encargados.json is not a JSON
 # object, or its SOUL.md is not a UTF-8 regular file or has the begin marker with no end marker after it, 66 the kit
-# lacks the skill, rotate-room-chat or guardrails.py (a --small project has no coordinador), 73 something in the home
-# could not be written (what was there is put back).
+# lacks the skill, rotate-room-chat or guardrails.py (a --small project has no coordinador) or, with a rules.lock,
+# scripts/agents/sync-rules, 67 sync-rules could not give the rules (bad lock, no network, a bad rule): nothing is written (it fails
+# closed), 73 something in the home could not be written (what was there is put back).
+# (With a rules.lock, sync-rules clones barrilete-rules, also on --dry-run: it needs the network or a --rules-url.)
 set -uo pipefail
 
 usage() { echo "install-coordinador.sh: $1" >&2; sed -n '4p' "$0" | sed 's/^# //' >&2; exit 64; }
 
-home="" project="" dry=no
+home="" project="" dry=no rules_url=""
 repos=()   # one line per repo: repo<TAB>checkout<TAB>encargado (a tab or a newline cannot be in a value)
 cur_repo="" cur_checkout="" cur_enc=""
 flush() {
@@ -58,8 +65,9 @@ while [ $# -gt 0 ]; do
     --repo) need $# "$1" "${2:-}"; flush; cur_repo=$2; shift 2 ;;
     --checkout) need $# "$1" "${2:-}"; [ -z "$cur_checkout" ] || usage "--checkout twice for the same --repo"; cur_checkout=$2; shift 2 ;;
     --encargado) need $# "$1" "${2:-}"; [ -z "$cur_enc" ] || usage "--encargado twice for the same --repo"; cur_enc=$2; shift 2 ;;
+    --rules-url) need $# "$1" "${2:-}"; rules_url=$2; shift 2 ;;
     --dry-run) dry=yes; shift ;;
-    -h|--help) sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,43p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) usage "unknown argument $1" ;;
   esac
 done
@@ -105,11 +113,27 @@ for line in ${repos[@]+"${repos[@]}"}; do
   entries+=("$r"$'\t'"$c_abs"$'\t'"$e")
 done
 
+# The rules of the role (kit/ADR-012 D7): the block sync-rules prints for the rules.lock of the kit, never a file of the machine.
+# Without rules.lock there is no SHA to pin: no block. With it, any failure stops before anything is written.
+export RULES_BLOCK=""
+if [ -f "$kit/.barrilete/rules.lock" ]; then
+  if [ ! -f "$kit/scripts/agents/sync-rules" ]; then
+    echo "install-coordinador.sh: $kit has .barrilete/rules.lock and no scripts/agents/sync-rules: the bot's rules cannot be read." >&2; exit 66
+  fi
+  rules_args=(--root "$kit" --role coordinador)
+  [ -z "$rules_url" ] || rules_args+=(--url "$rules_url")
+  RULES_BLOCK=$(python3 "$kit/scripts/agents/sync-rules" "${rules_args[@]}") || {
+    echo "install-coordinador.sh: sync-rules could not give the rules of the role (see above): nothing was written." >&2; exit 67; }
+else
+  echo "install-coordinador.sh: warning: $kit has no .barrilete/rules.lock: the section is written with no rules block." >&2
+fi
+
 exec python3 - "$home_abs" "$kit" "$project" "$dry" ${entries[@]+"${entries[@]}"} <<'PY'
 import json, os, shutil, sys, tempfile
 
 home, kit, project, dry = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "yes"
 new_repos = [tuple(a.split("\t")) for a in sys.argv[5:]]
+rules_block = os.environ.get("RULES_BLOCK", "").rstrip("\n")   # the role's rules (kit/ADR-012 D7), or "" with no rules.lock
 MARK = "(kit/ADR-010 D6)"
 BEGIN, END = "<!-- coordinador:begin -->", "<!-- coordinador:end -->"
 settings = os.path.join(home, ".claude", "settings.json")
@@ -210,6 +234,7 @@ section = "\n".join([
     "`coordinador` skill on every wake. I answer about any repo by reading its main checkout, I hand the code work to the",
     "repo's encargado with a handoff, and I never launch workers, touch worktrees, merge, approve or publish on a PR. The",
     "decisions are the person's. This section is written by `scripts/agents/install-coordinador.sh`: run it again instead of editing it.",
+    *(["", rules_block] if rules_block else []),
     END,
 ])
 old = ""
@@ -239,7 +264,9 @@ if dry:
     print(f"Would write {listfile}: {len(lst['repos'])} repo(s) of {project}")
     print(f"Would copy {skill_src} to {skill_dst}")
     print(f"Would copy {rotate_src} to {rotate_dst}")
-    print(f"Would {'update' if update else 'add'} the coordinador section of {soul}")
+    print(f"Would {'update' if update else 'add'} the coordinador section of {soul}" + (", with the rules block" if rules_block else ""))
+    if rules_block:
+        print(f"Would write the rules block ({rules_block.splitlines()[0].split()[2]}) inside it")
     print("Dry run: nothing was written.")
     sys.exit(0)
 
@@ -328,5 +355,5 @@ print(f"  {settings}: guardrails hook -> {os.path.join(kit, 'scripts', 'agents',
 print(f"  {listfile}: {len(lst['repos'])} repo(s)")
 print(f"  {skill_dst}")
 print(f"  {rotate_dst}")
-print(f"  {soul}: coordinador section")
+print(f"  {soul}: coordinador section" + (", with the rules block" if rules_block else ""))
 PY

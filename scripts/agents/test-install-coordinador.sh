@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154,SC2319  # out lo asigna tap_run; el $? de una aserción es el de la aserción
+# shellcheck disable=SC2154,SC2319,SC2016  # out lo asigna tap_run; el $? de una aserción es el de la aserción; los backticks de las reglas son texto
 # Tests de scripts/agents/install-coordinador.sh y de la skill coordinador (ADR-010, #417).
 # El coordinador es el bot que está por encima de los encargados de varios repos de un mismo proyecto: el instalador
 # deja en su casa la skill, el hook de guardrails, una sección de SOUL.md y encargados.json (qué bot es el
@@ -431,5 +431,89 @@ if [ -f "$SK/SKILL.es.md" ]; then
   grep -qF "## Amendment 2026-12-17 (#417)" "$RAIZ/docs/decisions/kit/ADR-009-encargado-an-orca-bot-per-project.md"; tap_check $? "ADR-009: tiene la enmienda de D3 (en)"
   grep -qF "## Enmienda 2026-12-17 (#417)" "$RAIZ/docs/decisions/kit/ADR-009-encargado-an-orca-bot-per-project.es.md"; tap_check $? "ADR-009: tiene la enmienda de D3 (es)"
 fi
+
+# 441. Las reglas del rol van a SOUL.md desde el instalador (kit/ADR-012 D7, D3): el bloque que da `sync-rules --role` en el SHA
+# del rules.lock del checkout, más las propias del proyecto. Un repo de reglas local, sin red.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+regla() { # regla <id> <status> <applies_to> <scope> <texto>
+  mkdir -p "$TMP/reglas/rules"
+  printf -- '---\nid: %s\nstatus: %s\norigin: observed\napplies_to: %s\nscope: %s\nclasses: []\nseverity: fix\naccepted: 2026-11-01\n---\n%s\n' "$1" "$2" "$3" "$4" "$5" >"$TMP/reglas/rules/$1.md"
+}
+git init -q -b main "$TMP/reglas"
+printf -- '- id: pr-metadata\n  description: x\n' >"$TMP/reglas/classes.yml"
+regla todos accepted '"*"' '"*"' "Regla general v1."
+regla enc-uno accepted "[encargado]" '"*"' "Regla del encargado."
+regla coord-uno accepted "[coordinador]" '"*"' "Regla del coordinador."
+regla impl-uno accepted "[implementer]" '"*"' "Regla del implementer."
+regla propuesta proposed '"*"' '"*"' "Regla propuesta."
+regla vieja deprecated '"*"' '"*"' "Regla retirada."
+regla de-otro accepted '"*"' "[otro-proyecto]" "Regla de otro proyecto."
+tap_run out 0 git -C "$TMP/reglas" add -A
+tap_run out 0 git -C "$TMP/reglas" commit -qm v1
+tap_run SHA1 0 git -C "$TMP/reglas" rev-parse HEAD
+regla todos accepted '"*"' '"*"' "Regla general v2."
+tap_run out 0 git -C "$TMP/reglas" add -A
+tap_run out 0 git -C "$TMP/reglas" commit -qm v2
+tap_run SHA2 0 git -C "$TMP/reglas" rev-parse HEAD
+
+CON="$TMP/kit con reglas"
+cp -R "$KIT" "$CON"
+cp "$RAIZ/scripts/agents/sync-rules" "$CON/scripts/agents/sync-rules"
+INST41="$CON/scripts/agents/install-coordinador.sh"
+mkdir -p "$CON/.barrilete/rules"
+printf 'repo=o/reglas\nsha=%s\n' "$SHA1" >"$CON/.barrilete/rules.lock"
+printf -- '---\nid: propia\nstatus: accepted\napplies_to: "*"\nscope: "*"\n---\nRegla propia del proyecto.\n' >"$CON/.barrilete/rules/propia.md"
+CASA41="$TMP/casa-reglas"
+nueva_casa "$CASA41"
+tap_run out 0 "$INST41" --home "$CASA41" --project poncho --rules-url "$TMP/reglas"
+[ "$TAP_RC" = 0 ]; tap_check $? "441 reglas: instala con rules.lock y termina con 0" "status $TAP_RC: $out"
+grep -qF 'Regla general v1. (`todos`)' "$CASA41/SOUL.md"; tap_check $? "441 reglas: SOUL.md trae las reglas generales del SHA del lock"
+grep -qF 'Regla del coordinador. (`coord-uno`)' "$CASA41/SOUL.md"; tap_check $? "441 reglas: SOUL.md trae las reglas del rol coordinador"
+grep -qF 'Regla propia del proyecto. (`propia`)' "$CASA41/SOUL.md"; tap_check $? "441 reglas: SOUL.md trae las reglas propias del proyecto"
+grep -qF "o/reglas@$SHA1" "$CASA41/SOUL.md"; tap_check $? "441 reglas: el marcador dice el SHA del lock"
+grep -qF 'Lo que escribió la persona.' "$CASA41/SOUL.md"; tap_check $? "441 reglas: SOUL.md conserva lo que había"
+for id in enc-uno impl-uno propuesta vieja de-otro; do
+  tap_run n 0 python3 "$TMP/cuenta.py" "(\`$id\`)" "$CASA41/SOUL.md"
+  [ "$n" = 0 ]; tap_check $? "441 reglas: no entra una regla de otro rol, no accepted o de otro proyecto" "$id"
+done
+# El mismo filtro que sync-rules: SOUL.md contiene, tal cual, el bloque que imprime `sync-rules --role coordinador`.
+tap_run bloque 0 python3 "$CON/scripts/agents/sync-rules" --root "$CON" --url "$TMP/reglas" --role coordinador
+tap_run out 0 python3 -c 'import sys; print(sys.argv[1] in open(sys.argv[2], encoding="utf-8").read())' "$bloque" "$CASA41/SOUL.md"
+[ "$out" = True ]; tap_check $? "441 reglas: SOUL.md lleva exactamente el bloque de sync-rules --role coordinador" "$bloque"
+# Idempotente.
+cp "$CASA41/SOUL.md" "$TMP/soul-antes"
+tap_run out 0 "$INST41" --home "$CASA41" --project poncho --rules-url "$TMP/reglas"
+cmp -s "$CASA41/SOUL.md" "$TMP/soul-antes"; tap_check $? "441 reglas: correrlo dos veces no cambia SOUL.md"
+# Mover el lock actualiza el bloque.
+printf 'repo=o/reglas\nsha=%s\n' "$SHA2" >"$CON/.barrilete/rules.lock"
+tap_run out 0 "$INST41" --home "$CASA41" --project poncho --rules-url "$TMP/reglas"
+grep -qF 'Regla general v2.' "$CASA41/SOUL.md"; tap_check $? "441 reglas: con el lock en v2, SOUL.md trae la v2"
+tap_run n 0 python3 "$TMP/cuenta.py" 'Regla general v1.' "$CASA41/SOUL.md"
+[ "$n" = 0 ]; tap_check $? "441 reglas: con el lock en v2 no queda la v1"
+tap_run n 0 python3 "$TMP/cuenta.py" "rules:begin" "$CASA41/SOUL.md"
+[ "$n" = 1 ]; tap_check $? "441 reglas: queda un solo bloque de reglas" "veces: $n"
+# Sin red de seguridad: un lock que no se puede leer no instala nada (cierra cerrado).
+printf 'repo=o/reglas\nsha=%s\n' "0000000000000000000000000000000000000000" >"$CON/.barrilete/rules.lock"
+cp "$CASA41/SOUL.md" "$TMP/soul-antes"
+tap_run out 67 "$INST41" --home "$CASA41" --project poncho --rules-url "$TMP/reglas"
+[ "$TAP_RC" = 67 ]; tap_check $? "441 reglas: un lock que no se puede leer termina con 67" "status $TAP_RC: $out"
+cmp -s "$CASA41/SOUL.md" "$TMP/soul-antes"; tap_check $? "441 reglas: un lock que no se puede leer no cambia SOUL.md"
+# dry-run: lo dice y no escribe.
+printf 'repo=o/reglas\nsha=%s\n' "$SHA1" >"$CON/.barrilete/rules.lock"
+CASA42="$TMP/casa-reglas-dry"; nueva_casa "$CASA42"
+tap_run out 0 "$INST41" --home "$CASA42" --project poncho --rules-url "$TMP/reglas" --dry-run
+grep -qF "rules block" <<<"$out"; tap_check $? "441 reglas: dry-run dice que escribiría el bloque de reglas" "$out"
+grep -qF "(o/reglas@$SHA1)" <<<"$out"; tap_check $? "441 reglas: dry-run nombra la versión de las reglas (repo@sha del lock)" "$out"
+tap_run n 0 python3 "$TMP/cuenta.py" 'rules:begin' "$CASA42/SOUL.md"
+[ "$n" = 0 ]; tap_check $? "441 reglas: dry-run no escribe el bloque"
+# Sin rules.lock (el KIT de arriba no tiene): instala sin bloque, avisa, y no deja uno viejo.
+CASA43="$TMP/casa-sin-lock"; nueva_casa "$CASA43"
+tap_run out 0 "$INST" --home "$CASA43" --project poncho
+[ "$TAP_RC" = 0 ]; tap_check $? "441 sin rules.lock: instala y termina con 0" "status $TAP_RC: $out"
+grep -qF "rules.lock" <<<"$out"; tap_check $? "441 sin rules.lock: avisa que no hay reglas que copiar" "$out"
+tap_run n 0 python3 "$TMP/cuenta.py" 'rules:begin' "$CASA43/SOUL.md"
+[ "$n" = 0 ]; tap_check $? "441 sin rules.lock: SOUL.md no lleva bloque de reglas"
+
+tap_done
 
 tap_done
