@@ -26,6 +26,8 @@ regla r-docs accepted '"*"' stale-docs
 regla r-meta accepted '"*"' pr-metadata pr-metadata
 regla r-propuesta proposed '"*"' wrong-command
 regla r-ajena accepted '[otro-proyecto]' wrong-command
+# classes.yml: guardrail-block cuenta para stale-docs; user-correction no tiene clase (no se mide)
+printf -- '- id: stale-docs\n  description: docs\n  deviations: [guardrail-block]\n- id: uncovered-case\n  description: caso\n' >"$R/classes.yml"
 git -C "$R" init -q -b main && git -C "$R" add -A && git -C "$R" commit -qm reglas
 SHA=$(git -C "$R" rev-parse HEAD)
 
@@ -224,5 +226,60 @@ tap_run out 3 python3 "$L" report --url "$R"
 mv "$TMP/rules.lock.bak" "$P/.barrilete/rules.lock"
 tap_run out 64 python3 "$L" report --by modelo --url "$R"
 [[ "$TAP_RC" -eq 64 && "$out" == *"--by takes only role"* ]]; tap_check $? "432 report: --by solo acepta role"
+
+# --- 10. los desvíos mapados a las clases de la regla, por tarea, aparte de los hallazgos por ronda (ADR-007 D5, #434) ---
+# dev.py: 20 tareas del implementer antes de accepted (solo 10 con review) y 10 después. 10 guardrail-block de tareas de antes
+# (escritos después de accepted: cuenta el lado de la tarea, no el del desvío); 10 user-correction (sin clase, no se mide);
+# 5 guardrail-block sin task_id (como los de un worker de Orca) y 3 con un task_id que no es de ningún implementer.
+cat >"$TMP/dev.py" <<'PY'
+import json, sys
+out = open(sys.argv[1], "w")
+def ev(kind, ts, model, **kw):
+    e = {"v": 1, "ts": ts, "project": "proyecto", "kind": kind, "model": model, "harness": "claude-code"}
+    e.update(kw)
+    out.write(json.dumps(e) + "\n")
+for i in range(1, 21):
+    ev("task_end", "2026-11-05T10:00:00Z", "m-dev", task_id="task_a%d" % i, role="implementer", pr=i, outcome="completed")
+    if i <= 10:
+        ev("review", "2026-11-05T11:00:00Z", "unknown", pr=i)
+for i in range(21, 31):
+    ev("task_end", "2026-11-20T10:00:00Z", "m-dev", task_id="task_a%d" % i, role="implementer", pr=i, outcome="completed")
+    ev("review", "2026-11-20T11:00:00Z", "unknown", pr=i)
+for i in range(1, 11):
+    ev("deviation", "2026-11-20T12:00:00Z", "claude-sonnet-5-5", task_id="task_a%d" % i, **{"class": "guardrail-block"})
+for i in range(11, 21):
+    ev("deviation", "2026-11-05T12:00:00Z", "claude-sonnet-5-5", task_id="task_a%d" % i, **{"class": "user-correction"})
+for _ in range(5):
+    ev("deviation", "2026-11-05T13:00:00Z", "claude-sonnet-5-5", **{"class": "guardrail-block"})
+for _ in range(3):
+    ev("deviation", "2026-11-05T13:00:00Z", "claude-sonnet-5-5", task_id="task_nadie", **{"class": "guardrail-block"})
+PY
+python3 "$TMP/dev.py" "$EVL"
+informe
+fila r-docs m-dev; [[ "$l" == *"0.50 (20) -> 0.00 (10)"* ]]; tap_check $? "434 report: un desvío mapado cuenta en su celda por tarea y por el lado de la tarea (0.50 por tarea antes, 20 tareas)"
+fila r-docs m-dev; [[ "$l" == *"0.50 (20)"* && "$l" != *"1.00"* ]]; tap_check $? "434 report: un tipo sin clase (user-correction) no cuenta"
+fila r-docs m-dev; [[ "$l" == *"0.50 (20) -> 0.00 (10)"* ]]; tap_check $? "434 report: un desvío sin task_id o de otra tarea no cuenta (5 y 3 sobran)"
+[[ "$out" == *"user-correction"* ]]; tap_check $? "434 report: la nota dice qué tipo no tiene clase"
+[[ "$out" == *"not joined"* ]]; tap_check $? "434 report: la nota dice cuántos desvíos no se pudieron unir a una tarea"
+fila r-docs m-dev; [[ "$l" == *" 20 "* ]]; tap_check $? "434 report: los desvíos no suman rondas (las 20 rondas siguen)"
+informe --html "$TMP/desvios.html"
+tap_run h 0 python3 "$TMP/cat.py" "$TMP/desvios.html"
+[[ "$h" == *"0.50 (20)"* ]]; tap_check $? "434 report: el HTML tiene la columna de desvíos"
+
+# una celda con menos de 20 tareas (en total, antes y después) no da tasa: small sample en la columna de desvíos
+python3 - "$EVL" <<'PY'
+import json, sys
+with open(sys.argv[1], "w") as f:
+    def ev(kind, ts, model, **kw):
+        e = {"v": 1, "ts": ts, "project": "proyecto", "kind": kind, "model": model, "harness": "claude-code"}
+        e.update(kw); f.write(json.dumps(e) + "\n")
+    for i in range(1, 11):   # 10 tareas con dos reviews cada una: 20 rondas, pero solo 10 tareas
+        ev("task_end", "2026-11-05T10:00:00Z" if i <= 5 else "2026-11-20T10:00:00Z", "m-pocas", task_id="task_p%d" % i, role="implementer", pr=i, outcome="completed")
+        ev("review", "2026-11-06T10:00:00Z", "unknown", pr=i)
+        ev("review", "2026-11-21T10:00:00Z", "unknown", pr=i)
+    ev("deviation", "2026-11-05T12:00:00Z", "claude-sonnet-5-5", task_id="task_p1", **{"class": "guardrail-block"})
+PY
+informe
+fila r-docs m-pocas; [ "$(awk '{ for (i = 1; i <= NF; i++) if ($i == "small") n++ } END { print n + 0 }' <<<"$l")" -eq 1 ]; tap_check $? "434 report: con menos de 20 tareas la columna de desvíos dice small sample (la de rondas no)"
 
 tap_done
