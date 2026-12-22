@@ -707,4 +707,28 @@ tap_run out 64 python3 "$L" emit-findings 77 "$TMP/no-existe.md"
 [ "$TAP_RC" -eq 64 ]; tap_check $? "444 emit-findings: un archivo que no existe es 64"
 [ ! -e "$EVL" ]; tap_check $? "444 emit-findings: sin review publicada no hay eventos"
 
+# 444, vuelta de /code-review: dentro de una tarea bk (el pr viene de task.json), un enlace o un checkbox no es una etiqueta,
+# y un classes.yml que falta se nombra
+mkdir -p "$TMP/tarea444"
+printf '{"id": "444-reviewer", "project": "proyecto", "role": "reviewer", "status": "in_progress", "pr": 77, "seq": 1, "created": "2026-11-16T10:00:00.000Z"}\n' >"$TMP/tarea444/task.json"
+rm -rf "$P/.barrilete/learning"
+BK_TASK_DIR="$TMP/tarea444" tap_run out 0 python3 "$L" emit-findings 77 "$TMP/review.md"
+[ "$TAP_RC" -eq 0 ]; tap_check $? "444 emit-findings: dentro de una tarea bk con el mismo pr termina en 0"
+ev file "$EVL"
+grep -qx 'n=4' <<<"$out"; tap_check $? "444 emit-findings: dentro de una tarea bk escribe los 4 eventos"
+rm -rf "$P/.barrilete/learning"
+BK_TASK_DIR="$TMP/tarea444" tap_run out 64 python3 "$L" emit-findings 78 "$TMP/review.md"
+[ "$TAP_RC" -eq 64 ]; tap_check $? "444 emit-findings: dentro de una tarea bk con otro pr es 64"
+[ ! -e "$EVL" ]; tap_check $? "444 emit-findings: con otro pr que el de la tarea no escribe nada"
+printf -- '- [x] tests pass\n[see the docs](https://x.y) says so\n[1]: https://x.y\n- [stale-docs] f:1: real one\n' >"$TMP/prosa.md"
+rm -rf "$P/.barrilete/learning"
+tap_run out 0 python3 "$L" emit-findings 80 "$TMP/prosa.md"
+[ "$TAP_RC" -eq 0 ]; tap_check $? "444 emit-findings: un checkbox, un enlace o una referencia no son etiquetas"
+ev file "$EVL"
+grep -qx 'n=1' <<<"$out"; tap_check $? "444 emit-findings: de la prosa solo cuenta el hallazgo etiquetado"
+mv "$P/docs/agents/classes.yml" "$TMP/classes.yml.bak"
+tap_run out 64 python3 "$L" emit-findings 80 "$TMP/prosa.md"
+mv "$TMP/classes.yml.bak" "$P/docs/agents/classes.yml"
+[[ "$out" == *classes.yml* ]]; tap_check $? "444 emit-findings: sin classes.yml el error nombra classes.yml, no la review"
+
 tap_done
