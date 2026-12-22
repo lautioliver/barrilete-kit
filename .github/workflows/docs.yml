@@ -2,7 +2,7 @@
 # Documentation is infrastructure for agents: it is tested too.
 # Validates that the generated rules match rules.lock (sync-rules --check), links, mentioned paths, ADRs and required documents (scripts/agents/check-docs.py),
 # runs shellcheck and the script tests, and on PRs warns which docs should be reviewed according to docs/agents-map.json
-# and which X.md / X.es.md pair changed on one side only.
+# and whether README.md or README.es.md, the only pair in two languages, changed without the other.
 name: Docs
 
 on:
@@ -72,5 +72,5 @@ jobs:
             echo "::warning::There are docs that the map suggests reviewing and the PR does not modify. See the job summary."
           fi
           if echo "$salida" | grep -q "UNPAIRED"; then
-            echo "::warning::The PR changes a document in one language (X.md or X.es.md) without its sibling. See the job summary."
+            echo "::warning::The PR changes README.md or README.es.md without the other one. See the job summary."
           fi
