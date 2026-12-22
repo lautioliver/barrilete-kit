@@ -29,6 +29,13 @@ Usage:
                                          # area, role, class, rule_id, outcome, evidence_ref (role/pr not in a bk task),
                                          # and task_id in a task_end outside a bk task (an Orca worker)
   learning.py push                       # store branch: uploads agents/learning to origin
+  learning.py emit-findings <pr> <review.md>
+                                         # one `finding` per tagged finding of a published review (kit/ADR-012 D10):
+                                         # each line that starts with `[class]` (after a list marker, number or bold) and
+                                         # whose class is in docs/agents/classes.yml or is `other`; only class and pr
+                                         # are written, never the text or the path. 64 (and nothing written) with a class
+                                         # that is not listed, a pr that is not a number or a file that cannot be read.
+                                         # Whoever publishes the review runs it, once, at that moment; no tags, no events
   learning.py rules-ref [role]           # prints the rules_ref of that role (1 without rules.lock)
 Exit status: 0 ok; 1 nothing to print (rules-ref without lock) or a git failure in push; 3 an invalid event or
 learning.json; 64 invalid usage.
@@ -429,6 +436,34 @@ def evento(kind, campos=None, ctx=None, cwd=None):
     return ev
 
 
+# --- emit-findings: the tagged findings of a published review (kit/ADR-012 D10) ---
+
+ETIQUETA = re.compile(r"^\s*(?:(?:[-*+]|\d+[.)])\s+)?(?:\*\*|__)?\[(" + SLUG + r")\]")
+
+
+def clases(cwd=None):
+    """The ids of docs/agents/classes.yml (ADR-006 D4) plus the reserved `other`."""
+    ruta = os.path.join(raiz(cwd), "docs", "agents", "classes.yml")
+    with open(ruta, encoding="utf-8-sig") as f:
+        ids = re.findall(r"^- id: (" + SLUG + r")\s*$", f.read(), re.M)
+    return set(ids) | {"other"}
+
+
+def hallazgos(ruta, cwd=None):
+    """The classes of the tagged findings of a review file, in order. A tag whose class is not listed is an error."""
+    validas = clases(cwd)
+    with open(ruta, encoding="utf-8") as f:
+        etiquetas = [m.group(1) for m in map(ETIQUETA.match, f.read().splitlines()) if m]
+    malas = sorted(set(etiquetas) - validas)
+    if malas:
+        raise UsoError(f"classes that are not in docs/agents/classes.yml: {', '.join(malas)}")
+    return etiquetas
+
+
+class UsoError(LearningError):
+    """A usage error (64), not an invalid event (3)."""
+
+
 # --- push: the store branch to origin, joining the lines if the remote moved ---
 
 def _lineas(texto):
@@ -511,6 +546,16 @@ def main(argv):
                 return 64
             escribir([evento(args[0], campos, ctx)])
             return 0
+        if cmd == "emit-findings" and len(args) == 2:
+            if not re.fullmatch(r"[1-9]\d{0,8}", args[0]):
+                raise UsoError(f"{args[0]!r} is not a PR number")
+            try:
+                etiquetas = hallazgos(args[1])
+            except (OSError, ValueError) as e:
+                raise UsoError(f"cannot read the review: {e.__class__.__name__}")
+            ctx = contexto()
+            escribir([evento("finding", {"class": c, "pr": int(args[0])}, ctx) for c in etiquetas])
+            return 0
         if cmd == "push" and not args:
             store()   # an invalid learning.json is 3, like in emit; only a git failure of the push is 1
             try:
@@ -526,6 +571,9 @@ def main(argv):
                 return 1
             print(ref)
             return 0
+    except UsoError as e:
+        print(f"learning.py: {e}", file=sys.stderr)
+        return 64
     except LearningError as e:
         print(f"learning.py: {e}", file=sys.stderr)
         return 3
