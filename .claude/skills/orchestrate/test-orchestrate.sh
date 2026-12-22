@@ -415,7 +415,6 @@ process.exit(casos.every(([b,e])=>ok(b)===!!e)?0:1);' "$L" 2>/dev/null; tap_chec
 # El bloque rojo y "no tests", y la excepción "ADR unchanged": sus casos corren con el script real del job en scripts/agents/test-labels-check.sh (#143).
 # review-pr acepta lo mismo que el CI: sin tests: <motivo> (o no tests: <reason>), no el "sin test" suelto (#143).
 grep -q 'sin tests: <motivo>' "$V" && ! grep -Eq 'old .sin test.' "$V"; tap_check $? "review-pr: el alias es 'sin tests: <motivo>', no el viejo 'sin test' suelto"
-if [ -f "${V%.md}.es.md" ]; then ! grep -Eq '"sin test" justificado' "${V%.md}.es.md"; tap_check $? "review-pr.es: ya no acepta un 'sin test' suelto como justificación"; fi
 if [ -d "$RAIZ/profiles/small" ]; then
   grep -Eqi 'que el issue lo pida no es la aprobación|that the issue asks for it is not the approval' "$RAIZ/profiles/small/AGENTS.md"; tap_check $? "chico: pedirlo en el issue no es la aprobación"
   ! grep -qi 'si está disponible ./code-review.' "$RAIZ/profiles/small/.claude/skills/implement-issue/SKILL.md"; tap_check $? "chico: /code-review obligatorio"
@@ -425,17 +424,13 @@ grep -q 'code-review.*origin/<base>\.\.\.<branch>' "$RAIZ/.claude/skills/impleme
 grep -qx '.claude/skills/orchestrate' "$RAIZ/profiles/small/DELETE" 2>/dev/null || ! [ -d "$RAIZ/profiles" ]; tap_check $? "el modo chico borra la skill orquestar"
 
 
-# --- #143: lo que encontró la prueba de punta a punta de #115 (los dos idiomas: el .md y su hermano .es.md si existe) ---
-# ambos <descripción> <regex> <archivo...>: el regex tiene que estar en cada archivo (y en su hermano en español, en la plantilla).
+# --- #143: lo que encontró la prueba de punta a punta de #115 ---
+# ambos <descripción> <regex> <archivo...>: el regex tiene que estar en cada archivo.
 ambos() {
-  local d="$1" re="$2" f x g r=0 vistos=" "; shift 2
+  local d="$1" re="$2" f r=0; shift 2
   for f in "$@"; do
-    x="${f/\/.claude\/agents\//\/.claude\/i18n\/agents\/}"   # los hermanos de los agentes viven en .claude/i18n/agents/
-    for g in "$f" "${f%.md}.es.md" "${x%.md}.es.md"; do
-      [ -f "$g" ] || continue
-      case "$vistos" in *" $g "*) continue ;; esac; vistos="$vistos$g "
-      grep -Eq -- "$re" "$g" || { r=1; echo "       falta en ${g#"$RAIZ"/}" >&2; }
-    done
+    [ -f "$f" ] || continue
+    grep -Eq -- "$re" "$f" || { r=1; echo "       falta en ${f#"$RAIZ"/}" >&2; }
   done
   tap_check $r "$d"
 }
@@ -448,12 +443,10 @@ for a in implementer implementer-light; do
   grep -q 'red\.sh \[<stack>\]' "$AG/$a.md" && grep -q 'tap\.sh' "$AG/$a.md" && ! grep -q 'red\.sh -- <' "$AG/$a.md"; tap_check $? "<a>: la sintaxis red.sh [<stack>] y tap.sh (sin la forma vieja red.sh -- <comando>)" "$a: la sintaxis red.sh [<stack>] y tap.sh (sin la forma vieja)"
 done
 # 3. retro-template: agent_sha y skill_sha, que el contrato exige.
-for t in retro-template.md retro-template.es.md; do
-  [ -f "$SK/improve-skills/$t" ] || continue
-  grep -q '^agent_sha:' "$SK/improve-skills/$t" && grep -q '^skill_sha:' "$SK/improve-skills/$t"; tap_check $? "<t> trae agent_sha y skill_sha" "$t trae agent_sha y skill_sha"
-done
+t=retro-template.md
+grep -q '^agent_sha:' "$SK/improve-skills/$t" && grep -q '^skill_sha:' "$SK/improve-skills/$t"; tap_check $? "<t> trae agent_sha y skill_sha" "$t trae agent_sha y skill_sha"
 # 4. La base del diff del /code-review es la del PR (o BASE), nunca origin/main fijo, y la rama va por nombre (no HEAD).
-! grep -Eq 'code-review[^`]*(origin/main|\.\.\.HEAD)' "$I" "$V" "$C" "$AG"/*.md "$RAIZ"/.claude/i18n/agents/*.md 2>/dev/null; tap_check $? "ninguna skill ni agente fija origin/main ni ...HEAD en el /code-review"
+! grep -Eq 'code-review[^`]*(origin/main|\.\.\.HEAD)' "$I" "$V" "$C" "$AG"/*.md 2>/dev/null; tap_check $? "ninguna skill ni agente fija origin/main ni ...HEAD en el /code-review"
 grep -Eq 'code-review origin/<base>\.\.\.refs/(review|revision)/' "$R"; tap_check $? "revisor: /code-review sobre origin/<base>...refs/review/<pr>-<suffix> (su HEAD no es el de la sesión que lo lanzó)"
 # 5. Una sola regla para saltear /code-review, y qué poner en self-review:.
 ambos "una sola regla: /code-review se saltea solo si el comando no existe en la sesión, y se informa como 'no code-review: <reason>'" 'no code-review: <(reason|motivo)>' "$C" "$I" "$AG/implementer.md" "$AG/implementer-light.md"
@@ -467,40 +460,26 @@ ambos "revisor: red.sh y agents_map.py del checkout del orquestador, no del work
 ambos "revisor, review-pr y contrato: los scripts del kit (red.sh, agents_map.py, verify.py, retro.sh) salen del checkout de confianza, en la rama base" 'red\.sh.*agents_map\.py.*retro\.sh.*(trusted checkout, on the base branch|checkout de confianza, en la rama base)' "$R" "$V" "$C"
 ambos "revisor, review-pr y contrato: el commit en rojo puede tener tests, fixtures y stubs, y no corre otro código del PR" '(red commit may contain tests, fixtures and stubs|commit en rojo puede tener tests, fixtures y stubs).*(never runs any other PR code|[Nn]unca corre otro código del PR)' "$R" "$V" "$C"
 ambos "revisor, review-pr y contrato: los tests del PR corren en el worktree de revisión, en el commit en rojo y en la punta" '(red commit and at the tip|commit en rojo y en la punta)' "$R" "$V" "$C"
-! grep -Eq 'only runs .retro.sh. there|solo corre .retro.sh. ahí|only adds tests|apenas agrega|solo agrega tests' "$R" "$V" "$C" "${C%.md}.es.md" "$RAIZ/.claude/i18n/agents/reviewer.es.md" 2>/dev/null; tap_check $? "ya no quedan las frases viejas (el revisor solo corre retro.sh; el commit en rojo solo agrega tests)"
+! grep -Eq 'only runs .retro.sh. there|solo corre .retro.sh. ahí|only adds tests|apenas agrega|solo agrega tests' "$R" "$V" "$C" 2>/dev/null; tap_check $? "ya no quedan las frases viejas (el revisor solo corre retro.sh; el commit en rojo solo agrega tests)"
 ambos "revisor, review-pr y contrato: el revisor no corre verify.py (lo cubre el CI)" '(does not run `verify.py`|No corre `verify.py`)' "$R" "$V" "$C"
-! grep -Eq 'red\.sh.*agents_map\.py.*verify\.py.*retro\.sh' "$R" "$V" "$C" "${C%.md}.es.md" "${V%.md}.es.md" "$RAIZ/.claude/i18n/agents/reviewer.es.md" 2>/dev/null; tap_check $? "ningún texto del revisor lista verify.py entre los scripts que corre"
-grep -Eq 'checkout de confianza|trusted checkout' "$C" && grep -Eq 'run \(the reviewer is the exception|se corren \(el revisor es la excepción' "$C" "${C%.md}.es.md"; tap_check $? "contrato (viñeta 1): el revisor es la excepción de cd <worktree> && …"
+! grep -Eq 'red\.sh.*agents_map\.py.*verify\.py.*retro\.sh' "$R" "$V" "$C" 2>/dev/null; tap_check $? "ningún texto del revisor lista verify.py entre los scripts que corre"
+grep -Eq 'checkout de confianza|trusted checkout' "$C" && grep -Eq 'run \(the reviewer is the exception|se corren \(el revisor es la excepción' "$C"; tap_check $? "contrato (viñeta 1): el revisor es la excepción de cd <worktree> && …"
 ambos "review-pr (Retro): retro.sh del checkout de confianza por ruta absoluta" '<root>/\.claude/skills/improve-skills/retro\.sh' "$V"
 ambos "implement-issue (paso 3): qué puede tener el commit en rojo" 'fixtures and stubs|fixtures y stubs' "$I"
 # 7. Restos en español en la instalación en inglés.
 CI="$SK/create-issue/SKILL.md"
-if [ -f "$SK/create-issue/SKILL.es.md" ]; then
-  ! grep -Eq 'Qué pasa|Qué debería' "$CI" && grep -q '## What happens' "$CI" && grep -q '## Qué pasa' "$SK/create-issue/SKILL.es.md"
-else  # proyecto instalado: un solo idioma, sin mezclar
-  grep -Eq '## (What happens|Qué pasa)' "$CI" && ! { grep -q 'What happens' "$CI" && grep -q 'Qué pasa' "$CI"; }
-fi
-tap_check $? "create-issue paso 6: los títulos del cuerpo salen de la plantilla en el idioma de la instalación"
+! grep -Eq 'Qué pasa|Qué debería' "$CI" && grep -q '## What happens' "$CI"
+tap_check $? "create-issue paso 6: los títulos del cuerpo salen de la plantilla, en inglés"
 
-# 8. /orchestrate y ADR-004 (tercera review de #237). Con --lang es el init deja el español como X.md y sin hermano: cada archivo que existe cumple el regex de su idioma.
+# 8. /orchestrate y ADR-004 (tercera review de #237).
 ADR4="$RAIZ/docs/decisions/kit/ADR-004-orchestrate-launch-mode-per-role.md"; OS="$AQUI/SKILL.md"
-cada() {  # cada <regex> <archivo.md>: imprime ok si el .md (tiene que existir) y su .es.md (si existe) lo cumplen; si no, qué archivo falla
-  local re="$1" f falta=""; shift
-  [ -f "$1" ] || { echo "no existe ${1#"$RAIZ"/}"; return 0; }
-  for f in "$1" "${1%.md}.es.md"; do
-    [ -f "$f" ] || continue
-    [ "$(grep -Ec -- "$re" <"$f")" != 0 ] || falta="$falta ${f#"$RAIZ"/}"
-  done
-  echo "${falta:-ok}"
+cada() {  # cada <regex> <archivo.md>: imprime ok si el archivo (tiene que existir) lo cumple; si no, cuál falla
+  [ -f "$2" ] || { echo "no existe ${2#"$RAIZ"/}"; return 0; }
+  if [ "$(grep -Ec -- "$1" <"$2")" != 0 ]; then echo ok; else echo "${2#"$RAIZ"/}"; fi
 }
-ninguna() {  # ninguna <regex> <archivo.md>: imprime ok si ni el .md (tiene que existir) ni su .es.md (si existe) tienen una línea que lo cumpla; si no, cuáles; grep va en una sustitución dentro de [ ] (un 2 es un crash, un 1 es una afirmación)
-  local re="$1" f hay=""; shift
-  [ -f "$1" ] || { echo "no existe ${1#"$RAIZ"/}"; return 0; }
-  for f in "$1" "${1%.md}.es.md"; do
-    [ -f "$f" ] || continue
-    [ "$(grep -Ec -- "$re" <"$f")" = 0 ] || hay="$hay ${f#"$RAIZ"/}"
-  done
-  echo "${hay:-ok}"
+ninguna() {  # ninguna <regex> <archivo.md>: imprime ok si el archivo (tiene que existir) no tiene una línea que lo cumpla; si no, cuál; grep va en una sustitución dentro de [ ] (un 2 es un crash, un 1 es una afirmación)
+  [ -f "$2" ] || { echo "no existe ${2#"$RAIZ"/}"; return 0; }
+  if [ "$(grep -Ec -- "$1" <"$2")" = 0 ]; then echo ok; else echo "${2#"$RAIZ"/}"; fi
 }
 [ "$(cada 'D1 and D2 got|D1 y D2 tuvieron' "$ADR4")" = ok ]; tap_check $? "ADR-004 (Estado): cuenta que D1 y D2 cambiaron con (a) y (c)"
 [ -f "$ADR4" ]; tap_check $? "ADR-004 (Estado): el archivo existe (sin él, el caso de abajo no prueba nada)"

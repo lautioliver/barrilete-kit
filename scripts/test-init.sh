@@ -141,11 +141,9 @@ tap_check $? "la plantilla trae la guía de prueba, enlazada desde el README, y 
 python3 - "$RAIZ" <<'PY'
 import re, sys
 raiz = sys.argv[1]
-guia = re.findall(r"^(\d+)\. \*\*([^*:]+):?\*\*", open(f"{raiz}/docs/try-the-template.es.md", encoding="utf-8").read(), re.M)
-form = re.findall(r"^ +- \"?(\d+)\. ([^\"\n]+)\"?$", open(f"{raiz}/.github/i18n/ISSUE_TEMPLATE/5-trial.es.yml", encoding="utf-8").read(), re.M)
-en = re.findall(r"^(\d+)\. \*\*([^*:]+):?\*\*", open(f"{raiz}/docs/try-the-template.md", encoding="utf-8").read(), re.M)
-form_en = re.findall(r"^ +- \"?(\d+)\. ([^\"\n]+)\"?$", open(f"{raiz}/.github/ISSUE_TEMPLATE/5-trial.yml", encoding="utf-8").read(), re.M)
-sys.exit(0 if guia and [(n, t.strip()) for n, t in guia] == [(n, t.strip()) for n, t in form] and [(n, t.strip()) for n, t in en] == [(n, t.strip()) for n, t in form_en] and [n for n, _ in en] == [n for n, _ in guia] else 1)
+guia = re.findall(r"^(\d+)\. \*\*([^*:]+):?\*\*", open(f"{raiz}/docs/try-the-template.md", encoding="utf-8").read(), re.M)
+form = re.findall(r"^ +- \"?(\d+)\. ([^\"\n]+)\"?$", open(f"{raiz}/.github/ISSUE_TEMPLATE/5-trial.yml", encoding="utf-8").read(), re.M)
+sys.exit(0 if guia and [(n, t.strip()) for n, t in guia] == [(n, t.strip()) for n, t in form] else 1)
 PY
 tap_check $? "los pasos del formulario de prueba coinciden con los de la guía"
 
@@ -165,85 +163,57 @@ for w in docs labels; do
 done
 
 # #143: la frase "nunca mergea, ni a <base> ni a main": con base main la frase entera cambia; con otra base queda con las dos ramas.
-for idioma in en es; do
-  # shellcheck disable=SC2016  # backticks de Markdown, literales
-  if [ "$idioma" = en ]; then con_main='not even to `main`'; con_otra='neither to `develop` nor to `main`'; else con_main='ni siquiera a `main`'; con_otra='ni a `develop` ni a `main`'; fi
-  p="$TMP/lim-$idioma-main"; copiar "$p"
-  (cd "$p" && ./scripts/init-template.sh Demo main --lang "$idioma" >/dev/null 2>&1)
-  grep -qF "$con_main" "$p/.claude/skills/implement-issue/SKILL.md"; tap_check $? "[--lang <idioma>, base main] implement-issue dice '<con_main>' (la frase entera, no 'main' dos veces)" "[--lang $idioma, base main] implement-issue dice '$con_main' (la frase entera, no 'main' dos veces)"
-  p="$TMP/lim-$idioma-develop"; copiar "$p"
-  (cd "$p" && ./scripts/init-template.sh Demo develop --lang "$idioma" >/dev/null 2>&1)
-  grep -qF "$con_otra" "$p/.claude/skills/implement-issue/SKILL.md"; tap_check $? "[--lang <idioma>, base develop] implement-issue conserva '<con_otra>'" "[--lang $idioma, base develop] implement-issue conserva '$con_otra'"
-done
+# shellcheck disable=SC2016  # backticks de Markdown, literales
+con_main='not even to `main`'
+# shellcheck disable=SC2016
+con_otra='neither to `develop` nor to `main`'
+p="$TMP/lim-main"; copiar "$p"
+(cd "$p" && ./scripts/init-template.sh Demo main >/dev/null 2>&1)
+grep -qF "$con_main" "$p/.claude/skills/implement-issue/SKILL.md"; tap_check $? "[base main] implement-issue dice '<con_main>' (la frase entera, no 'main' dos veces)" "[base main] implement-issue dice '$con_main' (la frase entera, no 'main' dos veces)"
+p="$TMP/lim-develop"; copiar "$p"
+(cd "$p" && ./scripts/init-template.sh Demo develop >/dev/null 2>&1)
+grep -qF "$con_otra" "$p/.claude/skills/implement-issue/SKILL.md"; tap_check $? "[base develop] implement-issue conserva '<con_otra>'" "[base develop] implement-issue conserva '$con_otra'"
 
-# --lang (#113): con es, cada X.md se reemplaza por su X.es.md; con en (default), los .es.md se borran.
-# Se prueba con pares de ejemplo agregados a la copia (el contenido real se traduce en #115).
-con_pares() { # con_pares <copia>: pares de ejemplo en el repo, en el perfil chico y en un archivo que el init borra
-  local p="$1"
-  mkdir -p "$p/profiles/small"
-  echo "SAMPLE-EN" >"$p/SAMPLE.md"; echo "SAMPLE-ES" >"$p/SAMPLE.es.md"
-  echo "FULL-EN" >"$p/AGENTS.md"; echo "FULL-ES" >"$p/AGENTS.es.md"
-  echo "SMALL-EN" >"$p/profiles/small/AGENTS.md"; echo "SMALL-ES" >"$p/profiles/small/AGENTS.es.md"
-  echo "TRIAL-ES" >"$p/docs/try-the-template.es.md"
-  # llms.txt no es Markdown: su hermano es llms.es.txt (#115), con la misma regla.
-  echo "TXT-EN" >"$p/llms.txt"; echo "TXT-ES" >"$p/llms.es.txt"
-  # Textos que el perfil chico edita con perl (docs/decisions/README y la plantilla del PR): sus hermanos .es.md reales no pueden pisar la edición.
-  # Un archivo que el perfil chico borra (DELETE) y su hermano: el hermano no puede volver como X.md con --lang es.
-  echo "DEL-EN" >"$p/DELETED.md"; echo "DEL-ES" >"$p/DELETED.es.md"; echo "DELETED.md" >>"$p/profiles/small/DELETE"
-  (cd "$p" && git add -A && git commit -qm pares)
-}
-for combinacion in "completo en" "completo es" "chico en" "chico es" "completo-releases es"; do
-  read -r modo idioma <<<"$combinacion"
-  p="$TMP/lang-$modo-$idioma"
-  copiar "$p"; con_pares "$p"
-  extra=(); [ "$modo" = chico ] && extra=(--small)
-  base=(main); [ "$modo" = completo-releases ] && base=(develop releases)
-  [ "$idioma" = en ] && args=(--lang en) || args=(--lang=es)
-  (cd "$p" && ./scripts/init-template.sh Demo "${base[@]}" "${args[@]}" ${extra[@]+"${extra[@]}"} >/dev/null 2>&1); tap_check $? "[<modo> --lang <idioma>] el init termina bien" "[$modo --lang $idioma] el init termina bien"
-  es -z "$(find "$p" \( -name '*.es.md' -o -name '*.es.txt' \) -not -path '*/.git/*')"; tap_check $? "[<modo> --lang <idioma>] no queda ningún .es.md ni .es.txt" "[$modo --lang $idioma] no queda ningún .es.md ni .es.txt"
-  if [ "$idioma" = es ]; then
-    grep -qx SAMPLE-ES "$p/SAMPLE.md"; tap_check $? "[<modo> --lang es] SAMPLE.md es la versión .es.md" "[$modo --lang es] SAMPLE.md es la versión .es.md"
-    grep -qx TXT-ES "$p/llms.txt"; tap_check $? "[<modo> --lang es] llms.txt es la versión llms.es.txt" "[$modo --lang es] llms.txt es la versión llms.es.txt"
-    if [ "$modo" = chico ]; then esperado=SMALL-ES; else esperado=FULL-ES; fi
-  else
-    grep -qx SAMPLE-EN "$p/SAMPLE.md"; tap_check $? "[<modo> --lang en] SAMPLE.md queda en inglés" "[$modo --lang en] SAMPLE.md queda en inglés"
-    grep -qx TXT-EN "$p/llms.txt"; tap_check $? "[<modo> --lang en] llms.txt queda en inglés" "[$modo --lang en] llms.txt queda en inglés"
-    if [ "$modo" = chico ]; then esperado=SMALL-EN; else esperado=FULL-EN; fi
-  fi
-  grep -qx "$esperado" "$p/AGENTS.md"; tap_check $? "[<modo> --lang <idioma>] AGENTS.md es <esperado> (el perfil pisa al archivo completo, cada uno en su idioma)" "[$modo --lang $idioma] AGENTS.md es $esperado (el perfil pisa al archivo completo, cada uno en su idioma)"
-  if [ "$modo" = chico ]; then ! [ -e "$p/DELETED.md" ]; tap_check $? "[<modo> --lang <idioma>] lo que borra el perfil chico no vuelve desde su hermano .es.md" "[$modo --lang $idioma] lo que borra el perfil chico no vuelve desde su hermano .es.md"; fi
-  if [ "$modo" = chico ]; then
-    # shellcheck disable=SC2016  # backticks de Markdown literales
-    viejo1='el PR lleva el label `business-logic`'
-    # shellcheck disable=SC2016
-    viejo2='agregá el label `business-logic`'
-    # shellcheck disable=SC2016
-    viejo3='the PR carries the `business-logic` label'
-    ! grep -qF "$viejo1" "$p/docs/decisions/README.md" && ! grep -qF "$viejo3" "$p/docs/decisions/README.md" && ! grep -qF "$viejo2" "$p/.github/pull_request_template.md"
-    tap_check $? "[<modo> --lang <idioma>] los ajustes del perfil chico (label business-logic) valen también con el hermano .es.md" "[$modo --lang $idioma] los ajustes del perfil chico (label business-logic) valen también con el hermano .es.md"
-  fi
-  ! [ -e "$p/docs/try-the-template.md" ]; tap_check $? "[<modo> --lang <idioma>] el init sigue borrando la guía de prueba, también su versión .es.md" "[$modo --lang $idioma] el init sigue borrando la guía de prueba, también su versión .es.md"
-  python3 -c "import json,sys; sys.exit(0 if json.load(open('$p/.agent-kit.json')).get('language') == '$idioma' else 1)"
-  tap_check $? "[<modo> --lang <idioma>] .agent-kit.json registra language: <idioma>" "[$modo --lang $idioma] .agent-kit.json registra language: $idioma"
+# The kit is English-only (#456): --lang es is rejected, with a clear message and without touching anything. The init keeps
+# the --lang branch because the update.py and grow.py of the installed projects pass `--lang <language>`: `en` has to go on
+# working, and `es` has to stop there (without the branch they would install in English over the Spanish files).
+grep -Eq '^\s*--lang\)' "$RAIZ/scripts/init-template.sh"; tap_check $? "456: the init keeps the --lang) branch that the update.py of installed projects looks for"
+for malo in "--lang es" "--lang=es" "--small --lang es"; do
+  p="$TMP/lang-es"; rm -rf "$p"; copiar "$p"
+  c=0
+  # shellcheck disable=SC2086  # $malo is split on purpose
+  s=$(trap - ERR; cd "$p" && ./scripts/init-template.sh Demo $malo 2>&1) || c=$?; tap_status "$c" 1
+  [ "$c" -eq 1 ]; tap_check $? "456: the init rejects <option>" "456: the init rejects '$malo'"
+  grep -q 'English-only' <<<"$s"; tap_check $? "456: the message of <option> says that the kit is English-only" "456: the message of '$malo' says that the kit is English-only"
+  [ -z "$(git -C "$p" status --porcelain)" ]; tap_check $? "456: <option> does not touch any file" "456: '$malo' does not touch any file"
 done
-# Contenido real (#115), no pares de ejemplo. Los agentes: Claude Code carga todo .md de .claude/agents/, así que su
-# versión en español vive en .claude/i18n/agents/ y cada name: tiene que aparecer una sola vez en .claude/agents/.
-for idioma in en es; do
-  p="$TMP/real-completo-$idioma"
-  copiar "$p"
-  (cd "$p" && ./scripts/init-template.sh Demo main --lang "$idioma" >/dev/null 2>&1); tap_check $? "[real completo --lang <idioma>] el init termina bien" "[real completo --lang $idioma] el init termina bien"
-  ! [ -e "$p/.claude/skills/implement-issue/corpus" ]; tap_check $? "[real completo --lang <idioma>] no queda implement-issue/corpus" "[real completo --lang $idioma] no queda implement-issue/corpus"
-  nombres=$(grep -h '^name:' "$p"/.claude/agents/*.md); repetidos=$(sort <<<"$nombres" | uniq -d); sueltos=$(find "$p/.claude/agents" -name '*.es.md')
-  if [ -z "$repetidos" ] && [ "$(wc -l <<<"$nombres" | tr -d ' ')" = 3 ] && [ -z "$sueltos" ]; then r=0; else r=1; fi
-  tap_check $r "[real completo --lang <idioma>] cada name: aparece una sola vez en .claude/agents/ (3 agentes, ningún .es.md)" "[real completo --lang $idioma] cada name: aparece una sola vez en .claude/agents/ (3 agentes, ningún .es.md)"
-  ! [ -e "$p/.claude/i18n" ]; tap_check $? "[real completo --lang <idioma>] no queda .claude/i18n" "[real completo --lang $idioma] no queda .claude/i18n"
-  # La regla de la rama base (<BRANCH_RULE>) sigue el idioma de la instalación, en AGENTS.md y en la convención.
-  if [ "$idioma" = en ]; then regla='Only permanent branch'; otra='Única rama permanente'; else regla='Única rama permanente'; otra='Only permanent branch'; fi
-  if grep -q "$regla" "$p/AGENTS.md" && grep -q "$regla" "$p/docs/github-naming-convention.md" && ! grep -rq "$otra" "$p/AGENTS.md" "$p/docs"; then r=0; else r=1; fi
-  tap_check $r "[real completo --lang <idioma>] <BRANCH_RULE> sale en el idioma de la instalación (AGENTS.md y la convención)" "[real completo --lang $idioma] <BRANCH_RULE> sale en el idioma de la instalación (AGENTS.md y la convención)"
-  # #175: con el mapa completado (sin los TODO de ejemplo), check-docs pasa entero en los dos idiomas: ningún enlace nombra un .es.md que el init borra.
-  out=""
-  tap_run out 0 python3 - "$p" <<'PYEOF'
+for modo in completo chico; do
+  p="$TMP/lang-en-$modo"; copiar "$p"
+  extra=(); [ "$modo" = chico ] && extra=(--small)
+  (cd "$p" && ./scripts/init-template.sh Demo main --lang en ${extra[@]+"${extra[@]}"} >/dev/null 2>&1); tap_check $? "456: [<modo>] --lang en still works (the update.py of installed projects passes it)" "456: [$modo] --lang en still works"
+  [ "$(python3 -c "import json, sys; print('language' in json.load(open(sys.argv[1])))" "$p/.agent-kit.json")" = False ]; tap_check $? "456: [<modo>] .agent-kit.json has no language" "456: [$modo] .agent-kit.json has no language"
+  [ -z "$(find "$p" -name '*.es.*' -not -path '*/.git/*')" ]; tap_check $? "456: [<modo>] the project has no .es file (nor README.es.md)" "456: [$modo] the project has no .es file (nor README.es.md)"
+done
+if [ -f "$TMP/lang-en-completo/docs/agents-map.json" ]; then sobra=$(grep -c '"parity\|\.es\.\|i18n' "$TMP/lang-en-completo/docs/agents-map.json" || :); else sobra=missing; fi
+[ "$sobra" = 0 ]; tap_check $? "456: the map of the project has no parity switch nor .es paths" "456: the map of the project has no parity switch nor .es paths ($sobra)"
+! grep -E '^USO=' "$RAIZ/scripts/init-template.sh" | grep -q -- '--lang'; tap_check $? "456: the usage of the init does not offer --lang"
+
+# Los agentes: Claude Code carga todo .md de .claude/agents/, así que cada name: tiene que aparecer una sola vez.
+p="$TMP/real-completo"
+copiar "$p"
+(cd "$p" && ./scripts/init-template.sh Demo main >/dev/null 2>&1); tap_check $? "[real completo] el init termina bien" "[real completo] el init termina bien"
+! [ -e "$p/.claude/skills/implement-issue/corpus" ]; tap_check $? "[real completo] no queda implement-issue/corpus" "[real completo] no queda implement-issue/corpus"
+nombres=$(grep -h '^name:' "$p"/.claude/agents/*.md); repetidos=$(sort <<<"$nombres" | uniq -d); sueltos=$(find "$p/.claude/agents" -name '*.es.md')
+if [ -z "$repetidos" ] && [ "$(wc -l <<<"$nombres" | tr -d ' ')" = 3 ] && [ -z "$sueltos" ]; then r=0; else r=1; fi
+tap_check $r "[real completo] cada name: aparece una sola vez en .claude/agents/ (3 agentes, ningún .es.md)" "[real completo] cada name: aparece una sola vez en .claude/agents/ (3 agentes, ningún .es.md)"
+! [ -e "$p/.claude/i18n" ]; tap_check $? "[real completo] no queda .claude/i18n" "[real completo] no queda .claude/i18n"
+# La regla de la rama base (<BRANCH_RULE>) va en inglés en AGENTS.md y en la convención.
+regla='Only permanent branch'; otra='Única rama permanente'
+if grep -q "$regla" "$p/AGENTS.md" && grep -q "$regla" "$p/docs/github-naming-convention.md" && ! grep -rq "$otra" "$p/AGENTS.md" "$p/docs"; then r=0; else r=1; fi
+tap_check $r "[real completo] <BRANCH_RULE> sale en inglés (AGENTS.md y la convención)" "[real completo] <BRANCH_RULE> sale en inglés (AGENTS.md y la convención)"
+# #175: con el mapa completado (sin los TODO de ejemplo), check-docs pasa entero: ningún enlace nombra un .es.md que el init borra.
+out=""
+tap_run out 0 python3 - "$p" <<'PYEOF'
 import re, subprocess, sys
 p = sys.argv[1]
 mapa = p + "/docs/agents-map.json"
@@ -256,154 +226,109 @@ print(r.stdout + r.stderr)
 # 0 y 1 son el veredicto del check; cualquier otro código (un crash) sale tal cual y el test se detiene
 sys.exit(r.returncode if r.returncode not in (0, 1) else 0)
 PYEOF
-  tap_no_traceback "$out"
-  grep -q '^Docs OK\.' <<<"$out"; tap_check $? "[real completo --lang <idioma>] check-docs pasa con el mapa completado (ningún enlace a un .es.md borrado)" "[real completo --lang $idioma] check-docs pasa con el mapa completado (ningún enlace a un .es.md borrado)"
-  if [ "$idioma" = es ]; then
-    grep -q 'Sos el implementador' "$p/.claude/agents/implementer.md" && grep -q '^# Implementar issue' "$p/.claude/skills/implement-issue/SKILL.md"
-    tap_check $? "[real completo --lang es] el agente y la skill quedan en español"
-  else
-    grep -q 'You are the implementer' "$p/.claude/agents/implementer.md" && grep -q '^# Implement an issue' "$p/.claude/skills/implement-issue/SKILL.md"
-    tap_check $? "[real completo --lang en] el agente y la skill quedan en inglés"
-  fi
-done
-# Plantillas de .github/ (#115, parte 3): la del PR y las de issue siguen el idioma de la instalación, igual que los labels.
-# Los formularios de issue (.yml) no pueden tener su hermano al lado (GitHub carga cada .yml de ISSUE_TEMPLATE):
-# el español vive en .github/i18n/ISSUE_TEMPLATE/<nombre>.es.yml y --lang es lo mueve (como los agentes).
-for combinacion in "completo en" "completo es" "chico en" "chico es"; do
-  read -r modo idioma <<<"$combinacion"
-  p="$TMP/gh-$modo-$idioma"
+tap_no_traceback "$out"
+grep -q '^Docs OK\.' <<<"$out"; tap_check $? "[real completo] check-docs pasa con el mapa completado (ningún enlace a un .es.md borrado)" "[real completo] check-docs pasa con el mapa completado (ningún enlace a un .es.md borrado)"
+grep -q 'You are the implementer' "$p/.claude/agents/implementer.md" && grep -q '^# Implement an issue' "$p/.claude/skills/implement-issue/SKILL.md"
+tap_check $? "[real completo] el agente y la skill quedan en inglés"
+# Plantillas de .github/ (#115, parte 3): la del PR, las de issue y los labels, en inglés.
+for modo in completo chico; do
+  p="$TMP/gh-$modo"
   copiar "$p"
   extra=(); [ "$modo" = chico ] && extra=(--small)
-  (cd "$p" && ./scripts/init-template.sh Demo main --lang "$idioma" ${extra[@]+"${extra[@]}"} >/dev/null 2>&1); tap_check $? "[<modo> --lang <idioma> .github] el init termina bien" "[$modo --lang $idioma .github] el init termina bien"
-  if [ "$idioma" = en ]; then
-    pr='## What changes'; otro='## Qué cambia'; bug='What happens'; label='Something does not work as defined'; otro_label='Algo no funciona como está definido'
-  else
-    pr='## Qué cambia'; otro='## What changes'; bug='Qué pasa'; label='Algo no funciona como está definido'; otro_label='Something does not work as defined'
-  fi
+  (cd "$p" && ./scripts/init-template.sh Demo main ${extra[@]+"${extra[@]}"} >/dev/null 2>&1); tap_check $? "[<modo> .github] el init termina bien" "[$modo .github] el init termina bien"
+  pr='## What changes'; otro='## Qué cambia'; bug='What happens'; label='Something does not work as defined'; otro_label='Algo no funciona como está definido'
   if grep -qF "$pr" "$p/.github/pull_request_template.md" && ! grep -qF "$otro" "$p/.github/pull_request_template.md"; then r=0; else r=1; fi
-  tap_check $r "[<modo> --lang <idioma> .github] la plantilla del PR está en el idioma de la instalación" "[$modo --lang $idioma .github] la plantilla del PR está en el idioma de la instalación"
+  tap_check $r "[<modo> .github] la plantilla del PR está en inglés" "[$modo .github] la plantilla del PR está en inglés"
   if [ "$modo" = completo ]; then
     if grep -qF "$bug" "$p/.github/ISSUE_TEMPLATE/1-bug.yml"; then r=0; else r=1; fi
-    tap_check $r "[<modo> --lang <idioma> .github] el formulario de bug está en el idioma de la instalación" "[$modo --lang $idioma .github] el formulario de bug está en el idioma de la instalación"
+    tap_check $r "[<modo> .github] el formulario de bug está en inglés" "[$modo .github] el formulario de bug está en inglés"
     if grep -qF "$label" "$p/.github/labels.yml" && ! grep -qF "$otro_label" "$p/.github/labels.yml"; then r=0; else r=1; fi
-    tap_check $r "[<modo> --lang <idioma> .github] las descripciones de labels.yml están en el idioma de la instalación" "[$modo --lang $idioma .github] las descripciones de labels.yml están en el idioma de la instalación"
+    tap_check $r "[<modo> .github] las descripciones de labels.yml están en inglés" "[$modo .github] las descripciones de labels.yml están en inglés"
     n=$(cd "$p/.github/ISSUE_TEMPLATE" && printf '%s ' * )
-    es "$n" = "1-bug.yml 2-feature.yml 3-task.yml 4-audit.yml config.yml "; tap_check $? "[<modo> --lang <idioma> .github] ISSUE_TEMPLATE queda con los 4 formularios y config.yml (sin 5-trial ni duplicados)" "[$modo --lang $idioma .github] ISSUE_TEMPLATE queda con los 4 formularios y config.yml (sin 5-trial ni duplicados)"
+    es "$n" = "1-bug.yml 2-feature.yml 3-task.yml 4-audit.yml config.yml "; tap_check $? "[<modo> .github] ISSUE_TEMPLATE queda con los 4 formularios y config.yml (sin 5-trial ni duplicados)" "[$modo .github] ISSUE_TEMPLATE queda con los 4 formularios y config.yml (sin 5-trial ni duplicados)"
   else
-    ! [ -e "$p/.github/ISSUE_TEMPLATE" ]; tap_check $? "[<modo> --lang <idioma> .github] el modo chico no tiene formularios de issue (los borra su DELETE)" "[$modo --lang $idioma .github] el modo chico no tiene formularios de issue (los borra su DELETE)"
+    ! [ -e "$p/.github/ISSUE_TEMPLATE" ]; tap_check $? "[<modo> .github] el modo chico no tiene formularios de issue (los borra su DELETE)" "[$modo .github] el modo chico no tiene formularios de issue (los borra su DELETE)"
   fi
-  es -z "$(find "$p/.github" \( -name '*.es.*' -o -name i18n \) | head -1)"; tap_check $? "[<modo> --lang <idioma> .github] no queda ningún .es.* ni .github/i18n" "[$modo --lang $idioma .github] no queda ningún .es.* ni .github/i18n"
+  es -z "$(find "$p/.github" \( -name '*.es.*' -o -name i18n \) | head -1)"; tap_check $? "[<modo> .github] no queda ningún .es.* ni .github/i18n" "[$modo .github] no queda ningún .es.* ni .github/i18n"
   # Los literales que lee el CI: el inglés es el vigente (los alias en español los acepta el workflow, no la plantilla).
-  if [ "$idioma" = en ]; then
-    grep -q 'Red before implementing' "$p/.github/pull_request_template.md" && grep -q 'no tests: <reason>' "$p/.github/pull_request_template.md"
-    tap_check $? "[<modo> --lang en .github] la plantilla del PR nombra los literales ingleses del CI (Red before implementing, no tests)" "[$modo --lang en .github] la plantilla del PR nombra los literales ingleses del CI (Red before implementing, no tests)"
-  fi
+  grep -q 'Red before implementing' "$p/.github/pull_request_template.md" && grep -q 'no tests: <reason>' "$p/.github/pull_request_template.md"
+  tap_check $? "[<modo> .github] la plantilla del PR nombra los literales ingleses del CI (Red before implementing, no tests)" "[$modo .github] la plantilla del PR nombra los literales ingleses del CI (Red before implementing, no tests)"
 done
-grep -q 'Audit <area>: <finding>' "$TMP/gh-completo-en/.github/ISSUE_TEMPLATE/4-audit.yml"; tap_check $? "[completo --lang en .github] el formulario de auditoría usa 'Audit <area>: <finding>'"
-grep -q 'Auditoría <área>: <hallazgo>' "$TMP/gh-completo-es/.github/ISSUE_TEMPLATE/4-audit.yml"; tap_check $? "[completo --lang es .github] el formulario de auditoría conserva 'Auditoría <área>: <hallazgo>'"
-# Los ajustes del perfil chico sobre la plantilla del PR valen en los dos idiomas (sin label business-logic).
-if ! grep -q 'business-logic' "$TMP/gh-chico-en/.github/pull_request_template.md" && ! grep -q 'business-logic' "$TMP/gh-chico-es/.github/pull_request_template.md"; then r=0; else r=1; fi
-tap_check $r "[chico .github] la plantilla del PR no pide el label business-logic, en inglés ni en español"
-# En la plantilla sin inicializar, cada formulario tiene su hermano con los mismos type, id y labels.
-python3 - "$RAIZ" <<'PY'
-import glob, os, re, sys
-raiz = sys.argv[1]
-mal = []
-for en in sorted(glob.glob(f"{raiz}/.github/ISSUE_TEMPLATE/[0-9]*.yml")):
-    es = f"{raiz}/.github/i18n/ISSUE_TEMPLATE/{os.path.basename(en)[:-4]}.es.yml"
-    if not os.path.exists(es):
-        mal.append(f"falta {es}"); continue
-    ids = lambda f: [re.sub(r"\s+", " ", x) for x in re.findall(r"^\s*(?:- )?(?:type|id|labels):.*$", open(f, encoding="utf-8").read(), re.M)]
-    if ids(en) != ids(es):
-        mal.append(f"{os.path.basename(en)}: type/id/labels distintos")
-print("\n".join(mal)); sys.exit(1 if mal else 0)
-PY
-tap_check $? "cada formulario de issue tiene su hermano en español con los mismos type, id y labels"
-# El perfil chico tiene su hermano en español (#115, parte 3): --small gana al archivo completo en los dos idiomas, cada uno en el suyo
-# (las skills chicas, de 63, 32 y 20 líneas, no las completas).
-for idioma in en es; do
-  p="$TMP/real-chico-$idioma"
-  copiar "$p"
-  (cd "$p" && ./scripts/init-template.sh Demo main --small --lang "$idioma" >/dev/null 2>&1); tap_check $? "[real chico --lang <idioma>] el init termina bien" "[real chico --lang $idioma] el init termina bien"
-  ! [ -e "$p/.claude/skills/implement-issue/corpus" ]; tap_check $? "[real chico --lang <idioma>] no queda implement-issue/corpus" "[real chico --lang $idioma] no queda implement-issue/corpus"
-  # #152: en los dos idiomas el proyecto chico trae el mapa mínimo (solo red) y check-docs lo acepta.
-  k=$(claves_mapa "$p/docs/agents-map.json"); [ "$k" = "['red']" ]; tap_check $? "[real chico --lang <idioma>] docs/agents-map.json tiene solo la sección red" "[real chico --lang $idioma] docs/agents-map.json tiene solo la sección red"
-  (cd "$p" && python3 scripts/agents/check-docs.py >/dev/null 2>&1); tap_check $? "[real chico --lang <idioma>] check-docs pasa con el mapa mínimo, sin agents_map.py" "[real chico --lang $idioma] check-docs pasa con el mapa mínimo, sin agents_map.py"
-  hermano() { if [ "$idioma" = es ]; then case "$1" in *.md) echo "${1%.md}.es.md" ;; *.txt) echo "${1%.txt}.es.txt" ;; esac; else echo "$1"; fi; }
-  for sk in implement-issue create-issue update-docs; do
-    # El init reemplaza los marcadores (<BASE_BRANCH>…): se comparan con esa sustitución.
-    cmp -s <(sed 's/<BASE_BRANCH>/main/g; s/<PROJECT>/Demo/g' "$RAIZ/profiles/small/$(hermano ".claude/skills/$sk/SKILL.md")") "$p/.claude/skills/$sk/SKILL.md"
-    tap_check $? "[real chico --lang <idioma>] <sk> es la del perfil chico en ese idioma (contenido igual)" "[real chico --lang $idioma] $sk es la del perfil chico en ese idioma (contenido igual)"
-  done
-  # Los archivos del perfil que tienen hermano completo (AGENTS.md, docs/README.md, la convención, llms.txt) siguen siendo los suyos.
-  for f in AGENTS.md docs/README.md docs/github-naming-convention.md docs/llms.txt docs/architecture.md; do
-    # El init también reemplaza <DATE>, <BRANCH_RULE> y <COMMIT_LANG>: se compara el largo y el título.
-    src="$RAIZ/profiles/small/$(hermano "$f")"
-    if [ "$(wc -l <"$src" | tr -d ' ')" = "$(wc -l <"$p/$f" | tr -d ' ')" ] && [ "$(head -1 "$src" | sed 's/<PROJECT>/Demo/')" = "$(head -1 "$p/$f")" ]; then r=0; else r=1; fi
-    tap_check $r "[real chico --lang <idioma>] <f> es el del perfil chico en ese idioma (mismo largo y título)" "[real chico --lang $idioma] $f es el del perfil chico en ese idioma (mismo largo y título)"
-  done
-  # Nada en el idioma equivocado: ni la regla de la rama base, ni las secciones de AGENTS.md que nombran las skills.
-  if [ "$idioma" = en ]; then
-    marcas='Qué es|Autonomía|Consulta antes|Única rama|Los PRs de trabajo|Cuerpo del PR|Convenci[oó]n de GitHub|Documentación de'
-    grep -q '^## Agent autonomy' "$p/AGENTS.md" && grep -q 'Agent autonomy' "$p/.claude/skills/debug/SKILL.md"
-    tap_check $? "[real chico --lang en] AGENTS.md tiene la sección que nombran las skills (Agent autonomy)"
-  else
-    marcas='What it is|Agent autonomy|Must ask first|Only permanent branch|Working PRs go|GitHub convention'
-    grep -q '^## Autonomía del agente' "$p/AGENTS.md"; tap_check $? "[real chico --lang es] AGENTS.md tiene la sección Autonomía del agente"
-  fi
-  if grep -rEq "$marcas" "$p/AGENTS.md" "$p/docs" "$p/.claude/skills" 2>/dev/null; then r=1; else r=0; fi
-  tap_check $r "[real chico --lang <idioma>] ningún archivo del perfil chico mezcla el otro idioma (AGENTS.md, docs/, skills)" "[real chico --lang $idioma] ningún archivo del perfil chico mezcla el otro idioma (AGENTS.md, docs/, skills)"
-  if [ "$idioma" = en ]; then regla='Only permanent branch'; else regla='Única rama permanente'; fi
-  grep -q "$regla" "$p/AGENTS.md" && grep -q "$regla" "$p/docs/github-naming-convention.md"; tap_check $? "[real chico --lang <idioma>] <BRANCH_RULE> sale en el idioma de la instalación" "[real chico --lang $idioma] <BRANCH_RULE> sale en el idioma de la instalación"
-  # Los labels del perfil: nombres y colores iguales en los dos idiomas, descripciones en el idioma de la instalación.
-  if [ "$idioma" = en ]; then d='Something does not work as it should'; else d='Algo no funciona como debería'; fi
-  grep -qF "$d" "$p/.github/labels.yml"; tap_check $? "[real chico --lang <idioma>] las descripciones de labels.yml están en el idioma de la instalación" "[real chico --lang $idioma] las descripciones de labels.yml están en el idioma de la instalación"
-  if [ "$idioma" = en ]; then
-    # shellcheck disable=SC2016
-    grep -qF 'the PR says so in "Business logic affected"' "$p/docs/decisions/README.md"; tap_check $? "[real chico --lang en] docs/decisions/README.md cita el encabezado vigente de la plantilla del PR"
-  fi
-  largos=$(wc -l <"$p/.claude/skills/implement-issue/SKILL.md" | tr -d ' ')/$(wc -l <"$p/.claude/skills/create-issue/SKILL.md" | tr -d ' ')/$(wc -l <"$p/.claude/skills/update-docs/SKILL.md" | tr -d ' ')
-  if [ "$largos" = 63/32/20 ]; then r=0; else r=1; fi
-  tap_check $r "[real chico --lang <idioma>] implement-issue, create-issue y update-docs tienen el largo del perfil (63, 32, 20)" "[real chico --lang $idioma] implement-issue, create-issue y update-docs tienen el largo del perfil (63, 32, 20)"
-  ! [ -e "$p/.claude/agents" ] && ! [ -e "$p/.claude/i18n" ]; tap_check $? "[real chico --lang <idioma>] sin agentes ni .claude/i18n" "[real chico --lang $idioma] sin agentes ni .claude/i18n"
+grep -q 'Audit <area>: <finding>' "$TMP/gh-completo/.github/ISSUE_TEMPLATE/4-audit.yml"; tap_check $? "[completo .github] el formulario de auditoría usa 'Audit <area>: <finding>'"
+# Los ajustes del perfil chico sobre la plantilla del PR (sin label business-logic).
+if ! grep -q 'business-logic' "$TMP/gh-chico/.github/pull_request_template.md"; then r=0; else r=1; fi
+tap_check $r "[chico .github] la plantilla del PR no pide el label business-logic"
+# --small gana al archivo completo (las skills chicas, de 63, 32 y 20 líneas, no las completas).
+p="$TMP/real-chico"
+copiar "$p"
+(cd "$p" && ./scripts/init-template.sh Demo main --small >/dev/null 2>&1); tap_check $? "[real chico] el init termina bien" "[real chico] el init termina bien"
+! [ -e "$p/.claude/skills/implement-issue/corpus" ]; tap_check $? "[real chico] no queda implement-issue/corpus" "[real chico] no queda implement-issue/corpus"
+# #152: el proyecto chico trae el mapa mínimo (solo red) y check-docs lo acepta.
+k=$(claves_mapa "$p/docs/agents-map.json"); [ "$k" = "['red']" ]; tap_check $? "[real chico] docs/agents-map.json tiene solo la sección red" "[real chico] docs/agents-map.json tiene solo la sección red"
+(cd "$p" && python3 scripts/agents/check-docs.py >/dev/null 2>&1); tap_check $? "[real chico] check-docs pasa con el mapa mínimo, sin agents_map.py" "[real chico] check-docs pasa con el mapa mínimo, sin agents_map.py"
+for sk in implement-issue create-issue update-docs; do
+  # El init reemplaza los marcadores (<BASE_BRANCH>…): se comparan con esa sustitución.
+  cmp -s <(sed 's/<BASE_BRANCH>/main/g; s/<PROJECT>/Demo/g' "$RAIZ/profiles/small/.claude/skills/$sk/SKILL.md") "$p/.claude/skills/$sk/SKILL.md"
+  tap_check $? "[real chico] <sk> es la del perfil chico (contenido igual)" "[real chico] $sk es la del perfil chico (contenido igual)"
 done
-# R-6 (ADR-001): la descripción de los commits y de los títulos de PR sigue a --lang. <COMMIT_LANG> es el marcador; el kit
+# Los archivos del perfil que tienen una versión completa (AGENTS.md, docs/README.md, la convención, llms.txt) siguen siendo los suyos.
+for f in AGENTS.md docs/README.md docs/github-naming-convention.md docs/llms.txt docs/architecture.md; do
+  # El init también reemplaza <DATE>, <BRANCH_RULE> y <COMMIT_LANG>: se compara el largo y el título.
+  src="$RAIZ/profiles/small/$f"
+  if [ "$(wc -l <"$src" | tr -d ' ')" = "$(wc -l <"$p/$f" | tr -d ' ')" ] && [ "$(head -1 "$src" | sed 's/<PROJECT>/Demo/')" = "$(head -1 "$p/$f")" ]; then r=0; else r=1; fi
+  tap_check $r "[real chico] <f> es el del perfil chico (mismo largo y título)" "[real chico] $f es el del perfil chico (mismo largo y título)"
+done
+# Nada en el idioma equivocado: ni la regla de la rama base, ni las secciones de AGENTS.md que nombran las skills.
+marcas='Qué es|Autonomía|Consulta antes|Única rama|Los PRs de trabajo|Cuerpo del PR|Convenci[oó]n de GitHub|Documentación de'
+grep -q '^## Agent autonomy' "$p/AGENTS.md" && grep -q 'Agent autonomy' "$p/.claude/skills/debug/SKILL.md"
+tap_check $? "[real chico] AGENTS.md tiene la sección que nombran las skills (Agent autonomy)"
+if grep -rEq "$marcas" "$p/AGENTS.md" "$p/docs" "$p/.claude/skills" 2>/dev/null; then r=1; else r=0; fi
+tap_check $r "[real chico] ningún archivo del perfil chico mezcla el otro idioma (AGENTS.md, docs/, skills)" "[real chico] ningún archivo del perfil chico mezcla el otro idioma (AGENTS.md, docs/, skills)"
+regla='Only permanent branch'
+grep -q "$regla" "$p/AGENTS.md" && grep -q "$regla" "$p/docs/github-naming-convention.md"; tap_check $? "[real chico] <BRANCH_RULE> sale en inglés" "[real chico] <BRANCH_RULE> sale en inglés"
+d='Something does not work as it should'
+grep -qF "$d" "$p/.github/labels.yml"; tap_check $? "[real chico] las descripciones de labels.yml están en inglés" "[real chico] las descripciones de labels.yml están en inglés"
+# shellcheck disable=SC2016
+grep -qF 'the PR says so in "Business logic affected"' "$p/docs/decisions/README.md"; tap_check $? "[real chico] docs/decisions/README.md cita el encabezado vigente de la plantilla del PR"
+largos=$(wc -l <"$p/.claude/skills/implement-issue/SKILL.md" | tr -d ' ')/$(wc -l <"$p/.claude/skills/create-issue/SKILL.md" | tr -d ' ')/$(wc -l <"$p/.claude/skills/update-docs/SKILL.md" | tr -d ' ')
+if [ "$largos" = 63/32/20 ]; then r=0; else r=1; fi
+tap_check $r "[real chico] implement-issue, create-issue y update-docs tienen el largo del perfil (63, 32, 20)" "[real chico] implement-issue, create-issue y update-docs tienen el largo del perfil (63, 32, 20)"
+! [ -e "$p/.claude/agents" ] && ! [ -e "$p/.claude/i18n" ]; tap_check $? "[real chico] sin agentes ni .claude/i18n" "[real chico] sin agentes ni .claude/i18n"
+# R-6 (ADR-001, enmienda de #456): la descripción de los commits y de los títulos de PR va en inglés en los proyectos. El kit
 # se queda con descripciones en español (lo dice su AGENTS.md en un bloque template: que el init borra).
-for combinacion in "completo en English" "completo es español" "chico en English" "chico es español"; do
-  read -r modo idioma lengua <<<"$combinacion"
-  p="$TMP/commitlang-$modo-$idioma"
+for modo in completo chico; do
+  lengua=English
+  p="$TMP/commitlang-$modo"
   copiar "$p"
   extra=(); [ "$modo" = chico ] && extra=(--small)
-  (cd "$p" && ./scripts/init-template.sh Demo main --lang "$idioma" ${extra[@]+"${extra[@]}"} >/dev/null 2>&1); tap_check $? "[<modo> --lang <idioma> R-6] el init termina bien" "[$modo --lang $idioma R-6] el init termina bien"
-  ! grep -rq '<COMMIT_LANG>' "$p" --exclude-dir=.git; tap_check $? "[<modo> --lang <idioma> R-6] no queda ningún <COMMIT_LANG> sin reemplazar" "[$modo --lang $idioma R-6] no queda ningún <COMMIT_LANG> sin reemplazar"
-  grep -Eq "(description in|descripción en|descripcion en) $lengua" "$p/AGENTS.md"; tap_check $? "[<modo> --lang <idioma> R-6] AGENTS.md fija la descripción de los commits en <lengua>" "[$modo --lang $idioma R-6] AGENTS.md fija la descripción de los commits en $lengua"
-  if [ "$idioma" = en ]; then titulo='Structured validation of the red test'; else titulo='Validación estructurada del test en rojo'; fi
+  (cd "$p" && ./scripts/init-template.sh Demo main ${extra[@]+"${extra[@]}"} >/dev/null 2>&1); tap_check $? "[<modo> R-6] el init termina bien" "[$modo R-6] el init termina bien"
+  ! grep -rq '<COMMIT_LANG>' "$p" --exclude-dir=.git; tap_check $? "[<modo> R-6] no queda ningún <COMMIT_LANG> sin reemplazar" "[$modo R-6] no queda ningún <COMMIT_LANG> sin reemplazar"
+  grep -Eq "description in $lengua" "$p/AGENTS.md"; tap_check $? "[<modo> R-6] AGENTS.md fija la descripción de los commits en <lengua>" "[$modo R-6] AGENTS.md fija la descripción de los commits en $lengua"
+  titulo='Structured validation of the red test'
   k="$p/docs/decisions/kit/ADR-002-structured-red-validation.md"
   [ -f "$k" ] && grep -qF "$titulo" "$k" && ! ls "$p"/docs/decisions/kit/*.es.md >/dev/null 2>&1
-  tap_check $? "[<modo> --lang <idioma>] docs/decisions/kit/ADR-002 queda en el idioma de la instalación y sin .es.md" "[$modo --lang $idioma] docs/decisions/kit/ADR-002 queda en el idioma de la instalación y sin .es.md"
+  tap_check $? "[<modo>] docs/decisions/kit/ADR-002 queda en inglés y sin .es.md" "[$modo] docs/decisions/kit/ADR-002 queda en inglés y sin .es.md"
   if [ "$modo" = completo ]; then
-    grep -Eq "(is written in|se escribe en) $lengua" "$p/docs/github-naming-convention.md" && grep -Eq "(the description in|descripción en) $lengua" "$p/.claude/skills/git-workflow/SKILL.md"
-    tap_check $? "[<modo> --lang <idioma> R-6] la convención y la skill git-workflow dicen <lengua>" "[$modo --lang $idioma R-6] la convención y la skill git-workflow dicen $lengua"
+    grep -Eq "is written in $lengua" "$p/docs/github-naming-convention.md" && grep -Eq "the description in $lengua" "$p/.claude/skills/git-workflow/SKILL.md"
+    tap_check $? "[<modo> R-6] la convención y la skill git-workflow dicen <lengua>" "[$modo R-6] la convención y la skill git-workflow dicen $lengua"
   fi
   if [ "$modo" = completo ]; then
     # La línea que sigue al bloque DECIDED de la convención es en blanco (si no, la regla siguiente se vuelve parte de la cita).
-    n=$(grep -nE '(is written in|se escribe en) ' "$p/docs/github-naming-convention.md" | head -1 | cut -d: -f1)
-    if [ -n "$n" ] && [ -z "$(sed -n "$((n + 1))p" "$p/docs/github-naming-convention.md")" ]; then r=0; else r=1; fi; tap_check $r "[<modo> --lang <idioma> R-6] después del bloque DECIDED de la convención queda una línea en blanco" "[$modo --lang $idioma R-6] después del bloque DECIDED de la convención queda una línea en blanco"
+    n=$(grep -nE 'is written in ' "$p/docs/github-naming-convention.md" | head -1 | cut -d: -f1)
+    if [ -n "$n" ] && [ -z "$(sed -n "$((n + 1))p" "$p/docs/github-naming-convention.md")" ]; then r=0; else r=1; fi; tap_check $r "[<modo> R-6] después del bloque DECIDED de la convención queda una línea en blanco" "[$modo R-6] después del bloque DECIDED de la convención queda una línea en blanco"
   fi
-  ! grep -rq 'the template itself\|la plantilla misma' "$p/AGENTS.md" "$p/docs" "$p/.claude/skills" 2>/dev/null; tap_check $? "[<modo> --lang <idioma> R-6] el aviso del kit (descripciones en español en este repo) no llega al proyecto" "[$modo --lang $idioma R-6] el aviso del kit (descripciones en español en este repo) no llega al proyecto"
+  ! grep -rq 'the template itself\|la plantilla misma' "$p/AGENTS.md" "$p/docs" "$p/.claude/skills" 2>/dev/null; tap_check $? "[<modo> R-6] el aviso del kit (descripciones en español en este repo) no llega al proyecto" "[$modo R-6] el aviso del kit (descripciones en español en este repo) no llega al proyecto"
 done
-if grep -q '<COMMIT_LANG>' "$RAIZ/AGENTS.md" && grep -q '<COMMIT_LANG>' "$RAIZ/AGENTS.es.md" && grep -q '<COMMIT_LANG>' "$RAIZ/docs/github-naming-convention.md" && grep -q '<COMMIT_LANG>' "$RAIZ/.claude/skills/git-workflow/SKILL.md"; then r=0; else r=1; fi
-tap_check $r "la plantilla trae el marcador <COMMIT_LANG> donde se fija el idioma de los commits (AGENTS en/es, convención, git-workflow)"
+[ -z "$(cd "$RAIZ" && git grep -l '<COMMIT_LANG>' -- . ':!CHANGELOG.md' ':!docs/decisions/ADR-001-*' ':!scripts/test-*.sh' || :)" ]
+tap_check $? "456: no <COMMIT_LANG> marker is left in the kit (projects always write the descriptions in English)"
 if grep -q 'template:start' "$RAIZ/AGENTS.md" && grep -qi 'in Spanish' "$RAIZ/AGENTS.md" \
   && grep -qi 'in Spanish' "$RAIZ/docs/github-naming-convention.md" && grep -qi 'in Spanish' "$RAIZ/.claude/skills/git-workflow/SKILL.md"; then r=0; else r=1; fi
 tap_check $r "el kit dice, en un bloque template:, que sus commits van en español (AGENTS.md, convención y git-workflow: quien lea solo la skill o la convención también lo sabe)"
 
-# El proyecto instalado tiene un solo idioma: un docs/*.es.md propio no activa la paridad (interruptor parity).
+# Un docs/*.es.md propio del proyecto no es un error: solo el kit es de un idioma.
 p="$TMP/lang-propio"
 copiar "$p"
 (cd "$p" && ./scripts/init-template.sh Demo >/dev/null 2>&1 && git add -A && git commit -qm init)
-grep -q '"parity": false' "$p/docs/agents-map.json"; tap_check $? "[completo] el init deja parity apagado en el mapa del proyecto"
-! grep -q 'CLAUDE.md' <(python3 -c "import json; print(json.load(open('$p/docs/agents-map.json'))['parity_ignore'])"); tap_check $? "[completo] el init saca CLAUDE.md del parity_ignore del proyecto (es ruido de la plantilla)"
 tipos=$(python3 -c "import json,sys; print(' '.join(s['type'] for s in json.load(open(sys.argv[1]))['sensitive']))" "$p/docs/agents-map.json"); [[ " $tipos " == *" agents "* ]]; tap_check $? "188: [completo] el mapa instalado trae la categoría sensitive agents" "188: [completo] el mapa instalado trae la categoría sensitive agents (tipos: $tipos)"
 cubre=$(python3 -c "
 import json, sys
@@ -417,17 +342,6 @@ c=0; s=$(trap - ERR; cd "$p" && python3 scripts/agents/check-docs.py 2>&1) || c=
 printf '# Guía\n' >"$p/docs/manual.es.md"
 c=0; s=$(trap - ERR; cd "$p" && python3 scripts/agents/check-docs.py 2>&1) || c=$?; tap_status "$c" 1; tap_no_traceback "$s"
 [ -f "$p/docs/manual.es.md" ] && ! grep -q 'manual' <<<"$s"; tap_check $? "[completo] un docs/manual.es.md propio no hace fallar el CI de docs del proyecto"
-# Un .yml del perfil chico gana a su hermano completo, cualquiera sea el archivo (no solo labels.yml).
-p="$TMP/yml-general"
-copiar "$p"
-echo "FULL-ES" >"$p/.github/foo.es.yml"; echo "FULL-EN" >"$p/.github/foo.yml"; echo "SMALL-EN" >"$p/profiles/small/.github/foo.yml"
-(cd "$p" && git add -A && git commit -qm foo && ./scripts/init-template.sh Demo main --small --lang es >/dev/null 2>&1)
-grep -qx SMALL-EN "$p/.github/foo.yml" && ! [ -e "$p/.github/foo.es.yml" ]; tap_check $? "[chico --lang es] un .yml del perfil gana a su hermano .es.yml completo (regla general, no solo labels.yml)"
-p="$TMP/lang-default"
-copiar "$p"; con_pares "$p"
-(cd "$p" && ./scripts/init-template.sh Demo >/dev/null 2>&1); tap_check $? "[sin --lang] el init termina bien"
-grep -qx SAMPLE-EN "$p/SAMPLE.md" && python3 -c "import json,sys; sys.exit(0 if json.load(open('$p/.agent-kit.json')).get('language') == 'en' else 1)"
-tap_check $? "[sin --lang] el idioma por defecto es en y queda registrado"
 for malo in "--lang fr" "--lang" "--lang="; do
   p="$TMP/lang-malo"; rm -rf "$p"; copiar "$p"
   c=0
@@ -438,18 +352,16 @@ for malo in "--lang fr" "--lang" "--lang="; do
 done
 
 # Los test-*.sh que deja el init pasan en el proyecto nuevo (los corre el CI), con cualquier rama base.
-# "completo main es": con --lang es el SKILL.md instalado ya es el español y no queda su hermano .es.md (#259).
-for combinacion in "completo main" "chico main" "completo develop" "chico develop" "completo main es"; do
-  read -r modo base idioma <<<"$combinacion"
-  p="$TMP/tests-$modo-$base${idioma:+-$idioma}"
+for combinacion in "completo main" "chico main" "completo develop" "chico develop"; do
+  read -r modo base <<<"$combinacion"
+  p="$TMP/tests-$modo-$base"
   copiar "$p"
   extra=(); [ "$modo" = chico ] && extra=(--small)
-  [ -n "$idioma" ] && extra+=(--lang "$idioma")
   (cd "$p" && ./scripts/init-template.sh Demo "$base" ${extra[@]+"${extra[@]}"} >/dev/null 2>&1 && git add -A && git commit -qm init)
   esperado="[main]"; [ "$base" = develop ] && esperado="[main, develop]"
   for w in docs labels; do
     grep -qxF "    branches: $esperado" "$p/.github/workflows/$w.yml" && ! grep -q 'for the template itself' "$p/.github/workflows/$w.yml"
-    tap_check $? "[<modo>, base <base>] <w>.yml corre en los pushes a <esperado>" "[$modo, base $base${idioma:+, --lang $idioma}] $w.yml corre en los pushes a $esperado"
+    tap_check $? "[<modo>, base <base>] <w>.yml corre en los pushes a <esperado>" "[$modo, base $base] $w.yml corre en los pushes a $esperado"
   done
   # Un test del proyecto instalado que falla o se cae corta la corrida: tap_run muestra el final de su salida
   # (las líneas FAIL) en el Bail out!, y una falla que no se repite (#77) se puede investigar con el log del CI.
@@ -457,7 +369,7 @@ for combinacion in "completo main" "chico main" "completo develop" "chico develo
   while read -r t; do
     tap_run salida 0 bash "$p/$t"
   done < <(cd "$p" && git ls-files '*test-*.sh')
-  tap_ok "[<modo>, base <base>] los test-*.sh del proyecto instalado pasan todos" "[$modo, base $base${idioma:+, --lang $idioma}] los test-*.sh del proyecto instalado pasan todos"
+  tap_ok "[<modo>, base <base>] los test-*.sh del proyecto instalado pasan todos" "[$modo, base $base] los test-*.sh del proyecto instalado pasan todos"
 done
 
 # check-docs.py falla si AGENTS.md dice que algo está ignorado y no lo está.
@@ -553,40 +465,35 @@ tap_check $? "--no-flow-line se acepta y no agrega el statusLine"
 
 # tiene <texto> <archivo>: falla (con 1) si el archivo no existe; un grep sobre un archivo que falta sería un crash (status 2), no un caso que falla.
 tiene() { [ -f "$2" ] && grep -qF -- "$1" "$2"; }
-# DDD mínimo (ADR-003, #216): glosario y mapa de contextos en todo proyecto nuevo, completo y chico, en los dos idiomas.
+# DDD mínimo (ADR-003, #216): glosario y mapa de contextos en todo proyecto nuevo, completo y chico.
 # Completo: docs/reference/{glossary,contexts}.md; chico: docs/{glossary,contexts}.md. Los dos enlazados desde sus índices.
-for combinacion in "completo en" "completo es" "chico en" "chico es"; do
-  read -r modo idioma <<<"$combinacion"
-  p="$TMP/ddd-$modo-$idioma"
+for modo in completo chico; do
+  p="$TMP/ddd-$modo"
   copiar "$p"
   extra=(); [ "$modo" = chico ] && extra=(--small)
-  (cd "$p" && ./scripts/init-template.sh Demo main --lang "$idioma" ${extra[@]+"${extra[@]}"} >/dev/null 2>&1); tap_check $? "[<modo> --lang <idioma> ddd] el init termina bien" "[$modo --lang $idioma ddd] el init termina bien"
+  (cd "$p" && ./scripts/init-template.sh Demo main ${extra[@]+"${extra[@]}"} >/dev/null 2>&1); tap_check $? "[<modo> ddd] el init termina bien" "[$modo ddd] el init termina bien"
   if [ "$modo" = completo ]; then d="$p/docs/reference"; ref=reference/; else d="$p/docs"; ref=""; fi
-  [ -f "$d/glossary.md" ] && [ -f "$d/contexts.md" ]; tap_check $? "[<modo> --lang <idioma> ddd] el proyecto trae el glosario y el mapa de contextos en su ruta" "[$modo --lang $idioma ddd] el proyecto trae el glosario y el mapa de contextos en su ruta"
-  tiene "(${ref}glossary.md)" "$p/docs/README.md"; tap_check $? "[<modo> --lang <idioma> ddd] docs/README.md enlaza el glosario" "[$modo --lang $idioma ddd] docs/README.md enlaza el glosario"
-  tiene "(${ref}contexts.md)" "$p/docs/README.md"; tap_check $? "[<modo> --lang <idioma> ddd] docs/README.md enlaza los contextos" "[$modo --lang $idioma ddd] docs/README.md enlaza los contextos"
-  tiene "(${ref}glossary.md)" "$p/docs/llms.txt"; tap_check $? "[<modo> --lang <idioma> ddd] docs/llms.txt enlaza el glosario" "[$modo --lang $idioma ddd] docs/llms.txt enlaza el glosario"
-  tiene "(${ref}contexts.md)" "$p/docs/llms.txt"; tap_check $? "[<modo> --lang <idioma> ddd] docs/llms.txt enlaza los contextos" "[$modo --lang $idioma ddd] docs/llms.txt enlaza los contextos"
-  if [ "$idioma" = en ]; then
-    gl_c='| Term | Definition | Name in the code'; gl_k='| Context |'; ct_c='| Context | Responsibility | Own terms | Depends on | Code paths |'; rel='## How they relate'
-  else
-    gl_c='| Término | Definición | Nombre en el código'; gl_k='| Contexto |'; ct_c='| Contexto | Responsabilidad | Términos propios | Depende de | Rutas de código |'; rel='## Cómo se relacionan'
-  fi
-  tiene "$gl_c" "$d/glossary.md"; tap_check $? "[<modo> --lang <idioma> ddd] el glosario es una tabla (término, definición, nombre en el código) en el idioma de la instalación" "[$modo --lang $idioma ddd] el glosario es una tabla (término, definición, nombre en el código) en el idioma de la instalación"
+  [ -f "$d/glossary.md" ] && [ -f "$d/contexts.md" ]; tap_check $? "[<modo> ddd] el proyecto trae el glosario y el mapa de contextos en su ruta" "[$modo ddd] el proyecto trae el glosario y el mapa de contextos en su ruta"
+  tiene "(${ref}glossary.md)" "$p/docs/README.md"; tap_check $? "[<modo> ddd] docs/README.md enlaza el glosario" "[$modo ddd] docs/README.md enlaza el glosario"
+  tiene "(${ref}contexts.md)" "$p/docs/README.md"; tap_check $? "[<modo> ddd] docs/README.md enlaza los contextos" "[$modo ddd] docs/README.md enlaza los contextos"
+  tiene "(${ref}glossary.md)" "$p/docs/llms.txt"; tap_check $? "[<modo> ddd] docs/llms.txt enlaza el glosario" "[$modo ddd] docs/llms.txt enlaza el glosario"
+  tiene "(${ref}contexts.md)" "$p/docs/llms.txt"; tap_check $? "[<modo> ddd] docs/llms.txt enlaza los contextos" "[$modo ddd] docs/llms.txt enlaza los contextos"
+  gl_c='| Term | Definition | Name in the code'; gl_k='| Context |'; ct_c='| Context | Responsibility | Own terms | Depends on | Code paths |'; rel='## How they relate'
+  tiene "$gl_c" "$d/glossary.md"; tap_check $? "[<modo> ddd] el glosario es una tabla (término, definición, nombre en el código) en inglés" "[$modo ddd] el glosario es una tabla (término, definición, nombre en el código) en inglés"
   if [ "$modo" = completo ]; then
-    tiene "$gl_c $gl_k" "$d/glossary.md"; tap_check $? "[completo --lang <idioma> ddd] el glosario completo tiene la columna de contexto en el idioma de la instalación" "[completo --lang $idioma ddd] el glosario completo tiene la columna de contexto en el idioma de la instalación"
-    tiene "ADR-003 D7" "$p/docs/llms.txt"; tap_check $? "[completo --lang <idioma> ddd] la regla de llms.txt exceptúa el glosario y los contextos (ADR-003 D7)" "[completo --lang $idioma ddd] la regla de llms.txt exceptúa el glosario y los contextos (ADR-003 D7)"
-    tiene "$rel" "$d/contexts.md"; tap_check $? "[completo --lang <idioma> ddd] contexts.md tiene la sección de cómo se relacionan los contextos" "[completo --lang $idioma ddd] contexts.md tiene la sección de cómo se relacionan los contextos"
-    tiene "(contexts.md)" "$d/README.md"; tap_check $? "[completo --lang <idioma> ddd] docs/reference/README.md enlaza los contextos" "[completo --lang $idioma ddd] docs/reference/README.md enlaza los contextos"
-    tiene "(glossary.md)" "$d/README.md"; tap_check $? "[completo --lang <idioma> ddd] docs/reference/README.md enlaza el glosario" "[completo --lang $idioma ddd] docs/reference/README.md enlaza el glosario"
-    tiene '"contexts": []' "$p/docs/agents-map.json"; tap_check $? "[completo --lang <idioma> ddd] el mapa trae la sección contexts vacía" "[completo --lang $idioma ddd] el mapa trae la sección contexts vacía"
-    k=$(mapa_lista "$p/docs/agents-map.json" required docs/reference/contexts.md); [ "$k" = True ]; tap_check $? "[completo --lang <idioma> ddd] el mapa pide contexts.md en required" "[completo --lang $idioma ddd] el mapa pide contexts.md en required"
-    k=$(mapa_lista "$p/docs/agents-map.json" review docs/reference/contexts.md); [ "$k" = True ]; tap_check $? "[completo --lang <idioma> ddd] el mapa pide revisar contexts.md cuando cambia el mapa" "[completo --lang $idioma ddd] el mapa pide revisar contexts.md cuando cambia el mapa"
-    k=$(mapa_lista "$p/docs/agents-map.json" required docs/reference/glossary.md); [ "$k" = True ]; tap_check $? "[completo --lang <idioma> ddd] el mapa pide el glosario en required" "[completo --lang $idioma ddd] el mapa pide el glosario en required"
-    tiene 'depends_on' "$p/docs/agents-map.json"; tap_check $? "[completo --lang <idioma> ddd] el _help del mapa explica la sección contexts (name, paths, depends_on)" "[completo --lang $idioma ddd] el _help del mapa explica la sección contexts (name, paths, depends_on)"
+    tiene "$gl_c $gl_k" "$d/glossary.md"; tap_check $? "[completo ddd] el glosario completo tiene la columna de contexto en inglés" "[completo ddd] el glosario completo tiene la columna de contexto en inglés"
+    tiene "ADR-003 D7" "$p/docs/llms.txt"; tap_check $? "[completo ddd] la regla de llms.txt exceptúa el glosario y los contextos (ADR-003 D7)" "[completo ddd] la regla de llms.txt exceptúa el glosario y los contextos (ADR-003 D7)"
+    tiene "$rel" "$d/contexts.md"; tap_check $? "[completo ddd] contexts.md tiene la sección de cómo se relacionan los contextos" "[completo ddd] contexts.md tiene la sección de cómo se relacionan los contextos"
+    tiene "(contexts.md)" "$d/README.md"; tap_check $? "[completo ddd] docs/reference/README.md enlaza los contextos" "[completo ddd] docs/reference/README.md enlaza los contextos"
+    tiene "(glossary.md)" "$d/README.md"; tap_check $? "[completo ddd] docs/reference/README.md enlaza el glosario" "[completo ddd] docs/reference/README.md enlaza el glosario"
+    tiene '"contexts": []' "$p/docs/agents-map.json"; tap_check $? "[completo ddd] el mapa trae la sección contexts vacía" "[completo ddd] el mapa trae la sección contexts vacía"
+    k=$(mapa_lista "$p/docs/agents-map.json" required docs/reference/contexts.md); [ "$k" = True ]; tap_check $? "[completo ddd] el mapa pide contexts.md en required" "[completo ddd] el mapa pide contexts.md en required"
+    k=$(mapa_lista "$p/docs/agents-map.json" review docs/reference/contexts.md); [ "$k" = True ]; tap_check $? "[completo ddd] el mapa pide revisar contexts.md cuando cambia el mapa" "[completo ddd] el mapa pide revisar contexts.md cuando cambia el mapa"
+    k=$(mapa_lista "$p/docs/agents-map.json" required docs/reference/glossary.md); [ "$k" = True ]; tap_check $? "[completo ddd] el mapa pide el glosario en required" "[completo ddd] el mapa pide el glosario en required"
+    tiene 'depends_on' "$p/docs/agents-map.json"; tap_check $? "[completo ddd] el _help del mapa explica la sección contexts (name, paths, depends_on)" "[completo ddd] el _help del mapa explica la sección contexts (name, paths, depends_on)"
   else
-    tiene "$ct_c" "$d/contexts.md"; tap_check $? "[chico --lang <idioma> ddd] contexts.md del chico es una tabla con la columna de rutas de código" "[chico --lang $idioma ddd] contexts.md del chico es una tabla con la columna de rutas de código"
-    k=$(claves_mapa "$p/docs/agents-map.json"); [ "$k" = "['red']" ]; tap_check $? "[chico --lang <idioma> ddd] el mapa del chico sigue con solo la sección red" "[chico --lang $idioma ddd] el mapa del chico sigue con solo la sección red"
+    tiene "$ct_c" "$d/contexts.md"; tap_check $? "[chico ddd] contexts.md del chico es una tabla con la columna de rutas de código" "[chico ddd] contexts.md del chico es una tabla con la columna de rutas de código"
+    k=$(claves_mapa "$p/docs/agents-map.json"); [ "$k" = "['red']" ]; tap_check $? "[chico ddd] el mapa del chico sigue con solo la sección red" "[chico ddd] el mapa del chico sigue con solo la sección red"
   fi
 done
 

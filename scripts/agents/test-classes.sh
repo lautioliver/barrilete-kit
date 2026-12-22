@@ -13,8 +13,7 @@ tap_begin "$0"
 tap_at_exit "rm -rf \"\$TMP\""
 
 CLASES="$RAIZ/docs/agents/classes.yml"
-SKILL_EN="$RAIZ/.claude/skills/review-pr/SKILL.md"
-SKILL_ES="$RAIZ/.claude/skills/review-pr/SKILL.es.md"
+SKILL="$RAIZ/.claude/skills/review-pr/SKILL.md"
 
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=t@t
 
@@ -45,7 +44,7 @@ MUT='
 import os, re, sys
 name = sys.argv[1]
 YML = "docs/agents/classes.yml"
-SK = [".claude/skills/review-pr/SKILL.md", ".claude/skills/review-pr/SKILL.es.md"]
+SK = [".claude/skills/review-pr/SKILL.md"]
 def edit(path, fn):
     if os.path.exists(path):
         t = open(path, encoding="utf-8").read(); open(path, "w", encoding="utf-8").write(fn(t))
@@ -175,51 +174,24 @@ mutar() {
 }
 
 
-# El idioma de un review-pr/SKILL*.md. Con `init --lang es` el SKILL.md instalado es el texto en español y no queda SKILL.es.md.
-# Se decide por el encabezado de la sección de hallazgos, que el texto no cita en otro idioma.
-idioma_de() { if grep -q '^## 4\. Hallazgos$' "$1"; then echo es; else echo en; fi; }
-INST="$TMP/instalado-es"
-mkdir -p "$INST"
-if [ -f "$SKILL_ES" ]; then cp "$SKILL_ES" "$INST/SKILL.md"; fi
-
 # 1. classes.yml existe y trae las clases que hoy adivina bk learn, cada una con descripción.
 total=$(awk '/^- id: / {n++} END {print n+0}' "$CLASES" 2>/dev/null)
 n=$(awk '/^  description: ./ {n++} END {print n+0}' "$CLASES" 2>/dev/null)
 grep -q '^- id: stale-docs$' "$CLASES" 2>/dev/null; tap_check $? "classes.yml: trae la clase stale-docs que usa el ejemplo de review-pr"
-[ "$total" != 0 ]; tap_check $? "classes.yml: existe y lista al menos una clase"
-[ "$n" = "$total" ]; tap_check $? "classes.yml: cada clase tiene una descripción"
+r=0; [ "$total" != 0 ] || r=1; tap_check "$r" "classes.yml: existe y lista al menos una clase"
+r=0; [ "$n" = "$total" ] || r=1; tap_check "$r" "classes.yml: cada clase tiene una descripción"
 
-# 2. review-pr (en y es) fija el formato de cada hallazgo: la clase al principio, una sola, y [other] si no encaja.
-for f in "$SKILL_EN" "$SKILL_ES" "$INST/SKILL.md"; do
-  if [ ! -f "$f" ]; then  # a project installed in a single language has no .es.md siblings (the copy below exists only if there is a SKILL.es.md)
-    if [ "$f" = "$INST/SKILL.md" ]; then continue; fi
-    tap_skip "review-pr: versión que no existe en este proyecto" "no existe $f"
-    continue
-  fi
-  lang=$(idioma_de "$f")
-  etiqueta=$lang; if [ "$f" = "$INST/SKILL.md" ]; then etiqueta="$lang, instalado con --lang es"; fi
-  grep -q '\[stale-docs\]' "$f" 2>/dev/null; tap_check $? "review-pr: el ejemplo de hallazgo lleva la clase [stale-docs]" "review-pr ($etiqueta): el ejemplo de hallazgo lleva la clase [stale-docs]"
-  grep -q 'docs/agents/classes.yml' "$f" 2>/dev/null; tap_check $? "review-pr: remite a docs/agents/classes.yml" "review-pr ($etiqueta): remite a docs/agents/classes.yml"
-  grep -q '\[other\]' "$f" 2>/dev/null; tap_check $? "review-pr: usa [other] si ninguna clase encaja" "review-pr ($etiqueta): usa [other] si ninguna clase encaja"
-  n=$(awk '/\*\*(file|archivo):(line|línea)\*\*/ {n++} END {print n+0}' "$f" 2>/dev/null)
-  [ "$n" = 0 ]; tap_check $? "review-pr: el hallazgo no se describe con **file:line** en negrita" "review-pr ($etiqueta): el hallazgo no se describe con **file:line** en negrita"
-  grep -q '`\[stale-docs\] file:line: …`' "$f" 2>/dev/null; tap_check $? "review-pr: el ejemplo usa file:line como el formato" "review-pr ($etiqueta): el ejemplo usa file:line como el formato"
-  grep -q '`\[pr-metadata\] PR: …`' "$f" 2>/dev/null; tap_check $? "review-pr: dice qué ubicación poner si el hallazgo no tiene archivo" "review-pr ($etiqueta): dice qué ubicación poner si el hallazgo no tiene archivo"
-  if [ "$lang" = en ]; then
-    grep -q '`\[class\] file:line: …`' "$f" 2>/dev/null; tap_check $? "review-pr: fija el formato [clase] file:line: …" "review-pr ($etiqueta): fija el formato [class] file:line: …"
-    grep -q 'one class per finding' "$f" 2>/dev/null; tap_check $? "review-pr: una sola clase por hallazgo" "review-pr ($etiqueta): una sola clase por hallazgo"
-  else
-    grep -q '`\[clase\] file:line: …`' "$f" 2>/dev/null; tap_check $? "review-pr: fija el formato [clase] file:line: …" "review-pr ($etiqueta): fija el formato [clase] file:line: …"
-    grep -q 'una sola clase por hallazgo' "$f" 2>/dev/null; tap_check $? "review-pr: una sola clase por hallazgo" "review-pr ($etiqueta): una sola clase por hallazgo"
-  fi
-done
-
-# Un proyecto instalado con --lang es: SKILL.md ya es el español y se reconoce por su contenido, no por su nombre.
-if [ -f "$INST/SKILL.md" ]; then
-  [ "$(idioma_de "$INST/SKILL.md")" = es ]; tap_check $? "review-pr: un SKILL.md en español (instalado con --lang es) se reconoce por su contenido"
-else
-  tap_skip "review-pr: un SKILL.md en español (instalado con --lang es) se reconoce por su contenido" "no hay $SKILL_ES"
-fi
+# 2. review-pr fija el formato de cada hallazgo: la clase al principio, una sola, y [other] si no encaja.
+f=$SKILL
+grep -q '\[stale-docs\]' "$f" 2>/dev/null; tap_check $? "review-pr: el ejemplo de hallazgo lleva la clase [stale-docs]" "review-pr: el ejemplo de hallazgo lleva la clase [stale-docs]"
+grep -q 'docs/agents/classes.yml' "$f" 2>/dev/null; tap_check $? "review-pr: remite a docs/agents/classes.yml" "review-pr: remite a docs/agents/classes.yml"
+grep -q '\[other\]' "$f" 2>/dev/null; tap_check $? "review-pr: usa [other] si ninguna clase encaja" "review-pr: usa [other] si ninguna clase encaja"
+n=$(awk '/\*\*(file|archivo):(line|línea)\*\*/ {n++} END {print n+0}' "$f" 2>/dev/null)
+[ "$n" = 0 ]; tap_check $? "review-pr: el hallazgo no se describe con **file:line** en negrita" "review-pr: el hallazgo no se describe con **file:line** en negrita"
+grep -q '`\[stale-docs\] file:line: …`' "$f" 2>/dev/null; tap_check $? "review-pr: el ejemplo usa file:line como el formato" "review-pr: el ejemplo usa file:line como el formato"
+grep -q '`\[pr-metadata\] PR: …`' "$f" 2>/dev/null; tap_check $? "review-pr: dice qué ubicación poner si el hallazgo no tiene archivo" "review-pr: dice qué ubicación poner si el hallazgo no tiene archivo"
+grep -q '`\[class\] file:line: …`' "$f" 2>/dev/null; tap_check $? "review-pr: fija el formato [clase] file:line: …" "review-pr: fija el formato [class] file:line: …"
+grep -q 'one class per finding' "$f" 2>/dev/null; tap_check $? "review-pr: una sola clase por hallazgo" "review-pr: una sola clase por hallazgo"
 
 # Hay errores nuevos: check-docs salió con 1 y tiene una línea de error (las "- " bajo "Docs with N problem(s):") que el repo tal cual no
 # tenía. Un aviso ("Warning: ...") no es un error: en un proyecto nuevo, que ya sale con 1 por los TODO del mapa, un error de clase

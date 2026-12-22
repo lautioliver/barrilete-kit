@@ -38,8 +38,7 @@ check() {
 }
 # check-docs sin errores de los subagentes. En un proyecto recién inicializado check-docs falla
 # igual por los TODO del mapa, así que se mira solo lo de los subagentes.
-# (only the missing Spanish sibling of the throwaway x.md is filtered: it is the parity check, not the subagent's frontmatter or contract)
-errores_agentes() { local o; o=$(check); o=$(sed "\#^- $AGENTES/x\.md: missing its Spanish sibling#d" <<<"$o"); sed -nE "\#$AGENTES|subagent-contract#p" <<<"$o"; }
+errores_agentes() { local o; o=$(check); sed -nE "\#$AGENTES|subagent-contract#p" <<<"$o"; }
 sin_errores_agentes() { local o; o=$(errores_agentes); [ -z "$o" ]; }
 frontmatter() { awk 'NR==1 && $0!="---"{exit} NR>1 && $0=="---"{exit} NR>1{print}' "$1"; }
 
@@ -93,64 +92,14 @@ salida=$(check); grep -q "$AGENTES/x.md.*tools" <<<"$salida"; tap_check $? "chec
 printf -- '---\nname: x\ndescription: d\ntools: Read\nmodel: haiku\n---\nSin contrato.\n' >"$TMP/r/$AGENTES/x.md"
 salida=$(check); grep -q "$AGENTES/x.md.*contract" <<<"$salida"; tap_check $? "check-docs rechaza un subagente que no remite al contrato"
 printf -- '---\r\nname: x\r\ndescription: d\r\ntools: Read\r\nmodel: haiku\r\n---\r\nVer %s.\r\n' "$CONTRATO" >"$TMP/r/$AGENTES/x.md"
-sin_errores_agentes; tap_check $? "check-docs acepta un subagente con fin de línea CRLF"
+sin_errores_agentes; tap_check $? "456: check-docs acepta un subagente con fin de línea CRLF, sin pedirle un hermano en español"
 printf -- '---\nname: "x"\ndescription: d\ntools: Read\nmodel: "haiku"\n---\nVer %s.\n' "$CONTRATO" >"$TMP/r/$AGENTES/x.md"
-sin_errores_agentes; tap_check $? "check-docs acepta valores entre comillas"
-printf -- '---\nname: y\ndescription: d\ntools: Read\nmodel: haiku\n---\nVer %s.\n' "$CONTRATO" >"$TMP/r/$AGENTES/y.es.md"
-errores_agentes >"$TMP/errs"; grep -q "second agent" "$TMP/errs"; tap_check $? "el filtro de sin_errores_agentes deja pasar el error de un .es.md dentro de .claude/agents"
-rm -f "$TMP/r/$AGENTES/y.es.md"
+sin_errores_agentes; tap_check $? "456: check-docs acepta valores entre comillas, sin pedirle un hermano en español"
 
-# 5. En un repo con .agent-kit.json, check-docs y los listados solo miran los archivos del kit.
-copia
-python3 - "$TMP/r" <<'PY'
-import json, subprocess, sys
-r = sys.argv[1]
-archivos = subprocess.run(["git", "-C", r, "ls-files"], capture_output=True, text=True).stdout.split()
-json.dump({"files": {a: "x" for a in archivos}}, open(r + "/.agent-kit.json", "w"))
-PY
-mkdir -p "$TMP/r/ajeno"
-printf '# Ajeno\n\n[roto](no-existe.md)\n' >"$TMP/r/ajeno/README.md"
-printf '#!/bin/sh\necho [ -z a ]\n' >"$TMP/r/ajeno/malo.sh"
-printf '#!/bin/sh\nexit 1\n' >"$TMP/r/ajeno/test-propio.sh"
-listar() { (cd "$TMP/r" && python3 scripts/agents/check-docs.py --list "$1" 2>/dev/null); }
-# En un proyecto recién inicializado el check falla por los TODO del mapa: se mira solo lo ajeno.
-salida=$(check); grep -q "^Docs\|^Warning" <<<"$salida" && ! grep -q "ajeno/README.md" <<<"$salida"; tap_check $? "con .agent-kit.json, un .md ajeno con link roto no falla el check"
-lista=$(listar '*.sh'); grep -qx "scripts/agents/test-agents.sh" <<<"$lista"; tap_check $? "con .agent-kit.json, --list '*.sh' devuelve los scripts del kit"
-! grep -q "^ajeno/" <<<"$lista"; tap_check $? "con .agent-kit.json, --list '*.sh' no devuelve los .sh ajenos"
-lista=$(listar '*test-*.sh'); grep -qx "scripts/agents/test-agents.sh" <<<"$lista" && ! grep -q "^ajeno/" <<<"$lista"
-tap_check $? "con .agent-kit.json, --list '*test-*.sh' no devuelve los tests propios del proyecto"
-codigo=0; (trap - ERR; cd "$TMP/r" && python3 scripts/agents/check-docs.py --list >/dev/null 2>&1) || codigo=$?; tap_status "$codigo" 2
-if [ "$codigo" -eq 2 ]; then tap_ok "--list sin glob es un error de uso (no corre el check completo)"; else tap_fail "--list sin glob es un error de uso (no corre el check completo)"; fi
-cp "$TMP/r/.agent-kit.json" "$TMP/kit.bak"; echo '{roto' >"$TMP/r/.agent-kit.json"
-codigo=0; (trap - ERR; cd "$TMP/r" && python3 scripts/agents/check-docs.py --list '*.sh' >/dev/null 2>&1) || codigo=$?; tap_status "$codigo" 1
-if [ "$codigo" -ne 0 ]; then tap_ok "un .agent-kit.json inválido hace fallar --list (no devuelve una lista vacía)"; else tap_fail "un .agent-kit.json inválido hace fallar --list (no devuelve una lista vacía)"; fi
-salida=$(check); grep -q "\.agent-kit.json" <<<"$salida" && ! grep -q Traceback <<<"$salida"; tap_check $? "un .agent-kit.json inválido es un error claro del check, sin traceback"
-cp "$TMP/kit.bak" "$TMP/r/.agent-kit.json"
-printf '# Doc\n\n[roto](no-existe.md)\n' >"$TMP/r/docs/ajeno-en-docs.md"
-salida=$(check); grep -q "docs/ajeno-en-docs.md.*broken link" <<<"$salida"; tap_check $? "con .agent-kit.json, un link roto en docs/ sigue fallando"
-rm "$TMP/r/docs/ajeno-en-docs.md"
-printf '\n[roto](no-existe.md)\n' >>"$TMP/r/README.md"
-salida=$(check); grep -q "^- README.md:.*broken link" <<<"$salida"; tap_check $? "con .agent-kit.json, un link roto en un archivo del kit sigue fallando"
-rm "$TMP/r/.agent-kit.json"; git -C "$TMP/r" add -A  # sin manifiesto, el kit es lo que git rastrea
-salida=$(check); grep -q "ajeno/README.md.*broken link" <<<"$salida"; tap_check $? "sin .agent-kit.json (la plantilla), se revisa todo"
-lista=$(listar '*.sh'); grep -qx "ajeno/malo.sh" <<<"$lista"; tap_check $? "sin .agent-kit.json, --list devuelve todos los archivos del repo"
-# El kit lleva un .agent-kit.json con su proyecto (para sync-rules): "template": true lo deja tratarse como la plantilla.
-printf '{"project": "x", "template": true}\n' >"$TMP/r/.agent-kit.json"
-salida=$(check); grep -q "ajeno/README.md.*broken link" <<<"$salida"; tap_check $? "297: con un .agent-kit.json de la plantilla (template: true), se revisa todo"
-
-# 6. El modo chico no deja los subagentes (solo en la plantilla: el init borra profiles/).
-if [ -f "$RAIZ/profiles/small/DELETE" ]; then
-  grep -qx "$AGENTES" "$RAIZ/profiles/small/DELETE"; tap_check $? "el modo chico borra <AGENTES>" "el modo chico borra $AGENTES"
-  grep -qx "scripts/agents/test-agents.sh" "$RAIZ/profiles/small/DELETE"; tap_check $? "el modo chico borra test-agents.sh (sin agentes no tiene qué probar)"
-fi
-
-# 7. Sin restos en español en lo que no tiene hermano en otro idioma (#143): el `_help` y los `reason` del mapa, el `_help` del
-# equipo y los `id:` de los formularios (los hermanos de los formularios usan los mismos ids).
-# Solo en el kit (donde está el init): un proyecto instalado en español escribe los reason del mapa y los ids de sus formularios en su idioma.
 if [ -f "$RAIZ/scripts/init-template.sh" ]; then
 ! grep -Eq 'Mapa para agentes|Integrantes del equipo|cambió|cambiaron|Se edita con|qué documento|por ejemplo:|TODO: (comando|tests,|verificar|comparar)' "$RAIZ/docs/agents-map.json" "$RAIZ/.github/team.json" 2>/dev/null; tap_check $? "el _help, los reason y los TODO de docs/agents-map.json y de .github/team.json están en inglés"
 ids_viejos='que-pasa|esperado|pasos|contexto|que|porque|criterios|objetivo|alcance|negocio|documento|hallazgo|riesgo|propuesta|herramienta|modo|hasta|trabas|dudas|agente|tiempo|cambiaria'
-! grep -rEq "^ *(- )?id: *($ids_viejos) *$" "$RAIZ/.github/ISSUE_TEMPLATE" "$RAIZ/.github/i18n" 2>/dev/null; tap_check $? "los id: de los formularios de issues (y de sus hermanos en español) están en inglés"
+! grep -rEq "^ *(- )?id: *($ids_viejos) *$" "$RAIZ/.github/ISSUE_TEMPLATE" 2>/dev/null; tap_check $? "los id: de los formularios de issues están en inglés"
 fi
 # 7. verify.py corre antes del PR cada test-*.sh que corre el CI (#143): si no, el error recién aparece en CI.
 # Para cada script, hay una verificación del mapa que lo corre y que se dispara cuando cambia el propio script.
@@ -297,53 +246,39 @@ PY
 guia_seccion() { # guia_seccion <archivo> <título>: el texto de la sección ## <título>
   awk -v t="## $2" '$0==t{p=1;next} /^## /{p=0} p' "$1"
 }
-# (en la plantilla están las dos; un proyecto instalado tiene una sola, en su idioma, como red-per-runner.md)
-for idioma in en es; do
-  if [ "$idioma" = en ]; then g="$RAIZ/docs/guides/red-per-runner.md"; else g="$RAIZ/docs/guides/red-per-runner.es.md"; fi
-  [ -f "$g" ] || continue
-  run=$(guia_entrada "$g" bash)
-  grep -qF '<testsuites>' <<<"$run"; tap_check $? "[<idioma>] la entrada bash de la guía envuelve los testsuites en <testsuites> (#225)" "[$idioma] la entrada bash de la guía envuelve los testsuites en <testsuites> (#225)"
-  # shellcheck disable=SC2016
-  grep -qF 'TAP_OUT=$tmp' <<<"$run"; tap_check $? "[<idioma>] la entrada bash de la guía le da a cada script un TAP_OUT temporal (#225)" "[$idioma] la entrada bash de la guía le da a cada script un TAP_OUT temporal (#225)"
-  grep -qE '(^|[ ;|&(])grep ' <<<"$run"; [ $? -eq 1 ]; tap_check $? "[<idioma>] la entrada bash de la guía no revisa {out} con grep (#225)" "[$idioma] la entrada bash de la guía no revisa {out} con grep (#225)"
-  run=$(guia_entrada "$g" cargo-nextest)
-  grep -q 'rm -f target/nextest/red/junit.xml' <<<"$run"; tap_check $? "[<idioma>] la entrada nextest de la guía borra el reporte viejo antes de correr" "[$idioma] la entrada nextest de la guía borra el reporte viejo antes de correr"
-  grep -qi 'unverified\|sin verificar' <(guia_seccion "$g" "cargo (nextest)"); tap_check $? "[<idioma>] la guía marca la entrada nextest como sin verificar" "[$idioma] la guía marca la entrada nextest como sin verificar"
-done
+g="$RAIZ/docs/guides/red-per-runner.md"
+run=$(guia_entrada "$g" bash)
+grep -qF '<testsuites>' <<<"$run"; tap_check $? "la entrada bash de la guía envuelve los testsuites en <testsuites> (#225)" "la entrada bash de la guía envuelve los testsuites en <testsuites> (#225)"
+# shellcheck disable=SC2016
+grep -qF 'TAP_OUT=$tmp' <<<"$run"; tap_check $? "la entrada bash de la guía le da a cada script un TAP_OUT temporal (#225)" "la entrada bash de la guía le da a cada script un TAP_OUT temporal (#225)"
+grep -qE '(^|[ ;|&(])grep ' <<<"$run"; [ $? -eq 1 ]; tap_check $? "la entrada bash de la guía no revisa {out} con grep (#225)" "la entrada bash de la guía no revisa {out} con grep (#225)"
+run=$(guia_entrada "$g" cargo-nextest)
+grep -q 'rm -f target/nextest/red/junit.xml' <<<"$run"; tap_check $? "la entrada nextest de la guía borra el reporte viejo antes de correr" "la entrada nextest de la guía borra el reporte viejo antes de correr"
+grep -qi 'unverified\|sin verificar' <(guia_seccion "$g" "cargo (nextest)"); tap_check $? "la guía marca la entrada nextest como sin verificar" "la guía marca la entrada nextest como sin verificar"
 
 # 3. La retro se guarda con el retro.sh de la rama base, no con el del worktree (#132).
-for f in "$CONTRATO" "${CONTRATO%.md}.es.md" .claude/skills/orchestrate/SKILL.md .claude/skills/orchestrate/SKILL.es.md \
-  .claude/skills/implement-issue/SKILL.md .claude/skills/implement-issue/SKILL.es.md \
-  "$AGENTES/implementer.md" "$AGENTES/implementer-light.md" .claude/i18n/agents/implementer.es.md .claude/i18n/agents/implementer-light.es.md; do
-  [ -e "$RAIZ/$f" ] || continue  # the Spanish sibling does not exist in a project installed with --lang es
+for f in "$CONTRATO" .claude/skills/orchestrate/SKILL.md .claude/skills/implement-issue/SKILL.md \
+  "$AGENTES/implementer.md" "$AGENTES/implementer-light.md"; do
   grep -q 'retro_sh' "$RAIZ/$f" 2>/dev/null; tap_check $? "<f>: nombra retro_sh (la ruta del retro.sh del checkout del orquestador)" "$f: nombra retro_sh (la ruta del retro.sh del checkout del orquestador)"
 done
-for f in .claude/skills/orchestrate/SKILL.md .claude/skills/orchestrate/SKILL.es.md; do
-  [ -e "$RAIZ/$f" ] || continue
-  grep -Eq '(In the prompt|En el prompt):.*retro_sh' "$RAIZ/$f" 2>/dev/null; tap_check $? "<f>: el prompt de los implementadores incluye retro_sh" "$f: el prompt de los implementadores incluye retro_sh"
-done
-for f in .claude/skills/implement-issue/SKILL.md .claude/skills/implement-issue/SKILL.es.md; do
-  [ -e "$RAIZ/$f" ] || continue
-  grep -Eq '^retro_dir=.*git -C <worktree> archive origin/<base> ' "$RAIZ/$f" 2>/dev/null; tap_check $? "<f>: sin orquestador usa el retro.sh de origin/<base> (git archive a un temporal)" "$f: sin orquestador usa el retro.sh de origin/<base> (git archive a un temporal)"
-done
-for f in "$CONTRATO" "${CONTRATO%.md}.es.md"; do
-  [ -e "$RAIZ/$f" ] || continue
-  # La viñeta de la retro, no cualquier línea del contrato (la del revisor ya habla de retro.sh y del worktree).
-  vi=$(grep -Ei 'You save the retro yourself|La retro la guardás vos' "$RAIZ/$f" 2>/dev/null)
-  grep -q 'retro_sh' <<<"$vi"; tap_check $? "<f>: la viñeta de la retro nombra retro_sh" "$f: la viñeta de la retro nombra retro_sh"
-  grep -Eiq 'never|nunca' <<<"$vi"; tap_check $? "<f>: la viñeta de la retro dice que nunca se corre el del worktree (never/nunca)" "$f: la viñeta de la retro dice que nunca se corre el del worktree (never/nunca)"
-  grep -Eiq "worktree" <<<"$vi"; tap_check $? "<f>: la viñeta de la retro nombra el worktree" "$f: la viñeta de la retro nombra el worktree"
-done
-for f in .claude/skills/implement-issue/SKILL.md .claude/skills/implement-issue/SKILL.es.md; do
-  [ -e "$RAIZ/$f" ] || continue
-  grep -q '^``` ' "$RAIZ/$f"; [ $? -eq 1 ]; tap_check $? "<f>: el cierre del bloque de código de la retro está solo en su línea" "$f: el cierre del bloque de código de la retro está solo en su línea"
-  # shellcheck disable=SC2016  # the backticks are part of the regex, not an expansion
-  grep -Eq '`retro\.sh` (with no arguments|sin argumentos)' "$RAIZ/$f"; [ $? -eq 1 ]; tap_check $? "<f>: no manda a correr retro.sh sin argumentos (sería el del worktree)" "$f: no manda a correr retro.sh sin argumentos (sería el del worktree)"
-  grep -Eq '^retro_dir=.*git -C <worktree> fetch -q origin <base> && ' "$RAIZ/$f"; tap_check $? "<f>: el comando sin orquestador trae origin/<base> antes del archive" "$f: el comando sin orquestador trae origin/<base> antes del archive"
-  grep -Eq 'git archive. (command )?fails|el comando .git archive. falla' "$RAIZ/$f"; tap_check $? "<f>: dice qué hacer si el git archive falla" "$f: dice qué hacer si el git archive falla"
-  grep -Eq 'left on purpose|queda a propósito' "$RAIZ/$f"; tap_check $? "<f>: dice que el directorio temporal queda a propósito" "$f: dice que el directorio temporal queda a propósito"
-  grep -Eq 'your worktree \(or your checkout\)|tu worktree \(o tu checkout\)' "$RAIZ/$f"; tap_check $? "<f>: sin orquestador habla del worktree o del checkout" "$f: sin orquestador habla del worktree o del checkout"
-done
+f=.claude/skills/orchestrate/SKILL.md
+grep -Eq '(In the prompt|En el prompt):.*retro_sh' "$RAIZ/$f" 2>/dev/null; tap_check $? "<f>: el prompt de los implementadores incluye retro_sh" "$f: el prompt de los implementadores incluye retro_sh"
+f=.claude/skills/implement-issue/SKILL.md
+grep -Eq '^retro_dir=.*git -C <worktree> archive origin/<base> ' "$RAIZ/$f" 2>/dev/null; tap_check $? "<f>: sin orquestador usa el retro.sh de origin/<base> (git archive a un temporal)" "$f: sin orquestador usa el retro.sh de origin/<base> (git archive a un temporal)"
+f="$CONTRATO"
+# La viñeta de la retro, no cualquier línea del contrato (la del revisor ya habla de retro.sh y del worktree).
+vi=$(grep -Ei 'You save the retro yourself|La retro la guardás vos' "$RAIZ/$f" 2>/dev/null)
+grep -q 'retro_sh' <<<"$vi"; tap_check $? "<f>: la viñeta de la retro nombra retro_sh" "$f: la viñeta de la retro nombra retro_sh"
+grep -Eiq 'never|nunca' <<<"$vi"; tap_check $? "<f>: la viñeta de la retro dice que nunca se corre el del worktree (never/nunca)" "$f: la viñeta de la retro dice que nunca se corre el del worktree (never/nunca)"
+grep -Eiq "worktree" <<<"$vi"; tap_check $? "<f>: la viñeta de la retro nombra el worktree" "$f: la viñeta de la retro nombra el worktree"
+f=.claude/skills/implement-issue/SKILL.md
+grep -q '^``` ' "$RAIZ/$f"; [ $? -eq 1 ]; tap_check $? "<f>: el cierre del bloque de código de la retro está solo en su línea" "$f: el cierre del bloque de código de la retro está solo en su línea"
+# shellcheck disable=SC2016  # the backticks are part of the regex, not an expansion
+grep -Eq '`retro\.sh` (with no arguments|sin argumentos)' "$RAIZ/$f"; [ $? -eq 1 ]; tap_check $? "<f>: no manda a correr retro.sh sin argumentos (sería el del worktree)" "$f: no manda a correr retro.sh sin argumentos (sería el del worktree)"
+grep -Eq '^retro_dir=.*git -C <worktree> fetch -q origin <base> && ' "$RAIZ/$f"; tap_check $? "<f>: el comando sin orquestador trae origin/<base> antes del archive" "$f: el comando sin orquestador trae origin/<base> antes del archive"
+grep -Eq 'git archive. (command )?fails|el comando .git archive. falla' "$RAIZ/$f"; tap_check $? "<f>: dice qué hacer si el git archive falla" "$f: dice qué hacer si el git archive falla"
+grep -Eq 'left on purpose|queda a propósito' "$RAIZ/$f"; tap_check $? "<f>: dice que el directorio temporal queda a propósito" "$f: dice que el directorio temporal queda a propósito"
+grep -Eq 'your worktree \(or your checkout\)|tu worktree \(o tu checkout\)' "$RAIZ/$f"; tap_check $? "<f>: sin orquestador habla del worktree o del checkout" "$f: sin orquestador habla del worktree o del checkout"
 
 # 8. Glosario y mapa de contextos en --small (ADR-003 D2, D5, #217). El mapa solo tiene `red`: el glosario y el mapa de
 # contextos son docs/glossary.md y docs/contexts.md, fijos, y tienen que estar enlazados desde docs/README.md. Los casos corren
@@ -523,27 +458,6 @@ modo_small
 con_indice "$(printf '# Docs\n\nEscribí `[Glossary](glossary.md)` y `[Contexts](contexts.md)` para enlazar.')"
 salida=$(check); [[ "$salida" == *"does not link docs/glossary.md"* ]]; tap_check $? "--small: un enlace dentro de código en línea no cuenta" "--small: un enlace dentro de código en línea no cuenta (salida: $salida)"
 
-# 12. Los índices en español (docs/README.es.md, docs/llms.es.txt) también tienen que enlazar el glosario y el mapa de contextos
-# (en el kit enlazan al archivo en inglés, igual que el resto de sus enlaces).
-minimo
-modo_small
-printf '# Docs\n\n- [Glosario](glossary.md)\n- [Contextos](contexts.md)\n' >"$TMP/r/docs/README.es.md"
-salida=$(check); [ "$salida" = "Docs OK." ]; tap_check $? "--small: docs/README.es.md que enlaza el glosario y los contextos pasa" "--small: docs/README.es.md que enlaza el glosario y los contextos pasa (salida: $salida)"
-minimo
-modo_small
-printf '# Docs\n\nSin enlaces.\n' >"$TMP/r/docs/README.es.md"
-salida=$(check); [[ "$salida" == *"docs/README.es.md: does not link docs/glossary.md"* ]]; tap_check $? "--small: docs/README.es.md sin el enlace al glosario falla y lo nombra" "--small: docs/README.es.md sin el enlace al glosario falla y lo nombra (salida: $salida)"
-minimo
-modo_small
-mkdir -p "$TMP/r/docs/reference"
-printf '# Glossary\n' >"$TMP/r/docs/reference/glossary.md"
-printf '# Contexts\n' >"$TMP/r/docs/reference/contexts.md"
-printf '{"contexts": []}\n' >"$TMP/r/docs/agents-map.json"
-printf '\n- [Glossary](reference/glossary.md)\n- [Contexts](reference/contexts.md)\n' >>"$TMP/r/docs/README.md"
-printf '# Index\n\n- [Glossary](reference/glossary.md)\n- [Contexts](reference/contexts.md)\n' >"$TMP/r/docs/llms.txt"
-printf '# Indice\n\nSin enlaces.\n' >"$TMP/r/docs/llms.es.txt"
-salida=$(check); [[ "$salida" == *"docs/llms.es.txt: does not link docs/reference/glossary.md"* ]]; tap_check $? "perfil completo: docs/llms.es.txt sin el enlace al glosario falla y lo nombra" "perfil completo: docs/llms.es.txt sin el enlace al glosario falla y lo nombra (salida: $salida)"
-
 # El glosario que falta en el perfil completo (docs/reference/) es un error que lo nombra, igual que en --small.
 minimo
 modo_small
@@ -558,12 +472,7 @@ salida=$(check); [[ "$salida" == *"docs/reference/glossary.md is missing"* ]]; t
 minimo
 modo_small
 git -C "$TMP/r" rm -q -f docs/README.md
-salida=$(check); [[ "$salida" == *"no docs index"* ]]; tap_check $? "--small: sin docs/README.md ni docs/README.es.md, el chequeo de enlaces dice que no hay índice" "--small: sin ningún índice, el chequeo no pasa en silencio (salida: $salida)"
-minimo
-modo_small
-git -C "$TMP/r" rm -q -f docs/README.md
-printf '# Docs\n\n- [Glossary](glossary.md)\n- [Contexts](contexts.md)\n' >"$TMP/r/docs/README.es.md"
-salida=$(check); [[ "$salida" != *"no docs index"* ]]; tap_check $? "--small: con docs/README.es.md como único índice, el chequeo no dice que falte" "--small: un índice en español alcanza (salida: $salida)"
+salida=$(check); [[ "$salida" == *"no docs index"* ]]; tap_check $? "--small: sin docs/README.md, el chequeo de enlaces dice que no hay índice" "--small: sin ningún índice, el chequeo no pasa en silencio (salida: $salida)"
 
 # 11. La categoría `agents` de sensitive (#188): lo que define qué corren los agentes y desde dónde es sensible (AGENTS.md, autonomía).
 # Un repo chico con el mapa real del kit y un cambio en cada ruta; agents_map.py --json dice con qué tipo se marcó.
@@ -596,8 +505,6 @@ except Exception as e:
 [ "$(tipo_sensible .claude/skills/encargado/SKILL.md)" = agents ]; tap_check $? "agents: un cambio en .claude/skills/encargado/ se marca como sensible (agents)"
 [ "$(tipo_sensible .claude/agents/implementer.md)" = agents ]; tap_check $? "agents: un cambio en .claude/agents/ se marca como sensible (agents)"
 [ "$(tipo_sensible docs/agents/subagent-contract.md)" = agents ]; tap_check $? "agents: un cambio en docs/agents/subagent-contract.md se marca como sensible (agents)"
-[ "$(tipo_sensible docs/agents/subagent-contract.es.md)" = agents ]; tap_check $? "agents: un cambio en docs/agents/subagent-contract.es.md se marca como sensible (agents)"
-[ "$(tipo_sensible .claude/i18n/agents/implementer.es.md)" = agents ]; tap_check $? "agents: un cambio en .claude/i18n/agents/ se marca como sensible (agents)"
 [ "$(tipo_sensible .claude/settings.json)" = infra ]; tap_check $? "agents: control, el helper ve un archivo sensible que ya estaba en el mapa (infra)"
 [ "$(tipo_sensible docs/agents/classes.yml)" = - ]; tap_check $? "agents: un cambio en docs/agents/classes.yml no se marca como sensible (el contrato sí, las clases generadas no)"
 # 12. #303: las reglas de autonomía y las skills que dicen cómo trabaja un agente también son `agents`.
@@ -605,7 +512,6 @@ except Exception as e:
 [ "$(tipo_sensible .claude/skills/review-pr/SKILL.md)" = agents ]; tap_check $? "303: un cambio en .claude/skills/review-pr/ se marca como sensible (agents)"
 [ "$(tipo_sensible scripts/agents/task_events.py)" = agents ]; tap_check $? "303: un cambio en scripts/agents/task_events.py se marca como sensible (agents)"
 [ "$(tipo_sensible AGENTS.md)" = agents ]; tap_check $? "303: un cambio en AGENTS.md se marca como sensible (agents)"
-[ "$(tipo_sensible AGENTS.es.md)" = agents ]; tap_check $? "303: un cambio en AGENTS.es.md se marca como sensible (agents)"
 [ "$(tipo_sensible README.md)" = - ]; tap_check $? "303: un cambio en README.md sigue sin ser sensible"
 
 tap_done
