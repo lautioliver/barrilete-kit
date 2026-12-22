@@ -115,3 +115,11 @@ Por lautioliver/barrilete-kit#444, **propuesta**: entra en vigor cuando @lautiol
 Por lautioliver/barrilete-kit#440, **propuesta**: entra en vigor cuando @lautioliver la acepta mergeando su PR.
 
 - **D11.** "En una variable que lee" pasa a ser: en la primera línea del archivo `barrilete-model`, en el git dir del worktree del worker (`git rev-parse --absolute-git-dir`), que el worker escribe como primer paso con el modelo que el encargado pasó a `worker-start --model`; `learning.py` lee `BK_MODEL`, después `BARRILETE_MODEL` y después ese archivo, y `worker-done.sh --model` lo pisa para el `task_end`. Motivo: Orca no exporta ninguna variable, y una variable que fija el worker no llega a sus hooks (`guardrails.py`) ni a sus shells siguientes, mientras que el git dir es el mismo para todos y nunca se commitea.
+
+## Enmienda (propuesta) 2026-12-21 (#432)
+
+Por lautioliver/barrilete-kit#432, **propuesta**: rige cuando @lautioliver la acepta al mergear su PR. Lo decidió la persona el 2026-12-21 (respondiendo los puntos abiertos de #432):
+
+- **D10.** `learning.py emit-findings` escribe además un evento `review` (solo el `pr`) por review publicada, tenga o no hallazgos etiquetados. Motivo: una review sin hallazgos no deja ningún `finding`, y el reporte necesita contarla como ronda.
+- **D11.** El `task_end` que `worker-done.sh` escribe para un resultado `pr <n>` lleva también el `pr`. Motivo: así el reporte une los hallazgos y las reviews de un PR con el modelo, el harness y el rol del implementer.
+- **D12.** El reporte es `learning.py report [--html <archivo>] [--by role]`. Una celda es regla × modelo × harness del implementer del PR (`--by role` suma el rol); una ronda es una review publicada; la fecha `accepted` de la regla se lee de su frontmatter, en `barrilete-rules` en el SHA de `rules.lock` (se clona, como hace `sync-rules`) o en `.barrilete/rules/`. Con menos de 20 rondas por celda dice "small sample" y no da veredicto; con 20 o más, "no effect" si los hallazgos por ronda bajan menos de 10%. Los detalles están en la sección Reporte de la página del evento de aprendizaje (docs/agents).

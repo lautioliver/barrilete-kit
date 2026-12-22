@@ -35,7 +35,15 @@ Usage:
                                          # whose class is in docs/agents/classes.yml or is `other`; only class and pr
                                          # are written, never the text or the path. 64 (and nothing written) with a class
                                          # that is not listed, a pr that is not a number or a file that cannot be read.
-                                         # Whoever publishes the review runs it, once, at that moment; no tags, no events
+                                         # It also writes one `review` event (only the pr: the round the report counts), even
+                                         # when the review has no tags. Whoever publishes the review runs it, once, at that moment
+  learning.py report [--html <file>] [--by role] [--url <git url of barrilete-rules>]
+                                         # the effect of each rule per cell (rule x model x harness of the PR's implementer):
+                                         # findings per round before/after `accepted` and the failure rate of its check, from the
+                                         # store, rules.lock (barrilete-rules at that SHA, cloned) and .barrilete/rules/. Under 20
+                                         # rounds a cell says "small sample" and gives no verdict. Table on stdout; --html also
+                                         # writes a page; --by role adds the role of the implementer to the cell. Writes no event.
+                                         # See scripts/agents/learning_report.py
   learning.py rules-ref [role]           # prints the rules_ref of that role (1 without rules.lock)
 Exit status: 0 ok; 1 nothing to print (rules-ref without lock) or a git failure in push; 3 an invalid event or
 learning.json; 64 invalid usage.
@@ -57,7 +65,7 @@ BEGIN, END = "<!-- rules:begin", "<!-- rules:end -->"
 SLUG = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 TOKEN = r"[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,99}"   # a model id (claude-sonnet-5-5, gpt-5.1, openai/gpt-4o): no spaces
 TERMINALES = ("completed", "failed", "incomplete", "cancelled")   # ADR-005 D3
-OUTCOMES = {"check_run": ("pass", "fail", "skipped"), "task_end": TERMINALES, "deviation": (), "finding": ()}
+OUTCOMES = {"check_run": ("pass", "fail", "skipped"), "task_end": TERMINALES, "deviation": (), "finding": (), "review": ()}
 
 
 def _entero(x):
@@ -520,6 +528,49 @@ def push(cwd=None):
     raise LearningError(f"could not push {RAMA}: {REMOTO} kept moving")
 
 
+# --- report: the effect of each rule per cell (kit/ADR-012 D12), in learning_report.py ---
+
+def eventos_del_store(cwd=None):
+    """The text of the store's events.jsonl (the main checkout's file, or the data branch), or "" if there is none."""
+    if store(cwd) == "branch":
+        rev = _rev(REF, cwd) or _rev(f"refs/remotes/{REMOTO}/{RAMA}", cwd)
+        return _contenido(rev, cwd) if rev else ""
+    try:
+        with open(os.path.join(raiz_principal(cwd), ".barrilete", "learning", ARCHIVO), encoding="utf-8") as fh:
+            return fh.read()
+    except FileNotFoundError:
+        return ""
+
+
+def informe(args):
+    import learning_report as lr
+    html, por_rol, url = None, False, None
+    args = list(args)
+    while args:
+        a = args.pop(0)
+        if a == "--html" and args:
+            html = args.pop(0)
+        elif a == "--url" and args:
+            url = args.pop(0)
+        elif a == "--by" and args:
+            if args.pop(0) != "role":
+                raise UsoError("--by takes only role")
+            por_rol = True
+        else:
+            raise UsoError("usage: learning.py report [--html <file>] [--by role] [--url <git url of barrilete-rules>]")
+    eventos = lr.leer_eventos(eventos_del_store(), problemas)
+    medidas, sin_medir = lr.reglas(raiz(), url, LearningError)
+    filas, fuera = lr.calcular(eventos, medidas, por_rol)
+    sys.stdout.write(lr.texto(filas, fuera, sin_medir, por_rol))
+    if html:
+        try:
+            with open(html, "w", encoding="utf-8") as fh:
+                fh.write(lr.pagina(filas, fuera, sin_medir, por_rol, time.strftime("%Y-%m-%d", time.gmtime())))
+        except OSError as e:
+            raise LearningError(f"cannot write {html}: {e.__class__.__name__}")
+    return 0
+
+
 # --- CLI ---
 
 def _valor(campo, texto):
@@ -566,7 +617,8 @@ def main(argv):
             if "pr" in ctx and ctx["pr"] != pr:
                 raise UsoError(f"PR {pr} is not the one of this bk task ({ctx['pr']})")
             campos = {} if "pr" in ctx else {"pr": pr}   # inside a bk task the pr already comes from task.json
-            escribir([evento("finding", {"class": c, **campos}, ctx) for c in etiquetas])
+            # One `review` per published review, with or without findings: it is the round the report counts (kit/ADR-012 D12)
+            escribir([evento("review", dict(campos), ctx)] + [evento("finding", {"class": c, **campos}, ctx) for c in etiquetas])
             return 0
         if cmd == "push" and not args:
             store()   # an invalid learning.json is 3, like in emit; only a git failure of the push is 1
@@ -576,6 +628,8 @@ def main(argv):
                 print(f"learning.py: {e}", file=sys.stderr)
                 return 1
             return 0
+        if cmd == "report":
+            return informe(args)
         if cmd == "rules-ref" and len(args) <= 1:
             ref = rules_ref(args[0] if args else None)
             if not ref:
