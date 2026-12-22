@@ -282,4 +282,22 @@ PY
 informe
 fila r-docs m-pocas; [ "$(awk '{ for (i = 1; i <= NF; i++) if ($i == "small") n++ } END { print n + 0 }' <<<"$l")" -eq 1 ]; tap_check $? "434 report: con menos de 20 tareas la columna de desvíos dice small sample (la de rondas no)"
 
+# --- 11. un PR con dos tareas del implementer: cada task_end es una tarea, y un desvío cuenta con la suya (revisión de #454) ---
+python3 - "$EVL" <<'PY'
+import json, sys
+with open(sys.argv[1], "w") as f:
+    def ev(kind, ts, model, **kw):
+        e = {"v": 1, "ts": ts, "project": "proyecto", "kind": kind, "model": model, "harness": "claude-code"}
+        e.update(kw); f.write(json.dumps(e) + "\n")
+    for i in range(1, 11):   # PR i con dos tareas del implementer: task_x<i> (la primera) y task_y<i>
+        ev("task_end", "2026-11-05T10:00:00Z", "m-dos-tareas", task_id="task_x%d" % i, role="implementer", pr=i, outcome="completed")
+        ev("task_end", "2026-11-05T12:00:00Z", "m-dos-tareas", task_id="task_y%d" % i, role="implementer", pr=i, outcome="completed")
+    for i in range(11, 21):  # 10 PR después, con una tarea cada uno
+        ev("task_end", "2026-11-20T10:00:00Z", "m-dos-tareas", task_id="task_x%d" % i, role="implementer", pr=i, outcome="completed")
+    for i in range(1, 11):   # un desvío de cada segunda tarea (task_y): cuenta, aunque su PR ya tenga otra tarea
+        ev("deviation", "2026-11-05T13:00:00Z", "claude-sonnet-5-5", task_id="task_y%d" % i, **{"class": "guardrail-block"})
+PY
+informe
+fila r-docs m-dos-tareas; [[ "$l" == *"0.50 (20) -> 0.00 (10)"* ]]; tap_check $? "434 report: cada task_end del implementer de un PR es una tarea: 20 tareas antes, y el desvío de la segunda cuenta"
+
 tap_done
