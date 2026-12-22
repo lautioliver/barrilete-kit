@@ -143,6 +143,43 @@ informe
 fila r-docs m-primero; [[ "$l" == *" 20 "* ]]; tap_check $? "432 report: la celda es la del task_end más temprano del PR"
 fila r-docs m-segundo; [[ "$out" == *m-primero* && -z "$l" ]]; tap_check $? "432 report: un task_end posterior del mismo PR no abre otra celda"
 
+# vuelta de /code-review: el task_end de un reviewer con pr no es el del implementer, y una línea rota no tira el reporte
+python3 - "$EVL" <<'PY'
+import json, sys
+with open(sys.argv[1], "w") as f:
+    def ev(kind, ts, model, **kw):
+        e = {"v": 1, "ts": ts, "project": "proyecto", "kind": kind, "model": model, "harness": "claude-code"}
+        e.update(kw); f.write(json.dumps(e) + "\n")
+    for pr in range(1, 21):
+        ev("task_end", "2026-11-19T10:00:00Z", "m-reviewer", task_id="reviewer-%d" % pr, role="reviewer", pr=pr, outcome="completed")
+        ev("task_end", "2026-11-20T10:00:00Z", "m-impl", task_id="task_i%d" % pr, role="implementer", pr=pr, outcome="completed")
+        ev("review", "2026-11-26T10:00:00Z", "unknown", pr=pr)
+    f.write('{"v": 1, "ts": "2026-11-20T10:00:00Z", "kind": "task_end", "pr": 5}\n')
+    f.write('{"v": 1, "ts": "2026-11-20T10:00:00Z", "kind": "check_run", "rule_id": "r-meta", "outcome": "pass"}\n')
+    f.write('{"v": 1, "ts": "2026-11-20T10:00:00Z", "kind": "review", "pr": [1], "model": "x", "harness": "y", "project": "p"}\n')
+    f.write('esto no es json\n')
+PY
+# run.py corre learning.main(...) en este proceso y dice su estado, o "crash:<Excepción>": un traceback es un caso que falla, no un bail out
+cat >"$TMP/run.py" <<'PY'
+import contextlib, io, os, sys
+sys.path.insert(0, os.path.join(os.getcwd(), "scripts", "agents"))
+import learning
+buf = io.StringIO()
+try:
+    with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+        rc = learning.main(sys.argv[1:])
+except BaseException as e:
+    rc = "crash:" + type(e).__name__
+print("rc=%s" % rc)
+sys.stdout.write(buf.getvalue())
+PY
+tap_run out 0 python3 "$TMP/run.py" report --url "$R"
+fila r-docs m-impl; [[ "$l" == *" 20 "* ]]; tap_check $? "432 report: el implementer es el task_end que no es de un reviewer"
+[[ "$out" == rc=0* ]]; tap_check $? "432 report: una línea con campos que faltan o de otro tipo no tira el reporte"
+fila r-docs m-reviewer; [[ "$out" == *m-impl* && -z "$l" ]]; tap_check $? "432 report: el task_end de un reviewer con pr no abre una celda"
+tap_run out 0 python3 "$TMP/run.py" report --url "$R" --html "$TMP/no-existe/r.html"
+[[ "$out" == *"rc=3"* && "$out" == *"cannot write"* ]]; tap_check $? "432 report: un --html que no se puede escribir es 3 con un mensaje, no un traceback"
+
 # --- 5. el check de la regla: tasa de fallos antes y después de accepted ---
 python3 "$TMP/gen.py" "$EVL" m-check:implementer:10:1:10:1:check
 informe
