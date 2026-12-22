@@ -11,7 +11,7 @@
 #
 # Before it sends, it leaves the worker's one task_end learning event (kit/ADR-012 D11, docs/agents/learning-event.md) with
 # scripts/agents/learning.py: outcome completed (pr, blockers) or failed (dropped, escalate), task_id = --task, and, with
-# --role (implementer, reviewer), the role and its rules_ref (never without .barrilete/rules.lock). --model is the id the worker
+# --role (implementer, reviewer), the role and its rules_ref, and, for `pr <n>`, the pr (never without .barrilete/rules.lock). --model is the id the worker
 # was launched with and wins over the file `barrilete-model` of the worktree (see learning.py); without either, `unknown`.
 # Emitting never stops the work: if it cannot be written, worker_done is sent all the same; a repeated close after a failed
 # send does not leave a second task_end. It then removes `barrilete-model`, which is this worker's.
@@ -29,7 +29,7 @@ set -uo pipefail
 
 usage() { echo "worker-done.sh: $1" >&2; sed -n '4,5p' "$0" | sed 's/^# //' >&2; exit 64; }
 
-task="" dispatch="" from="" body="" body_set=no report="" role="" model=""
+pr_n="" task="" dispatch="" from="" body="" body_set=no report="" role="" model=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --task) [ $# -ge 2 ] || usage "--task needs a value"; task=$2; shift 2 ;;
@@ -57,7 +57,7 @@ case "$1" in
   pr)
     [ $# -eq 2 ] || usage "pr takes one PR number"
     case "$2" in ''|*[!0-9]*) usage "pr takes a PR number, not '$2'" ;; esac
-    subject="pr $2"; outcome=succeeded; end=completed ;;
+    subject="pr $2"; outcome=succeeded; end=completed; pr_n=$2 ;;
   blockers)
     [ $# -eq 1 ] || usage "blockers takes no arguments"
     subject="blockers"; outcome=succeeded; end=completed ;;
@@ -77,6 +77,7 @@ marker=""
 if [ -z "$marker" ] || [ ! -e "$marker" ]; then
   fields=(outcome="$end" task_id="$task")
   [ -z "$role" ] || fields+=(role="$role")
+  [ -z "$pr_n" ] || fields+=(pr="$pr_n")   # the report joins the PR's findings and reviews to this task_end (kit/ADR-012 D12)
   if err=$(env ${model:+BK_MODEL="$model"} python3 "$here/learning.py" emit task_end "${fields[@]}" 2>&1 >/dev/null); then
     [ -z "$marker" ] || : >"$marker" 2>/dev/null || true
   else

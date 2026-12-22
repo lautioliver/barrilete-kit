@@ -1,0 +1,220 @@
+"""The per-cell report of what each rule does (kit/ADR-012 D12, ADR-007 D5). `learning.py report` runs it.
+
+It reads only the project's store, `.barrilete/rules.lock` (and the rules of barrilete-rules at that SHA, cloned the way
+`sync-rules` does) and `.barrilete/rules/`. It writes nothing.
+
+Cell: rule × model × harness (× role with --by role) of the implementer of the PR. The model, harness and role come from the
+`task_end` that `worker-done.sh` (or a `bk` task) leaves for a `pr <n>` result; findings and reviews are joined to it by `pr`.
+A PR whose implementer is not known, or has model `unknown`, counts towards no cell.
+
+Round: one published review (one `review` event, which `learning.py emit-findings` writes even when the review has no findings).
+Findings of a rule: the `finding` events of its `classes` in the PR. Before / after `accepted`: by the day of the event against the
+`accepted` date of the rule (an event on that day is after). Check: the failure rate of the rule's `check_run` events (`skipped`
+does not count), before and after, cut by the cell of the event itself, which is the implementer's.
+
+A cell needs 20 rounds (before and after together). With fewer: "small sample", no verdict. With 20 or more: "no baseline" if there
+are no rounds before or none after, "improves" if the findings per round dropped by 10% or more, "no effect" if not.
+"""
+import html
+import importlib.machinery
+import importlib.util
+import json
+import os
+import tempfile
+from fractions import Fraction
+
+MIN_RONDAS = 20
+BAJA = Fraction(1, 10)   # a drop smaller than this is "no effect"
+UNKNOWN = "unknown"
+
+
+def _sync_rules():
+    """The sync-rules script as a module: its lock reader, rule parser and clone are the ones that decide which rules apply."""
+    ruta = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sync-rules")
+    loader = importlib.machinery.SourceFileLoader("sync_rules", ruta)
+    spec = importlib.util.spec_from_loader("sync_rules", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+def reglas(base, url, error):
+    """{rule id: {"classes": [...], "check": id or None, "accepted": "YYYY-MM-DD"}} of the accepted rules that apply to the project
+    (those of barrilete-rules at the SHA of rules.lock and those of .barrilete/rules/), plus the ids it could not measure."""
+    sr = _sync_rules()
+    try:
+        lock = sr.read_lock(base)
+        proyecto = sr.project_of(base, lock)
+        with tempfile.TemporaryDirectory(prefix="learning-report-") as tmp:
+            src = os.path.join(tmp, "src")
+            sr.fetch(url or f"https://github.com/{lock['repo']}.git", lock["sha"], src)
+            suyas = sr.load_rules(os.path.join(src, "rules"), "rules")
+        propias = sr.load_rules(os.path.join(base, ".barrilete", "rules"), ".barrilete/rules")
+    except sr.Problem as e:
+        raise error(str(e))
+    medidas, sin_medir = {}, []
+    for rid, (campos, _texto) in sorted({**suyas, **propias}.items()):
+        if campos["status"] != "accepted" or not (campos["scope"] == ["*"] or (proyecto and proyecto in campos["scope"])):
+            continue
+        clases = campos.get("classes", [])
+        clases = clases if isinstance(clases, list) else [clases]
+        fecha = campos.get("accepted")
+        if not clases and not campos.get("check"):
+            continue   # nothing to look for in the store
+        if not (isinstance(fecha, str) and len(fecha) == 10 and fecha[4] == fecha[7] == "-"):
+            sin_medir.append(rid)   # without its accepted date there is no before and after
+            continue
+        medidas[rid] = {"classes": clases, "check": campos.get("check"), "accepted": fecha}
+    return medidas, sin_medir
+
+
+def celdas(eventos, por_rol):
+    """({pr: cell key of its implementer}, number of PRs left out because the implementer is not known).
+    The implementer is the earliest task_end with a pr; the key is (model, harness, role or None)."""
+    elegidos = {}
+    for ev in eventos:
+        if ev.get("kind") == "task_end" and "pr" in ev and (ev["pr"] not in elegidos or ev["ts"] < elegidos[ev["pr"]]["ts"]):
+            elegidos[ev["pr"]] = ev
+    prs, fuera = {}, 0
+    for pr, ev in elegidos.items():
+        if ev["model"] == UNKNOWN:
+            fuera += 1
+            continue
+        prs[pr] = (ev["model"], ev["harness"], ev.get("role", "-") if por_rol else None)
+    return prs, fuera
+
+
+def _lado(ev, fecha):
+    return "antes" if ev["ts"][:10] < fecha else "despues"
+
+
+def _veredicto(rondas, antes, despues):
+    if rondas < MIN_RONDAS:
+        return "small sample"
+    (ra, fa), (rd, fd) = antes, despues
+    if not ra or not rd:
+        return "no baseline"
+    tasa_antes, tasa_despues = Fraction(fa, ra), Fraction(fd, rd)
+    return "improves" if tasa_antes > 0 and tasa_antes - tasa_despues >= tasa_antes * BAJA else "no effect"
+
+
+def calcular(eventos, medidas, por_rol=False):
+    """(rows, number of PRs without a known implementer). A row is a dict with the rule, the cell and its numbers.
+    The check column is cut by model and harness only: with --by role every role row shows the same one."""
+    prs, fuera = celdas(eventos, por_rol)
+    filas = []
+    for rid, regla in medidas.items():
+        datos = {}     # cell -> {"rondas": {lado: n}, "hallazgos": {lado: n}}
+        checks = {}    # (model, harness) -> {lado: [fails, runs]}
+        for ev in eventos:
+            kind, pr = ev.get("kind"), ev.get("pr")
+            if kind in ("review", "finding") and pr in prs and (kind == "review" or ev.get("class") in regla["classes"]):
+                d = datos.setdefault(prs[pr], {"rondas": {"antes": 0, "despues": 0}, "hallazgos": {"antes": 0, "despues": 0}})
+                d["rondas" if kind == "review" else "hallazgos"][_lado(ev, regla["accepted"])] += 1
+            elif (kind == "check_run" and regla["check"] and ev.get("rule_id") == rid and ev.get("model") != UNKNOWN
+                  and ev.get("outcome") in ("pass", "fail")):
+                c = checks.setdefault((ev["model"], ev["harness"]), {"antes": [0, 0], "despues": [0, 0]})[_lado(ev, regla["accepted"])]
+                c[1] += 1
+                c[0] += ev["outcome"] == "fail"
+        vacio = {"rondas": {"antes": 0, "despues": 0}, "hallazgos": {"antes": 0, "despues": 0}}
+        if not por_rol:   # a cell with check runs and no round is still a row
+            for mh in checks:
+                datos.setdefault((mh[0], mh[1], None), vacio)
+        for clave, d in sorted(datos.items(), key=lambda kv: tuple(str(x) for x in kv[0])):
+            rondas = d["rondas"]["antes"] + d["rondas"]["despues"]
+            antes = (d["rondas"]["antes"], d["hallazgos"]["antes"])
+            despues = (d["rondas"]["despues"], d["hallazgos"]["despues"])
+            filas.append({"rule": rid, "model": clave[0], "harness": clave[1], "role": clave[2], "rounds": rondas,
+                          "antes": antes, "despues": despues,
+                          "check": checks.get((clave[0], clave[1]), {"antes": [0, 0], "despues": [0, 0]}) if regla["check"] else None,
+                          "verdict": _veredicto(rondas, antes, despues)})
+    return filas, fuera
+
+
+def _tasa_texto(par):
+    rondas, hall = par
+    return f"{float(Fraction(hall, rondas)):.2f} ({rondas})" if rondas else "- (0)"
+
+
+def _check_texto(check):
+    if check is None:
+        return "-"
+    (fa, ca), (fd, cd) = check["antes"], check["despues"]
+    return f"{fa}/{ca} -> {fd}/{cd}"
+
+
+def _celdas_fila(f, por_rol):
+    return ([f["rule"], f["model"], f["harness"]] + ([f["role"]] if por_rol else [])
+            + [str(f["rounds"]), _tasa_texto(f["antes"]), _tasa_texto(f["despues"]), _check_texto(f["check"]), f["verdict"]])
+
+
+def _titulos(por_rol):
+    return (["rule", "model", "harness"] + (["role"] if por_rol else [])
+            + ["rounds", "before", "after", "check fails", "verdict"])
+
+
+def texto(filas, fuera, sin_medir, por_rol):
+    """The table of the terminal: columns separated by two spaces (the verdict is the last one)."""
+    tabla = [_titulos(por_rol)] + [_celdas_fila(f, por_rol) for f in filas]
+    anchos = [max(len(r[i]) for r in tabla) for i in range(len(tabla[0]))]
+    lineas = ["  ".join(c.ljust(anchos[i]) for i, c in enumerate(r)).rstrip() for r in tabla[:1]]
+    lineas += ["  ".join(c.ljust(anchos[i]) for i, c in enumerate(r)).rstrip() for r in tabla[1:]]
+    lineas += [""] + _notas(fuera, sin_medir, len(filas))
+    return "\n".join(lineas) + "\n"
+
+
+def _notas(fuera, sin_medir, n):
+    notas = ["before / after: findings per round of the rule's classes before and after `accepted`, with the rounds in parentheses.",
+             f"A cell needs {MIN_RONDAS} rounds; with fewer it says \"small sample\" and gives no verdict. "
+             f"\"improves\" is a drop of {int(BAJA * 100)}% or more in findings per round."]
+    if not n:
+        notas.insert(0, "No rounds: nothing in the store joins a review to its implementer yet.")
+    if fuera:
+        notas.append(f"{fuera} PR(s) have an implementer whose model is not known: they count towards no cell.")
+    if sin_medir:
+        notas.append("Rules without an `accepted` date (not measured): " + ", ".join(sin_medir) + ".")
+    return notas
+
+
+def pagina(filas, fuera, sin_medir, por_rol, generado):
+    """The report as one standalone HTML page."""
+    cabeza = "".join(f"<th>{html.escape(t)}</th>" for t in _titulos(por_rol))
+    cuerpo = "".join(
+        "<tr class=\"v-" + html.escape(f["verdict"].replace(" ", "-")) + "\">"
+        + "".join(f"<td>{html.escape(c)}</td>" for c in _celdas_fila(f, por_rol)) + "</tr>" for f in filas)
+    notas = "".join(f"<li>{html.escape(n)}</li>" for n in _notas(fuera, sin_medir, len(filas)))
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rule effect per cell</title>
+<style>
+:root {{ --bg: #fff; --fg: #1a1a1a; --mut: #666; --line: #ddd; --ok: #0a7a3d; --warn: #9a6700; --bad: #b42318; }}
+@media (prefers-color-scheme: dark) {{ :root {{ --bg: #16181c; --fg: #e8e8e8; --mut: #9aa0a6; --line: #333; --ok: #4ac07a; --warn: #e0b341; --bad: #f08a80; }} }}
+body {{ background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, sans-serif; margin: 0; padding: 24px 16px; }}
+main {{ max-width: 1000px; margin: 0 auto; }}
+h1 {{ font-size: 1.4rem; }} p, li {{ color: var(--mut); }}
+.scroll {{ overflow-x: auto; }}
+table {{ border-collapse: collapse; width: 100%; }}
+th, td {{ text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }}
+.v-improves td:last-child {{ color: var(--ok); font-weight: 600; }}
+.v-no-effect td:last-child {{ color: var(--bad); font-weight: 600; }}
+.v-small-sample td:last-child, .v-no-baseline td:last-child {{ color: var(--warn); }}
+</style></head><body><main>
+<h1>Rule effect per cell</h1>
+<p>Rule × model × harness{" × role" if por_rol else ""} of the implementer of the PR (kit/ADR-012 D12, ADR-007 D5). Generated {html.escape(generado)}.</p>
+<div class="scroll"><table><thead><tr>{cabeza}</tr></thead><tbody>{cuerpo}</tbody></table></div>
+<ul>{notas}</ul>
+</main></body></html>
+"""
+
+
+def leer_eventos(texto_jsonl):
+    """The events of a store (v1 only: a legacy v0 line or one that is not valid JSON is skipped)."""
+    eventos = []
+    for linea in texto_jsonl.splitlines():
+        try:
+            ev = json.loads(linea)
+        except ValueError:
+            continue
+        if isinstance(ev, dict) and ev.get("v") == 1 and isinstance(ev.get("ts"), str) and "kind" in ev:
+            eventos.append(ev)
+    return eventos
