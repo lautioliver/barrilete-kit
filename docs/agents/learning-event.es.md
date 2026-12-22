@@ -53,7 +53,7 @@ Una línea JSON por evento, solo con los campos de la tabla del ADR-007 D3. Obli
 | `task_end` | `task_events.py` | el `Stop` que sigue a `bk done`, cuando `task.json` ya es terminal; uno por tarea |
 | `task_end` (worker de Orca) | `worker-done.sh` (`--role`, `--model`) | justo antes de su `worker_done`, con `completed` (`pr`, `blockers`) o `failed` (`dropped`, `escalate`); uno por tarea (kit/ADR-012 D11) |
 | `deviation` (`class=guardrail-block`) | `guardrails.py` | cada comando que frena, en Claude Code, Codex, Copilot, Cursor y pi; el registro del hook de cada herramienta pone `BK_HARNESS` (`codex`, `copilot`, `cursor`; pi desde `guardrails.ts`) si no está definida. Va al store del repo de la carpeta de trabajo de la sesión (el `cwd` que recibe el hook, no un `cd` dentro del comando); fuera de un repo (la casa de un bot de Orca, kit/ADR-009 D9), al del checkout del que es ese `guardrails.py`. Nunca cambia lo que responde el hook: si el evento no se puede escribir, frena igual |
-| `finding` | el bot reviewer, al publicar una review (kit/ADR-012 D10) | todavía no en el kit |
+| `finding` | quien publica una review: el encargado con el «sí» de la persona, el bot reviewer de la sala o una sesión de `review-pr` (kit/ADR-012 D10, enmendado), con `learning.py emit-findings <pr> <archivo de la review>` | justo después de que `gh pr review` sale bien; un evento por línea `[clase]` de la review, solo con `class` y `pr`; ninguno si la review no tiene hallazgos etiquetados o no se publica |
 | `deviation` (el resto) | nadie por ahora: los desvíos de transcripts se dejan hasta que una regla los necesite (kit/ADR-012 D11) | — |
 
 Escribir nunca frena el trabajo: si el evento no se puede escribir, `verify.py` y el hook siguen.
@@ -63,6 +63,7 @@ Escribir nunca frena el trabajo: si el evento no se puede escribir, `verify.py` 
 ```bash
 python3 scripts/agents/learning.py validate .barrilete/learning/events.jsonl   # 3 y la línea de cada evento roto; cuenta aparte las v0 heredadas
 python3 scripts/agents/learning.py emit check_run rule_id=pr-metadata outcome=pass   # solo ts, pr, area, role, class, rule_id, outcome y evidence_ref (en una tarea bk no role ni pr, que vienen de task.json); 64 con cualquier otro
+python3 scripts/agents/learning.py emit-findings 12 review.md                  # un finding por línea [clase] de una review publicada; 64 y no escribe nada con una clase que no está en classes.yml
 python3 scripts/agents/learning.py push                                        # solo store branch; 1 si git lo rechaza (con el motivo de git), 3 con un learning.json inválido
 python3 scripts/agents/learning.py rules-ref implementer
 ```

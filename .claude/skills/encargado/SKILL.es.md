@@ -50,7 +50,7 @@ Primero, para el worktree de un implementador: `scripts/agents/worktree-lock.sh 
 | `escalate` | Mostrale el motivo a la persona. Relanzá con `implementer` solo después de su "sí" (una tanda nueva: cuenta en el tope), con `prepare.sh` de nuevo (retoma la rama), `handoff` y `worker-start`. |
 | `dropped` (implementador) | Contáselo a la persona; el worker comentó la issue. |
 | `dropped` (revisor) | Borrá su carpeta de `report` y su línea de `MEMORY.md`, y avisale a la persona. Si cambió la punta del PR, proponé una revisión nueva (una tanda nueva). |
-| `pr` / `blockers` (revisor) | Leé el archivo de `--report-path` y mostrale a la persona los hallazgos y el borrador. Publicá (`gh pr review <pr> --comment --body-file <archivo>`) solo con su "sí", nunca `--approve`. Con bloqueantes, proponé una ronda (una tanda nueva) o pasáselo a la persona: como mucho una ronda extra por PR. |
+| `pr` / `blockers` (revisor) | Leé el archivo de `--report-path` y mostrale a la persona los hallazgos y el borrador. Publicá (`gh pr review <pr> --comment --body-file <archivo>`) solo con su "sí", nunca `--approve`, y justo después de que salga bien corré `python3 scripts/agents/learning.py emit-findings <pr> <archivo>` desde el checkout principal del proyecto, una sola vez (kit/ADR-012 D10, enmendado: quien publica emite los hallazgos). Con bloqueantes, proponé una ronda (una tanda nueva) o pasáselo a la persona: como mucho una ronda extra por PR. |
 | outcome `failed` sin resultado, o `escalation` | `worker-show`, el estado del candado, y avisale a la persona. |
 
 Cuando un implementador termina, lanzá la siguiente issue pendiente de la tanda aprobada, si hay, como dice el paso 2 (volviendo a contar los lugares libres).

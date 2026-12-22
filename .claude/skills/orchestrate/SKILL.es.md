@@ -92,7 +92,7 @@ Uno solo, cuando terminaron todos:
 - **Decisiones en bloqueantes**: qué elegiste y por qué.
 - **No lanzados**: los que `prepare.sh` rechazó, un `implementer` con modo `main` (nadie lo está trabajando) y un `bk run` que falló y un `reviewer` con modo `main` (el PR no tiene review: decilo).
 
-Ofrecé publicar las revisiones (`gh pr review <pr> --comment --body-file <archivo>`), todas o algunas. Publicá solo lo que la persona confirme. El merge lo hace ella.
+Ofrecé publicar las revisiones (`gh pr review <pr> --comment --body-file <archivo>`), todas o algunas. Publicá solo lo que la persona confirme y, después de cada una que se publicó, corré `python3 scripts/agents/learning.py emit-findings <pr> <archivo>` (kit/ADR-012 D10, enmendado). El merge lo hace ella.
 
 ## 6. Retro
 

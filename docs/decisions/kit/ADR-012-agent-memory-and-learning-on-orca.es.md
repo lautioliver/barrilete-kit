@@ -104,6 +104,12 @@ Cómo llegan hoy las reglas, la memoria y el aprendizaje a los agentes (revisado
   - Las otras dependencias del kit con `bk` (ADR-004, ADR-005, `bk done` y `BK_TASK_DIR` en las skills, `bk roles` en ADR-009 D11): fuera de este ADR, necesitan su propio issue.
 - **Frases corregidas en este PR:** `AGENTS.md` y `AGENTS.es.md` (quién lee `check_run`), la skill `review-pr` (quién lee la etiqueta), la página del evento de aprendizaje, en y es (quién mide y quién escribe `finding`), y los índices. Las que quedan como están, y por qué, están listadas en el PR.
 
+## Enmienda (propuesta) 2026-12-21 (#444)
+
+Por lautioliver/barrilete-kit#444, **propuesta**: entra en vigor cuando @lautioliver la acepta mergeando su PR.
+
+- **D10.** "El bot reviewer de cada sala, al publicar una review" pasa a ser: quien publica la review emite sus hallazgos en ese momento, sea el encargado con el «sí» de la persona, el bot reviewer de una sala o una sesión de `review-pr`. Lo decidió la persona el 2026-12-21 (respondiendo la pregunta abierta de #444). Motivo: bajo el ADR-009 el worker reviewer nunca publica, así que el bot reviewer no es el único que lo hace; la misma review tiene que contar igual la publique quien la publique. El comando es `learning.py emit-findings <pr> <archivo de la review>`, corrido una vez justo después de que `gh pr review` sale bien; una review que no se publica no escribe nada.
+
 ## Enmienda (propuesta) 2026-12-21 (#440)
 
 Por lautioliver/barrilete-kit#440, **propuesta**: entra en vigor cuando @lautioliver la acepta mergeando su PR.

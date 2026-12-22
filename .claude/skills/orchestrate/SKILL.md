@@ -92,7 +92,7 @@ Only one, when they have all finished:
 - **Decisions on blockers**: what you chose and why.
 - **Not launched**: those `prepare.sh` rejected, an `implementer` whose mode is `main` (nobody is working on it) and a `bk run` that failed, and a `reviewer` whose mode is `main` (the PR has no review: say so).
 
-Offer to publish the reviews (`gh pr review <pr> --comment --body-file <file>`), all or some. Publish only what the person confirms. They do the merge.
+Offer to publish the reviews (`gh pr review <pr> --comment --body-file <file>`), all or some. Publish only what the person confirms, and after each one that published run `python3 scripts/agents/learning.py emit-findings <pr> <file>` (kit/ADR-012 D10, amended). They do the merge.
 
 ## 6. Retro
 

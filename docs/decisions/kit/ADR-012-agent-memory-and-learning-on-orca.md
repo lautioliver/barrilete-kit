@@ -104,6 +104,12 @@ How rules, memory and learning reach the agents today (checked on 2026-12-21):
   - The kit's other dependencies on `bk` (ADR-004, ADR-005, `bk done` and `BK_TASK_DIR` in the skills, `bk roles` in ADR-009 D11): out of this ADR, they need their own issue.
 - **Phrases fixed in this PR:** `AGENTS.md` and `AGENTS.es.md` (who reads `check_run`), the `review-pr` skill (who reads the tag), the page of the learning event, en and es (who measures and who writes `finding`), and the indexes. The phrases left as they are, and why, are listed in the PR.
 
+## Amendment (proposed) 2026-12-21 (#444)
+
+By lautioliver/barrilete-kit#444, **proposed**: it takes effect when @lautioliver accepts it by merging its PR.
+
+- **D10.** "The reviewer bot of each room, when it publishes a review" becomes: whoever publishes the review emits its findings at that moment, be it the encargado after the person's «yes», the reviewer bot of a room or a `review-pr` session. Decided by the person on 2026-12-21 (answering the open question of #444). Reason: under ADR-009 the reviewer worker never publishes, so the reviewer bot is not the only one who does; the same review has to count the same whoever publishes it. The command is `learning.py emit-findings <pr> <review file>`, run once right after `gh pr review` succeeds; a review that is not published writes nothing.
+
 ## Amendment (proposed) 2026-12-21 (#440)
 
 By lautioliver/barrilete-kit#440, **proposed**: it takes effect when @lautioliver accepts it by merging its PR.

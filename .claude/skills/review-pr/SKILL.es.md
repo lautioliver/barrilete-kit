@@ -65,7 +65,10 @@ Mostrale los hallazgos al usuario. Publicarlos en el PR es un comentario visible
 
 ```bash
 gh pr review <n> --comment --body-file <archivo>
+python3 scripts/agents/learning.py emit-findings <n> <archivo>
 ```
+
+Quien publica la review emite sus hallazgos en ese momento (kit/ADR-012 D10, enmendado): el segundo comando escribe un evento de aprendizaje `finding` por cada línea `[clase]` del archivo que publicaste, solo con la clase y el PR (nunca el texto ni la ruta); una review sin hallazgos etiquetados no escribe ninguno, y sale con 64 sin escribir nada si una etiqueta nombra una clase que no existe (corregí la etiqueta y volvé a correrlo). Corrélo una sola vez, solo después de que `gh pr review` salió bien: una review que no se publica no deja evento, y correrlo dos veces cuenta los hallazgos dos veces. Corrélo desde el checkout del proyecto, no el del PR.
 
 Justo antes de devolver (o publicar), volvé a leer el cuerpo del PR y `cd <root> && gh pr checks <n>`: pueden haber cambiado durante la revisión (un push, un resultado nuevo del CI), y la revisión tiene que ser sobre lo que hay ahora.
 

@@ -658,4 +658,83 @@ ev file "$EVL"
 grep -qx 'model=unknown' <<<"$out"; tap_check $? "440 modelo: el archivo es de cada worktree, otro worktree no lo lee"
 rm -f "$GD/barrilete-model"
 
+# --- 444. emit-findings: un finding por hallazgo etiquetado de una review publicada (ADR-012 D10) ---
+cuenta_linea() { local c=0 l; while IFS= read -r l; do [ "$l" = "$1" ] && c=$((c + 1)); done <<<"$out"; echo "$c"; }
+cuenta_prefijo() { local c=0 l; while IFS= read -r l; do [[ "$l" == "$1"* ]] && c=$((c + 1)); done <<<"$out"; echo "$c"; }
+mkdir -p "$P/docs/agents"
+cat >"$P/docs/agents/classes.yml" <<'EOF2'
+# fixture: las clases de ADR-006 D4 que usa este test
+- id: stale-docs
+  description: a doc still says what the change made false
+- id: test-cannot-fail
+  description: a test that still passes if what it checks is removed
+EOF2
+cat >"$TMP/review.md" <<'EOF2'
+## Review of #77
+
+**Blocking**
+- [stale-docs] docs/a.md:3: the doc still says the old thing; the file path and this text never travel.
+1. **[test-cannot-fail]** scripts/t.sh:9: passes with the check removed.
+
+**To fix**
+* [other] PR: something with no class.
+- [stale-docs] README.md:1: second one of the same class.
+
+**Suggestions**
+- a plain suggestion with no class, and a mention of [stale-docs] in the middle of a line.
+EOF2
+rm -rf "$P/.barrilete/learning"
+tap_run out 0 python3 "$L" emit-findings 77 "$TMP/review.md"
+[ "$TAP_RC" -eq 0 ]; tap_check $? "444 emit-findings: una review con hallazgos etiquetados termina en 0"
+ev file "$EVL"
+grep -qx 'n=4' <<<"$out"; tap_check $? "444 emit-findings: 4 hallazgos etiquetados escriben 4 eventos"
+[ "$(cuenta_prefijo 'finding ')" -eq 4 ]; tap_check $? "444 emit-findings: todos son kind finding"
+[ "$(cuenta_linea 'class=stale-docs')" -eq 2 ]; tap_check $? "444 emit-findings: dos hallazgos de stale-docs"
+grep -qx 'class=test-cannot-fail' <<<"$out"; tap_check $? "444 emit-findings: la clase test-cannot-fail con negrita y número"
+grep -qx 'class=other' <<<"$out"; tap_check $? "444 emit-findings: la clase reservada other también vale"
+[ "$(cuenta_linea 'pr=77')" -eq 4 ]; tap_check $? "444 emit-findings: cada evento lleva el pr"
+[[ "$out" != *docs/a.md* && "$out" != *"never travel"* && "$out" != *README* ]]; tap_check $? "444 emit-findings: ni el texto ni la ruta del hallazgo viajan"
+cat >"$TMP/none.md" <<'EOF2'
+## Review of #78
+No findings. A suggestion that mentions [stale-docs] but has no class tag.
+EOF2
+rm -rf "$P/.barrilete/learning"
+tap_run out 0 python3 "$L" emit-findings 78 "$TMP/none.md"
+[ "$TAP_RC" -eq 0 ]; tap_check $? "444 emit-findings: una review sin hallazgos termina en 0"
+[ ! -e "$EVL" ]; tap_check $? "444 emit-findings: una review sin hallazgos no escribe nada"
+printf -- '- [clase-inventada] f:1: x\n- [stale-docs] f:2: y\n' >"$TMP/mala.md"
+rm -rf "$P/.barrilete/learning"
+tap_run out 64 python3 "$L" emit-findings 79 "$TMP/mala.md"
+[ "$TAP_RC" -eq 64 ]; tap_check $? "444 emit-findings: una clase que no está en classes.yml es 64"
+[ ! -e "$EVL" ]; tap_check $? "444 emit-findings: con una clase mala no se escribe ni el hallazgo bueno"
+tap_run out 64 python3 "$L" emit-findings abc "$TMP/review.md"
+[ "$TAP_RC" -eq 64 ]; tap_check $? "444 emit-findings: un pr que no es número es 64"
+tap_run out 64 python3 "$L" emit-findings 77 "$TMP/no-existe.md"
+[ "$TAP_RC" -eq 64 ]; tap_check $? "444 emit-findings: un archivo que no existe es 64"
+[ ! -e "$EVL" ]; tap_check $? "444 emit-findings: sin review publicada no hay eventos"
+
+# 444, vuelta de /code-review: dentro de una tarea bk (el pr viene de task.json), un enlace o un checkbox no es una etiqueta,
+# y un classes.yml que falta se nombra
+mkdir -p "$TMP/tarea444"
+printf '{"id": "444-reviewer", "project": "proyecto", "role": "reviewer", "status": "in_progress", "pr": 77, "seq": 1, "created": "2026-11-16T10:00:00.000Z"}\n' >"$TMP/tarea444/task.json"
+rm -rf "$P/.barrilete/learning"
+BK_TASK_DIR="$TMP/tarea444" tap_run out 0 python3 "$L" emit-findings 77 "$TMP/review.md"
+[ "$TAP_RC" -eq 0 ]; tap_check $? "444 emit-findings: dentro de una tarea bk con el mismo pr termina en 0"
+ev file "$EVL"
+grep -qx 'n=4' <<<"$out"; tap_check $? "444 emit-findings: dentro de una tarea bk escribe los 4 eventos"
+rm -rf "$P/.barrilete/learning"
+BK_TASK_DIR="$TMP/tarea444" tap_run out 64 python3 "$L" emit-findings 78 "$TMP/review.md"
+[ "$TAP_RC" -eq 64 ]; tap_check $? "444 emit-findings: dentro de una tarea bk con otro pr es 64"
+[ ! -e "$EVL" ]; tap_check $? "444 emit-findings: con otro pr que el de la tarea no escribe nada"
+printf -- '- [x] tests pass\n[see the docs](https://x.y) says so\n[1]: https://x.y\n- [stale-docs] f:1: real one\n' >"$TMP/prosa.md"
+rm -rf "$P/.barrilete/learning"
+tap_run out 0 python3 "$L" emit-findings 80 "$TMP/prosa.md"
+[ "$TAP_RC" -eq 0 ]; tap_check $? "444 emit-findings: un checkbox, un enlace o una referencia no son etiquetas"
+ev file "$EVL"
+grep -qx 'n=1' <<<"$out"; tap_check $? "444 emit-findings: de la prosa solo cuenta el hallazgo etiquetado"
+mv "$P/docs/agents/classes.yml" "$TMP/classes.yml.bak"
+tap_run out 64 python3 "$L" emit-findings 80 "$TMP/prosa.md"
+mv "$TMP/classes.yml.bak" "$P/docs/agents/classes.yml"
+[[ "$out" == *classes.yml* ]]; tap_check $? "444 emit-findings: sin classes.yml el error nombra classes.yml, no la review"
+
 tap_done

@@ -50,7 +50,7 @@ First, for an implementer's worktree: `scripts/agents/worktree-lock.sh status <w
 | `escalate` | Show the person the reason. Relaunch with `implementer` only after their "yes" (a new batch: it counts in the cap), with `prepare.sh` again (it resumes the branch), `handoff` and `worker-start`. |
 | `dropped` (implementer) | Tell the person; the worker commented the issue. |
 | `dropped` (reviewer) | Remove its `report` folder and its line of `MEMORY.md`, and tell the person. If the PR's tip changed, propose a new review (a new batch). |
-| `pr` / `blockers` (reviewer) | Read the file of `--report-path` and show the person the findings and the draft. Publish (`gh pr review <pr> --comment --body-file <file>`) only with their "yes", never `--approve`. With blockers, propose a round (a new batch) or hand it to the person: one extra round per PR at most. |
+| `pr` / `blockers` (reviewer) | Read the file of `--report-path` and show the person the findings and the draft. Publish (`gh pr review <pr> --comment --body-file <file>`) only with their "yes", never `--approve`, and right after it succeeds run `python3 scripts/agents/learning.py emit-findings <pr> <file>` from the project's main checkout, once (kit/ADR-012 D10, amended: whoever publishes emits the findings). With blockers, propose a round (a new batch) or hand it to the person: one extra round per PR at most. |
 | outcome `failed` without a result, or `escalation` | `worker-show`, the lock status, and tell the person. |
 
 When an implementer settles, launch the next pending issue of the approved batch, if any, as step 2 says (counting the free places again).

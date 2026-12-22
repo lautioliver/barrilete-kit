@@ -53,7 +53,7 @@ One JSON line per event, only with the fields of the ADR-007 D3 table. Required:
 | `task_end` | `task_events.py` | the `Stop` after `bk done`, once `task.json` is terminal; one per task |
 | `task_end` (Orca worker) | `worker-done.sh` (`--role`, `--model`) | right before its `worker_done`, with `completed` (`pr`, `blockers`) or `failed` (`dropped`, `escalate`); one per task (kit/ADR-012 D11) |
 | `deviation` (`class=guardrail-block`) | `guardrails.py` | each command it blocks, in Claude Code, Codex, Copilot, Cursor and pi; the hook registration of each tool sets `BK_HARNESS` (`codex`, `copilot`, `cursor`; pi from `guardrails.ts`) when it is unset. It goes to the store of the repo of the session's working directory (the `cwd` the hook gets, not a `cd` inside the command); outside any repo (the home of an Orca bot, kit/ADR-009 D9), to the one of the checkout that `guardrails.py` belongs to. It never changes what the hook answers: if the event cannot be written, it blocks all the same |
-| `finding` | the reviewer bot, when it publishes a review (kit/ADR-012 D10) | not yet in the kit |
+| `finding` | whoever publishes a review: the encargado after the person's «yes», the room reviewer bot or a `review-pr` session (kit/ADR-012 D10, amended), with `learning.py emit-findings <pr> <review file>` | right after `gh pr review` succeeds; one event per `[class]` line of the review, with only `class` and `pr`; none if the review has no tagged findings or is not published |
 | `deviation` (the rest) | nobody for now: the transcript deviations are dropped until a rule needs them (kit/ADR-012 D11) | — |
 
 Writing never stops the work: if the event cannot be written, `verify.py` and the hook go on.
@@ -63,6 +63,7 @@ Writing never stops the work: if the event cannot be written, `verify.py` and th
 ```bash
 python3 scripts/agents/learning.py validate .barrilete/learning/events.jsonl   # 3 and the line of each broken event; counts legacy v0 lines apart
 python3 scripts/agents/learning.py emit check_run rule_id=pr-metadata outcome=pass   # only ts, pr, area, role, class, rule_id, outcome and evidence_ref (inside a bk task not role or pr, which come from task.json); 64 with any other
+python3 scripts/agents/learning.py emit-findings 12 review.md                  # one finding per [class] line of a published review; 64 and nothing written with a class not in classes.yml
 python3 scripts/agents/learning.py push                                        # store branch only; 1 if git rejects it (with git's reason), 3 with an invalid learning.json
 python3 scripts/agents/learning.py rules-ref implementer
 ```
