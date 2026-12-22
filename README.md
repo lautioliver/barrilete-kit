@@ -321,7 +321,7 @@ The init's second argument sets where PRs go:
 
 For one- or two-person projects, add `--small`: `./scripts/init-template.sh "X" main --small`.
 
-The kit is English-only: what the init installs is in English, and the only document with a Spanish version is this README (`README.es.md`, which the init deletes; `check-docs.py` compares the headings and code blocks of the two). A project installed in Spanish with 2.3.0 or earlier is not updated for now: see [Updating the template in your project](#update).
+The kit is English-only: everything the init installs is in English. A project installed in Spanish with 2.3.0 or earlier is not updated for now: see [Updating the template in your project](#update).
 
 | | 🦅 Full | 🐣 `--small` |
 |---|---|---|

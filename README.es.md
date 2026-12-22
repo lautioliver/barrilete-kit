@@ -321,7 +321,7 @@ El segundo argumento del init define a dónde van los PRs:
 
 Para proyectos de una o dos personas, agregá `--small`: `./scripts/init-template.sh "X" main --small`.
 
-El kit está solo en inglés: lo que instala el init está en inglés, y el único documento con versión en español es este README (`README.es.md`, que el init borra; `check-docs.py` compara los encabezados y los bloques de código de los dos). Un proyecto instalado en español con 2.3.0 o una versión anterior por ahora no se actualiza: ver [Actualizar la plantilla en tu proyecto](#actualizar).
+El kit está solo en inglés: todo lo que instala el init está en inglés. Un proyecto instalado en español con 2.3.0 o una versión anterior por ahora no se actualiza: ver [Actualizar la plantilla en tu proyecto](#actualizar).
 
 | | 🦅 Completo | 🐣 `--small` |
 |---|---|---|

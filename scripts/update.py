@@ -399,6 +399,9 @@ def frenar_otro_idioma(clon, ref, kit, disponibles):
         queda = "This template has no version with Spanish."
     elif numero(actual) and numero(actual) >= numero(ultima):
         queda = f"The project is already at {actual}; the last version with Spanish is {ultima}."
+    elif kit.get("ref") and subprocess.run(["git", "merge-base", "--is-ancestor", kit["ref"], ultima], cwd=clon,
+                                           capture_output=True).returncode != 0:
+        queda = f"The project was installed from a commit newer than {ultima}, the last version with Spanish."
     else:
         queda = f"You can still go to the last version with Spanish: --version {ultima}."
     salir(f"this project was installed with \"language\": \"{idioma}\" (.agent-kit.json) and the kit is English-only since #456: {ref} "

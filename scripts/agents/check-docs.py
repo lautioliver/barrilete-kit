@@ -29,11 +29,13 @@ Checks:
   (kebab-case, not a YAML 1.1 boolean or null) and each type in one class at most. One mistake, one error: a quoted id is reported once and still counts as a class. The classes ([id]) that review-pr names exist in it; if the
   file is missing, unreadable or empty, that is its own error and the skill is not blamed for each tag.
 - Skills (.claude/skills/*/SKILL.md) over 120 lines.
-- Subagents (.claude/agents/*.md) without name, description or tools, with a model that is not
-  opus, sonnet or haiku, or that do not point to the common contract (docs/agents/subagent-contract.md).
+- Subagents (.claude/agents/*.md) without name, description or tools, with the name of another one (Claude Code
+  would load both), with a model that is not opus, sonnet or haiku, or that do not point to the common contract (docs/agents/subagent-contract.md).
 - The kit is English-only (ADR-001, amendment of 2026-12-22): only in the kit itself (where scripts/init-template.sh is), a *.es.md, *.es.txt or
   *.es.yml other than the README.es.md of the root is an error, and README.es.md has to exist with the same number of headings and
   code blocks as README.md.
+- The format of the kit's labels.yml (only in the kit itself): labels.py reads it line by line, so a label or an alias written in another
+  YAML shape would be dropped without a word.
 - Members of .github/team.json that are repeated or have areas that are not in labels.yml.
 The paths in "ignore_check" of the map (for example, historical logs) are not validated.
 
@@ -260,6 +262,39 @@ if os.path.exists("scripts/init-template.sh"):
         for que, en, es in zip(("headings", "code blocks"), estructura("README.md"), estructura("README.es.md")):
             if en != es:
                 errores.append(f"README.es.md: {es} {que}, but README.md has {en} (one of the two is out of date).")
+
+
+def formato_de_etiquetas(ruta):
+    """An error if a labels.yml has a line that labels.py would drop without a word."""
+    with open(ruta, encoding="utf-8") as fh:
+        texto = fh.read()
+    bloques = re.split(r"^- name:", texto, flags=re.M)[1:]
+    # labels.py reads only this shape: `- name: x` at the start of the line, `  key: value` lines and an `  aliases:` list of
+    # `    - "x"` lines. Any other line (inline aliases, an alias with a comment, a bare dash, an indented list, `-   name:`, flow
+    # items) would be dropped without a word, so it is an error: the first one is reported, with its line.
+    items = len(re.findall(r"^- ", texto, re.M))
+    if items != len(bloques) or not bloques:
+        errores.append(f"{ruta}: {items} items (`- ` at the start of a line) but {len(bloques)} blocks `- name:` were read: a YAML "
+                       "format not supported by this check (write each label as `- name: ...`).")
+    valida = (re.compile(r"^\s*(?:#.*)?$"), re.compile(r"^- name: *(?:\"[^\"]*\"|'[^']*'|[^\s#\"'{\[][^#]*?) *$"),
+              re.compile(r"^  (?!aliases:)[a-z_]+: *\S.*$"), re.compile(r"^  aliases: *$"))
+    alias_ok = re.compile(r"^    - (?:\"[^\"]*\"|'[^']*'|[^\s#\"'{\[][^#]*?) *$")  # exactly one space after the dash: labels.py reads `- ` once
+    en_aliases = False  # `    - "x"` lines only count right after `  aliases:` (a stray one would be dropped without a word)
+    for n, linea in enumerate(texto.splitlines(), 1):
+        if re.match(r"^  aliases: *$", linea):
+            en_aliases = True
+        elif re.match(r"^(?:- name:|  [a-z_]+:)", linea):
+            en_aliases = False
+        if not (any(v.match(linea) for v in valida) or (en_aliases and alias_ok.match(linea))):
+            errores.append(f"{ruta}:{n}: format not supported by this check (it would be dropped without a word): {linea.strip()[:60]!r}. "
+                           "Use `- name:` at the start of the line, `  key: value` lines and `  aliases:` followed by `    - \"x\"` lines.")
+            break
+
+
+if os.path.exists("scripts/init-template.sh"):
+    for ruta in ("profiles/small/.github/labels.yml", ".github/labels.yml"):
+        if os.path.exists(ruta):
+            formato_de_etiquetas(ruta)
 
 RED_CAMPOS = {"name", "when", "run", "format", "timeout"}
 
@@ -658,6 +693,7 @@ if os.path.exists("AGENTS.md"):
 
 # Subagents: the orchestrator picks the model by role, and all return the same output.
 CONTRATO, AGENTES = "docs/agents/subagent-contract.md", ".claude/agents"
+agentes_vistos = {}  # name → file: a copy (a translation, x.es.md) would be a second agent with the same name
 for nombre in sorted(os.listdir(AGENTES)) if os.path.isdir(AGENTES) else []:
     if not nombre.endswith(".md"):
         continue
@@ -668,6 +704,10 @@ for nombre in sorted(os.listdir(AGENTES)) if os.path.isdir(AGENTES) else []:
     for campo in ("name", "description", "tools"):
         if not campos.get(campo):
             errores.append(f"{ruta}: '{campo}:' is missing in the frontmatter.")
+    if campos.get("name") in agentes_vistos:
+        errores.append(f"{ruta}: Claude Code would load it as a second agent named '{campos['name']}', like {agentes_vistos[campos['name']]}.")
+    elif campos.get("name"):
+        agentes_vistos[campos["name"]] = ruta
     if campos.get("model") not in ("opus", "sonnet", "haiku"):
         errores.append(f"{ruta}: model '{campos.get('model', '')}' (must be opus, sonnet or haiku: the model is part of the role, it is not inherited).")
     if CONTRATO not in texto:

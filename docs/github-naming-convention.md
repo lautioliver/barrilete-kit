@@ -320,8 +320,8 @@ A short `release/*` was chosen instead of a permanent `staging` branch: each ver
 
 | Option | Detail |
 |---|---|
-| A — All in English | International standard; better for tools and for bringing in outside people |
-| B — Types in English, descriptions in the team's language ⭐ | The types (`feat`, `fix`) are part of the standard and are not translated; the description is in the language the team and the business use |
+| A — All in English ⭐ | International standard; better for tools and for bringing in outside people |
+| B — Types in English, descriptions in the team's language | The types (`feat`, `fix`) are part of the standard and are not translated; the description is in the language the team and the business use |
 | C — All in the team's language | Breaks compatibility with tools (`funcionalidad:` is not a valid type) |
 
 > ✅ **DECIDED (<DATE>):** the description of commits and PR titles is written in English, like the types and scopes (the kit is English-only).
@@ -380,7 +380,7 @@ Mark the option chosen by the team and the date:
 | 6 | Project fields | | | priority as a field or a label? |
 | 7 | Milestones | | | |
 | 8 | Versioning | | | |
-| 9 | Language | ✅ B — types in English, description in English | <DATE> | Comes decided: the kit is English-only |
+| 9 | Language | ✅ A — all in English | <DATE> | Comes decided: the kit is English-only |
 
 ---
 
