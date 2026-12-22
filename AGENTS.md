@@ -88,7 +88,7 @@ Source of truth: `docs/github-naming-convention.md`. Labels: `.github/labels.yml
 - **Worktrees:** `prepare.sh <n> --worktree` uses `../<repo>-wt/develop` for standalone issues and hotfixes and `../<repo>-wt/<N>` for the sub-issues of epic #N, one issue at a time (`prepare.sh --test` creates `<N>-test/`, `prepare.sh --done` frees `develop/`; ADR-008, `docs/github-naming-convention.md`).
 - **Commits and PR titles:** Conventional Commits 1.0, `<type>(<scope>): <description>`, imperative, lowercase, no final period, ≤ 72 characters. Types in English; description in English.
 <!-- template:start -->
-- **Commit descriptions in this repo (the template itself):** in Spanish. Everywhere else, in English.
+- **In this repo (the template itself)** they are in English too, since #456. The older history is in Spanish: do not imitate it.
 <!-- template:end -->
 - **Scopes:** those in `docs/github-naming-convention.md` §2. If a change touches several, omit the scope or split it into several commits.
 - **PR body:** `.github/pull_request_template.md` (What changes / Why / Business logic affected / How to test it / `Closes #n`).

@@ -327,7 +327,7 @@ A short `release/*` was chosen instead of a permanent `staging` branch: each ver
 > ✅ **DECIDED (<DATE>):** the description of commits and PR titles is written in English, like the types and scopes (the kit is English-only).
 
 <!-- template:start -->
-> In this repo (the template itself) the descriptions are in Spanish.
+> In this repo (the template itself) commits and PR titles are in English too, since #456. The older history is in Spanish: do not imitate it.
 <!-- template:end -->
 
 **Always without accents or ñ in branch and label names** (`user-view`, `design`, not `diseño`).

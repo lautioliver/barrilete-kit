@@ -176,7 +176,7 @@ grep -qF "$con_otra" "$p/.claude/skills/implement-issue/SKILL.md"; tap_check $? 
 
 # The kit is English-only (#456): --lang es is rejected, with a clear message and without touching anything. The init keeps
 # the --lang branch because the update.py and grow.py of the installed projects pass `--lang <language>`: `en` has to go on
-# working, and `es` has to stop there (without the branch they would install in English over the Spanish files).
+# working, and so does `es` when an update.py runs it (scripts/agents/test-i18n.sh tests that).
 grep -Eq '^\s*--lang\)' "$RAIZ/scripts/init-template.sh"; tap_check $? "456: the init keeps the --lang) branch that the update.py of installed projects looks for"
 for malo in "--lang es" "--lang=es" "--small --lang es"; do
   p="$TMP/lang-es"; rm -rf "$p"; copiar "$p"
@@ -294,8 +294,8 @@ largos=$(wc -l <"$p/.claude/skills/implement-issue/SKILL.md" | tr -d ' ')/$(wc -
 if [ "$largos" = 63/32/20 ]; then r=0; else r=1; fi
 tap_check $r "[real chico] implement-issue, create-issue y update-docs tienen el largo del perfil (63, 32, 20)" "[real chico] implement-issue, create-issue y update-docs tienen el largo del perfil (63, 32, 20)"
 ! [ -e "$p/.claude/agents" ] && ! [ -e "$p/.claude/i18n" ]; tap_check $? "[real chico] sin agentes ni .claude/i18n" "[real chico] sin agentes ni .claude/i18n"
-# R-6 (ADR-001, enmienda de #456): la descripción de los commits y de los títulos de PR va en inglés en los proyectos. El kit
-# se queda con descripciones en español (lo dice su AGENTS.md en un bloque template: que el init borra).
+# R-6 (ADR-001, enmienda de #456): la descripción de los commits y de los títulos de PR va en inglés en los proyectos y también en
+# el kit (lo dice en un bloque template: que el init borra; lo prueba scripts/agents/test-i18n.sh).
 for modo in completo chico; do
   lengua=English
   p="$TMP/commitlang-$modo"
@@ -317,13 +317,10 @@ for modo in completo chico; do
     n=$(grep -nE 'is written in ' "$p/docs/github-naming-convention.md" | head -1 | cut -d: -f1)
     if [ -n "$n" ] && [ -z "$(sed -n "$((n + 1))p" "$p/docs/github-naming-convention.md")" ]; then r=0; else r=1; fi; tap_check $r "[<modo> R-6] después del bloque DECIDED de la convención queda una línea en blanco" "[$modo R-6] después del bloque DECIDED de la convención queda una línea en blanco"
   fi
-  ! grep -rq 'the template itself\|la plantilla misma' "$p/AGENTS.md" "$p/docs" "$p/.claude/skills" 2>/dev/null; tap_check $? "[<modo> R-6] el aviso del kit (descripciones en español en este repo) no llega al proyecto" "[$modo R-6] el aviso del kit (descripciones en español en este repo) no llega al proyecto"
+  ! grep -rq 'the template itself\|la plantilla misma' "$p/AGENTS.md" "$p/docs" "$p/.claude/skills" 2>/dev/null; tap_check $? "[<modo> R-6] el aviso del kit sobre sus propios commits no llega al proyecto" "[$modo R-6] el aviso del kit sobre sus propios commits no llega al proyecto"
 done
 [ -z "$(cd "$RAIZ" && git grep -l '<COMMIT_LANG>' -- . ':!CHANGELOG.md' ':!docs/decisions/ADR-001-*' ':!scripts/test-*.sh' || :)" ]
 tap_check $? "456: no <COMMIT_LANG> marker is left in the kit (projects always write the descriptions in English)"
-if grep -q 'template:start' "$RAIZ/AGENTS.md" && grep -qi 'in Spanish' "$RAIZ/AGENTS.md" \
-  && grep -qi 'in Spanish' "$RAIZ/docs/github-naming-convention.md" && grep -qi 'in Spanish' "$RAIZ/.claude/skills/git-workflow/SKILL.md"; then r=0; else r=1; fi
-tap_check $r "el kit dice, en un bloque template:, que sus commits van en español (AGENTS.md, convención y git-workflow: quien lea solo la skill o la convención también lo sabe)"
 
 # Un docs/*.es.md propio del proyecto no es un error: solo el kit es de un idioma.
 p="$TMP/lang-propio"
