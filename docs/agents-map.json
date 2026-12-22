@@ -220,11 +220,13 @@
       "name": "learning",
       "when": [
         "scripts/agents/learning.py",
+        "scripts/agents/learning_report.py",
         "scripts/agents/task_events.py",
         "scripts/agents/test-learning.sh",
+        "scripts/agents/test-learning-report.sh",
         "scripts/agents/test_task_events.py"
       ],
-      "run": "bash scripts/agents/test-learning.sh && python3 -m unittest scripts/agents/test_task_events.py"
+      "run": "bash scripts/agents/test-learning.sh && bash scripts/agents/test-learning-report.sh && python3 -m unittest scripts/agents/test_task_events.py"
     },
     {
       "name": "guardrails-learning",

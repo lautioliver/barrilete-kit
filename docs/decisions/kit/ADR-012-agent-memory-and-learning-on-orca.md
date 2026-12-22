@@ -115,3 +115,11 @@ By lautioliver/barrilete-kit#444, **proposed**: it takes effect when @lautiolive
 By lautioliver/barrilete-kit#440, **proposed**: it takes effect when @lautioliver accepts it by merging its PR.
 
 - **D11.** "In a variable it reads" becomes: in the first line of the file `barrilete-model`, in the git dir of the worker's worktree (`git rev-parse --absolute-git-dir`), which the worker writes as its first step with the model the encargado passed to `worker-start --model`; `learning.py` reads `BK_MODEL`, then `BARRILETE_MODEL`, then that file, and `worker-done.sh --model` overrides it for the `task_end`. Reason: Orca exports no variable, and a variable set by the worker does not reach its hooks (`guardrails.py`) or its later shells, while the git dir is the same for all of them and is never committed.
+
+## Amendment (proposed) 2026-12-21 (#432)
+
+By lautioliver/barrilete-kit#432, **proposed**: it takes effect when @lautioliver accepts it by merging its PR. Decided by the person on 2026-12-21 (answering the open points of #432):
+
+- **D10.** `learning.py emit-findings` also writes one `review` event (only the `pr`) per published review, with or without tagged findings. Reason: a review with no findings leaves no `finding`, and the report needs to count it as a round.
+- **D11.** The `task_end` that `worker-done.sh` writes for a `pr <n>` result also carries the `pr`. Reason: it is how the report joins a PR's findings and reviews to the implementer's model, harness and role.
+- **D12.** The report is `learning.py report [--html <file>] [--by role]`. A cell is rule × model × harness of the implementer of the PR (`--by role` adds the role); a round is one published review; the rule's `accepted` date is read from its frontmatter, in `barrilete-rules` at the SHA of `rules.lock` (cloned, as `sync-rules` does) or in `.barrilete/rules/`. Under 20 rounds per cell it says "small sample" with no verdict; with 20 or more, "no effect" if the findings per round drop less than 10%. Details in `docs/agents/learning-event.md`.

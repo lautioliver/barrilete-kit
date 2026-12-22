@@ -68,7 +68,7 @@ gh pr review <n> --comment --body-file <file>
 python3 scripts/agents/learning.py emit-findings <n> <file>
 ```
 
-Whoever publishes the review emits its findings at that moment (kit/ADR-012 D10, amended): the second command writes one `finding` learning event per `[class]` line of the file you published, with only the class and the PR (never the text or the path); a review with no tagged findings writes none, and it exits 64 without writing anything if a tag names a class that does not exist (fix the tag and run it again). Run it once, only after `gh pr review` succeeded: a review that is not published leaves no event, and running it twice counts the findings twice. Run it from the project's checkout, not the PR's.
+Whoever publishes the review emits its findings at that moment (kit/ADR-012 D10, amended): the second command writes one `review` event and one `finding` learning event per `[class]` line of the file you published, with only the class and the PR (never the text or the path); a review with no tagged findings writes only the `review` event (the round the report counts: kit/ADR-012 D12), and it exits 64 without writing anything if a tag names a class that does not exist (fix the tag and run it again). Run it once, only after `gh pr review` succeeded: a review that is not published leaves no event, and running it twice counts the findings twice. Run it from the project's checkout, not the PR's.
 
 Right before returning (or publishing), read again the PR body and `cd <root> && gh pr checks <n>`: they may have changed during the review (a push, a new CI result), and the review has to be about what is there now.
 

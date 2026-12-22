@@ -30,12 +30,12 @@ One JSON line per event, only with the fields of the ADR-007 D3 table. Required:
 | `pr` | a positive number |
 | `provider`, `harness`, `area`, `role`, `class`, `rule_id`, `outcome` | slug: lowercase, numbers and hyphens |
 | `model` | a model id without spaces (`claude-sonnet-5-5`, `openai/gpt-4o`) |
-| `kind` | `check_run`, `task_end`, `deviation` or `finding` |
+| `kind` | `check_run`, `task_end`, `deviation`, `finding` or `review` |
 | `evidence_ref` | a local path (`[A-Za-z0-9._~/-]`, up to 300), or only one of these URLs of `https://github.com/<owner>/<repo>/`: `pull/<n>` or `issues/<n>` (optional `#issuecomment-<n>` or `#discussion_r<n>`), `blob/<sha>/<path>` (optional `#L<n>` or `#L<n>-L<m>`; the path in that class, no `..`, up to 300) and `commit/<sha>`. `<sha>` is 7 to 40 lowercase hex digits; `<owner>` is up to 39 letters, numbers or `-`, not starting with `-`; `<repo>` is up to 100 of `[A-Za-z0-9._-]`, never only dots. Any other URL is rejected: `push` publishes the store, and a webhook or a token travels in the others (ADR-007 D3). Never the evidence itself |
 | `rules_ref` | `<12 hex>.<12 hex>` (below) |
 
 - `class`: in `finding`, an id from `classes.yml`; in `deviation`, the deviation type as a slug (`guardrail-block`, `user-correction`…), which D5 connects to a class through the `deviations` list of `classes.yml` (ADR-007 D3 and D5). The validator only checks that it is a slug.
-- `outcome`: `pass`, `fail` or `skipped` in `check_run`; `completed`, `failed`, `incomplete` or `cancelled` in `task_end`; it does not go in `deviation` or `finding`.
+- `outcome`: `pass`, `fail` or `skipped` in `check_run`; `completed`, `failed`, `incomplete` or `cancelled` in `task_end`; it does not go in `deviation`, `finding` or `review`.
 - A field that is not in the table, or one with free text, makes the event invalid and nothing is written. The error names the field, never its value.
 - `model` comes from `BK_MODEL` (or, without it, from `BARRILETE_MODEL`, which `bk` exports, or, without either, from the file `barrilete-model` in the git dir of the worktree where it runs, which an Orca worker writes as its first step: no variable reaches its hooks or its later shells, kit/ADR-012 D11); `harness` from `BK_HARNESS` (or, if it is unset or empty, `claude-code` with `CLAUDECODE=1`; a non-empty invalid one is `unknown`); `provider` from `BK_PROVIDER` (or `BARRILETE_PROVIDER`). Without a known model or harness the event says `unknown`: the emitter never guesses.
 - The v0 lines of #323 (the `check_run` of `verify.py` before v1, with `check` and `branch`) are not migrated: `validate` counts them apart as legacy and does not mark them broken, as long as they have exactly that shape. Their `branch` has the characters of a branch name (letters, `ñ` included, numbers, `.`, `_`, `/`, `@`, `+`, `#` and `-`, without `..`), as v0 wrote it; their `task_id`, the ADR-005 one.
@@ -51,9 +51,10 @@ One JSON line per event, only with the fields of the ADR-007 D3 table. Required:
 |---|---|---|
 | `check_run` | `verify.py` | each rule check of `.barrilete/checks.json` that runs |
 | `task_end` | `task_events.py` | the `Stop` after `bk done`, once `task.json` is terminal; one per task |
-| `task_end` (Orca worker) | `worker-done.sh` (`--role`, `--model`) | right before its `worker_done`, with `completed` (`pr`, `blockers`) or `failed` (`dropped`, `escalate`); one per task (kit/ADR-012 D11) |
+| `task_end` (Orca worker) | `worker-done.sh` (`--role`, `--model`) | right before its `worker_done`, with `completed` (`pr`, `blockers`; `pr <n>` also carries the `pr`, which is how the report joins the PR's findings and reviews to the implementer's model, harness and role) or `failed` (`dropped`, `escalate`); one per task (kit/ADR-012 D11) |
 | `deviation` (`class=guardrail-block`) | `guardrails.py` | each command it blocks, in Claude Code, Codex, Copilot, Cursor and pi; the hook registration of each tool sets `BK_HARNESS` (`codex`, `copilot`, `cursor`; pi from `guardrails.ts`) when it is unset. It goes to the store of the repo of the session's working directory (the `cwd` the hook gets, not a `cd` inside the command); outside any repo (the home of an Orca bot, kit/ADR-009 D9), to the one of the checkout that `guardrails.py` belongs to. It never changes what the hook answers: if the event cannot be written, it blocks all the same |
 | `finding` | whoever publishes a review: the encargado after the person's «yes», the room reviewer bot or a `review-pr` session (kit/ADR-012 D10, amended), with `learning.py emit-findings <pr> <review file>` | right after `gh pr review` succeeds; one event per `[class]` line of the review, with only `class` and `pr`; none if the review has no tagged findings or is not published |
+| `review` | the same command, in the same call | one per published review, with only `pr`, with or without tagged findings: it is the round the per-cell report counts (kit/ADR-012 D12). It is written first; with an invalid tag nothing is written |
 | `deviation` (the rest) | nobody for now: the transcript deviations are dropped until a rule needs them (kit/ADR-012 D11) | — |
 
 Writing never stops the work: if the event cannot be written, `verify.py` and the hook go on.
@@ -63,7 +64,19 @@ Writing never stops the work: if the event cannot be written, `verify.py` and th
 ```bash
 python3 scripts/agents/learning.py validate .barrilete/learning/events.jsonl   # 3 and the line of each broken event; counts legacy v0 lines apart
 python3 scripts/agents/learning.py emit check_run rule_id=pr-metadata outcome=pass   # only ts, pr, area, role, class, rule_id, outcome and evidence_ref (inside a bk task not role or pr, which come from task.json); 64 with any other
-python3 scripts/agents/learning.py emit-findings 12 review.md                  # one finding per [class] line of a published review; 64 and nothing written with a class not in classes.yml
+python3 scripts/agents/learning.py emit-findings 12 review.md                  # one review, plus one finding per [class] line of a published review; 64 and nothing written with a class not in classes.yml
+python3 scripts/agents/learning.py report [--html <file>] [--by role]          # the effect of each rule per cell (below)
 python3 scripts/agents/learning.py push                                        # store branch only; 1 if git rejects it (with git's reason), 3 with an invalid learning.json
 python3 scripts/agents/learning.py rules-ref implementer
 ```
+
+## Report
+
+`learning.py report` (kit/ADR-012 D12, ADR-007 D5; `learning_report.py`) shows, per rule the project applies and per cell, whether the rule moved anything. It reads only the store, `.barrilete/rules.lock` (it clones `barrilete-rules` at that SHA, as `sync-rules` does, for the `classes`, `check` and `accepted` date of each rule) and `.barrilete/rules/`, and writes nothing in the store. `--url` changes the clone's URL; `--html <file>` also writes a page; `--by role` adds the implementer's role to the cell.
+
+- **Cell:** rule × model × harness (× role) of the **implementer of the PR**: the earliest `task_end` with that `pr`. The `finding` and `review` events are joined to it by `pr`, so the reviewer's own model does not matter. A PR with no such `task_end`, or whose model is `unknown`, counts towards no cell.
+- **Round:** one `review` event (one published review). A PR reviewed twice is two rounds.
+- **Before / after:** the day of the event against the `accepted` date of the rule (the same day is after). Only `accepted` rules that apply to the project; one with no `accepted` date is listed apart.
+- **Per cell:** findings of the rule's `classes` per round, before and after, and the failure rate of its check (`skipped` does not count). The check runs are cut by model and harness, those of the event itself.
+- **Verdict:** under 20 rounds (before and after together), `small sample` and no verdict. With 20 or more: `no baseline` if there are no rounds before or after, `improves` if findings per round dropped 10% or more, `no effect` if not.
+- Out of this report for now: the deviations per task that ADR-007 D5 also lists.
