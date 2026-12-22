@@ -207,7 +207,6 @@ titulo=$(jq -r .title <<<"$issue")
 kit_json="$(git rev-parse --show-toplevel)/.agent-kit.json"
 kit_opcion() { [ -f "$kit_json" ] && jq -r "$1 // empty" "$kit_json" 2>/dev/null || true; }
 case "${AGENT_BRANCH_TYPE:-$(kit_opcion .agent_branch_type)}" in 1|true) CON_TIPO=1 ;; *) CON_TIPO="" ;; esac
-IDIOMA=$(kit_opcion .language); [ "$IDIOMA" = es ] || IDIOMA=en
 TIPO=""
 if [ -n "$CON_TIPO" ]; then
   TIPO=$(jq -r '[.labels[].name | select(startswith("type:") or startswith("tipo:")) | sub("^(type|tipo):"; "")] | first // empty' <<<"$issue")
@@ -218,9 +217,8 @@ fi
 #   cut (claude/<n>-…): ≤ 40 characters, as always. name (--name): ≤ 50 characters, no word cut.
 #   prune (claude/<type>/<n>-…): without the "Audit <area>:" prefix, the leading verb (except in bugs and
 #   audits: their title may start with the symptom) and filler words, ≤ 30 characters without cutting words.
-#   In Spanish the leading verb is the one ending in -ar/-er/-ir ("PR 1 mergeado" keeps "pr").
 slug() {
-  printf '%s' "$1" | MODO="$2" TIPO="$TIPO" IDIOMA="$IDIOMA" perl -CS -MUnicode::Normalize -0777 -ne '
+  printf '%s' "$1" | MODO="$2" TIPO="$TIPO" perl -CS -MUnicode::Normalize -0777 -ne '
     my $t = lc NFD($_); $t =~ s/\pM//g;
     if ($ENV{MODO} eq "cut") { $t =~ s/[^a-z0-9]+/-/g; $t =~ s/^-+|-+$//g; $t =~ s/^(.{1,40})(-.*)?$/$1/ if length($t) > 40; print $t; exit; }
     my @p;
@@ -228,11 +226,8 @@ slug() {
       $t = $1 if $t =~ /^(?:audit|auditoria)\b[^:\n]{0,60}:\s*(\S.*)$/s;
       my @todas = grep { length } split /[^a-z0-9]+/, $t;
       @p = @todas;
-      my $verbo = $ENV{IDIOMA} eq "es" ? qr/^[a-z]{3,}(?:ar|er|ir)$/ : qr/^[a-z]+$/;
-      shift @p if @p > 1 && $ENV{TIPO} !~ /^(?:fix|audit)$/ && $p[0] =~ $verbo;
-      my @relleno = $ENV{IDIOMA} eq "es"
-        ? qw(el la los las lo un una unos unas de del al a en y e o u que con por para se su sus es entre como)
-        : qw(the a an of to in on at by for from with and or is are as into between that);
+      shift @p if @p > 1 && $ENV{TIPO} !~ /^(?:fix|audit)$/ && $p[0] =~ /^[a-z]+$/;
+      my @relleno = qw(the a an of to in on at by for from with and or is are as into between that);
       my %relleno = map { $_ => 1 } @relleno;
       @p = grep { !$relleno{$_} } @p;
       @p = @todas unless @p;
