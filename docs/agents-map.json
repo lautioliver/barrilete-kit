@@ -1,5 +1,5 @@
 {
-  "_help": "Map for agents and CI. 'docs': which document to review when certain files change (used by update-docs, implement-issue and review-pr). 'contexts': the bounded contexts of the project (ADR-003 D3), as [{\"name\": \"...\", \"paths\": [\"<glob>\"], \"depends_on\": [\"<name>\"]}]: name, paths (globs) and depends_on (the names of other contexts it may use). Empty until the project defines them; docs/reference/contexts.md is its prose. 'sensitive': paths that must be asked about before changing them and that need /security-review (see AGENTS.md, Agent autonomy). 'verify': what to run before the PR according to what changed (scripts/agents/verify.py). 'red': how red.sh gets the structured report of each test stack (ADR-002 D2): name, when (globs of changed files), run (with {out}), format (junit), optional timeout in seconds. 'required': documents that must exist (validated by scripts/agents/check-docs.py). 'ignore_check': paths that check-docs.py does not validate, such as historical logs that cite files that no longer exist. Git-style globs: ** any depth, * one level. A path that starts with ? is optional: check-docs does not fail if it matches no file (useful for stack alternatives, such as package.json or *.lock). 'parity': true|false, switch of the language-parity check (each X.md with its X.es.md): the template turns it on while its content is translated and the init turns it off in projects, which have a single language. 'parity_ignore': .md files that have no .es.md version (the language-parity check; ignore_check does not exempt them). The project's own paths go without ?: if they stop existing, the check fails. TODO: fill in with the project's paths.",
+  "_help": "Map for agents and CI. 'docs': which document to review when certain files change (used by update-docs, implement-issue and review-pr). 'contexts': the bounded contexts of the project (ADR-003 D3), as [{\"name\": \"...\", \"paths\": [\"<glob>\"], \"depends_on\": [\"<name>\"]}]: name, paths (globs) and depends_on (the names of other contexts it may use). Empty until the project defines them; docs/reference/contexts.md is its prose. 'sensitive': paths that must be asked about before changing them and that need /security-review (see AGENTS.md, Agent autonomy). 'verify': what to run before the PR according to what changed (scripts/agents/verify.py). 'red': how red.sh gets the structured report of each test stack (ADR-002 D2): name, when (globs of changed files), run (with {out}), format (junit), optional timeout in seconds. 'required': documents that must exist (validated by scripts/agents/check-docs.py). 'ignore_check': paths that check-docs.py does not validate, such as historical logs that cite files that no longer exist. Git-style globs: ** any depth, * one level. A path that starts with ? is optional: check-docs does not fail if it matches no file (useful for stack alternatives, such as package.json or *.lock). The project's own paths go without ?: if they stop existing, the check fails. TODO: fill in with the project's paths.",
   "docs": [
     {
       "when": [
@@ -57,7 +57,6 @@
     {
       "when": [
         ".claude/agents/**",
-        "?.claude/i18n/agents/**",
         "docs/agents/subagent-contract.md"
       ],
       "review": [
@@ -153,13 +152,11 @@
         ".claude/skills/coordinador/**",
         ".claude/skills/rotate-room-chat/**",
         ".claude/agents/**",
-        "?.claude/i18n/agents/**",
         "docs/agents/subagent-contract*.md",
         ".claude/skills/implement-issue/**",
         ".claude/skills/review-pr/**",
         "scripts/agents/task_events.py",
-        "AGENTS.md",
-        "?AGENTS.es.md"
+        "AGENTS.md"
       ]
     }
   ],
@@ -256,11 +253,8 @@
         "scripts/agents/worktree-lock.sh",
         "scripts/agents/test-worktree-lock.sh",
         "docs/agents/subagent-contract.md",
-        "?docs/agents/subagent-contract.es.md",
         ".claude/agents/reviewer.md",
-        "?.claude/i18n/agents/reviewer.es.md",
-        ".claude/skills/review-pr/SKILL.md",
-        "?.claude/skills/review-pr/SKILL.es.md"
+        ".claude/skills/review-pr/SKILL.md"
       ],
       "run": "bash scripts/agents/test-worktree-lock.sh"
     },
@@ -269,7 +263,6 @@
       "when": [
         "scripts/agents/git-quiet.sh",
         ".claude/agents/**",
-        "?.claude/i18n/agents/**",
         "docs/agents/subagent-contract.md",
         "scripts/agents/check-docs.py",
         "scripts/agents/test-agents.sh"
@@ -283,8 +276,7 @@
         "scripts/agents/bitacora/**",
         "scripts/agents/test-bitacora-add.sh",
         ".claude/skills/bitacora/**",
-        "docs/agents/bitacora.md",
-        "?docs/agents/bitacora.es.md"
+        "docs/agents/bitacora.md"
       ],
       "run": "bash scripts/agents/test-bitacora-add.sh"
     },
@@ -336,10 +328,8 @@
         "scripts/agents/test-i18n.sh",
         "scripts/init-template.sh",
         ".claude/agents/**",
-        "?.claude/i18n/**",
         ".claude/skills/*/SKILL.md",
         ".github/workflows/docs.yml",
-        ".claude/skills/**/*.es.md",
         ".claude/skills/improve-skills/retro-template.md",
         "scripts/agents/test-agents.sh",
         ".claude/skills/orchestrate/test-orchestrate.sh",
@@ -352,7 +342,6 @@
       "when": [
         "docs/agents/classes.yml",
         ".claude/skills/review-pr/SKILL.md",
-        "?.claude/skills/review-pr/SKILL.es.md",
         "scripts/agents/check-docs.py",
         "scripts/agents/test-classes.sh"
       ],
@@ -545,12 +534,6 @@
   "ignore_check": [
     "profiles/**",
     "CHANGELOG.md",
-    "docs/decisions/ADR-001-*"
-  ],
-  "parity": true,
-  "parity_ignore": [
-    "CHANGELOG.md",
-    "CLAUDE.md",
     "docs/decisions/ADR-001-*"
   ]
 }

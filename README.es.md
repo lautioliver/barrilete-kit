@@ -9,7 +9,7 @@
   <a href="#empezar"><img src="https://img.shields.io/badge/🚀_empezar-B4122B?style=for-the-badge" alt="Empezar"></a>
   <a href="#el-flujo"><img src="https://img.shields.io/badge/🪁_el_flujo-FFB020?style=for-the-badge" alt="El flujo"></a>
   <a href="#skills"><img src="https://img.shields.io/badge/🧰_skills-2B59FF?style=for-the-badge" alt="Skills"></a>
-  <a href=".github/brand/README.es.md"><img src="https://img.shields.io/badge/🎨_marca-14161A?style=for-the-badge" alt="Marca"></a>
+  <a href=".github/brand/README.md"><img src="https://img.shields.io/badge/🎨_marca-14161A?style=for-the-badge" alt="Marca"></a>
 </p>
 <!-- brand:end -->
 
@@ -57,7 +57,7 @@ Plantilla de repo para trabajar con agentes de código **sin perder el control**
 
 <!-- template:start -->
 > [!NOTE]
-> ¿La probás por primera vez para contar cómo te fue? Seguí la [guía de prueba](docs/try-the-template.es.md): pasos, qué anotar y el formulario para reportarlo.
+> ¿La probás por primera vez para contar cómo te fue? Seguí la [guía de prueba](docs/try-the-template.md) (en inglés): pasos, qué anotar y el formulario para reportarlo.
 
 > [!NOTE]
 > Los docs tenían nombres de archivo en español. Si tenés un link viejo, a dónde fue cada archivo está en la [tabla de renombres](CHANGELOG.md#tabla-de-renombres-09--nuevo) del changelog.
@@ -70,10 +70,8 @@ Plantilla de repo para trabajar con agentes de código **sin perder el control**
 2. Inicializalo:
 
    ```bash
-   ./scripts/init-template.sh "Nombre del proyecto" main --lang es
+   ./scripts/init-template.sh "Nombre del proyecto" main
    ```
-
-   Sin `--lang es` el proyecto queda en inglés (el valor por defecto).
 
    Pone el nombre, la rama base, la regla de ramas y la fecha en todos los archivos, escribe `.agent-kit.json` (commitealo) y se borra solo. Para elegir otra rama base o el modo chico, ver [Modos](#modos).
 3. Completá los `TODO:` (`grep -rn "TODO:" .`). Lo mínimo:
@@ -96,16 +94,16 @@ Plantilla de repo para trabajar con agentes de código **sin perder el control**
 ¿Ya tenés un repo? El instalador suma el kit sin pisar tus archivos. Corrilo desde la raíz del proyecto, con el working tree limpio:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lautioliver/barrilete-kit/main/scripts/install.py | python3 - "Proyecto" main [--lang es] [--small] [--draft]
+curl -fsSL https://raw.githubusercontent.com/lautioliver/barrilete-kit/main/scripts/install.py | python3 - "Proyecto" main [--small] [--draft]
 ```
 
 O cloná la plantilla y correlo desde el clon, para leerlo antes de correrlo:
 
 ```bash
-python3 <clon de la plantilla>/scripts/install.py "Proyecto" main --lang es
+python3 <clon de la plantilla>/scripts/install.py "Proyecto" main
 ```
 
-`main` es la rama base (o `develop`), y `releases` funciona igual que en el init. `--draft` imprime el plan y no escribe nada. `--template <url o ruta>` y `--version vX.Y.Z` eligen de dónde sale el kit. Lo que va después de `--` se pasa tal cual a `init-template.sh` (por ejemplo `-- --lang es`, o `-- --flow-line` para la [línea del flujo](docs/guides/flow-line.md) en Claude Code).
+`main` es la rama base (o `develop`), y `releases` funciona igual que en el init. `--draft` imprime el plan y no escribe nada. `--template <url o ruta>` y `--version vX.Y.Z` eligen de dónde sale el kit. Lo que va después de `--` se pasa tal cual a `init-template.sh` (por ejemplo `-- --flow-line` para la [línea del flujo](docs/guides/flow-line.md) en Claude Code).
 
 Qué toca:
 
@@ -315,15 +313,15 @@ El segundo argumento del init define a dónde van los PRs:
 
 | Comando | Flujo | Cuándo |
 |---|---|---|
-| `init-template.sh "X" main --lang es` | rama → `main` | 🌱 Proyecto nuevo, sin usuarios todavía |
-| `init-template.sh "X" develop --lang es` | rama → `develop` → `main` | 🔀 Separar integración de producción |
-| `init-template.sh "X" develop releases --lang es` | rama → `develop` → `release/vX.Y.Z` → `main` | 🚢 Ya hay usuarios activos: cada versión se congela y se prueba en staging antes de llegar a producción |
+| `init-template.sh "X" main` | rama → `main` | 🌱 Proyecto nuevo, sin usuarios todavía |
+| `init-template.sh "X" develop` | rama → `develop` → `main` | 🔀 Separar integración de producción |
+| `init-template.sh "X" develop releases` | rama → `develop` → `release/vX.Y.Z` → `main` | 🚢 Ya hay usuarios activos: cada versión se congela y se prueba en staging antes de llegar a producción |
 
 ### 🐣 Completo o chico
 
-Para proyectos de una o dos personas, agregá `--small`: `./scripts/init-template.sh "X" main --small --lang es`.
+Para proyectos de una o dos personas, agregá `--small`: `./scripts/init-template.sh "X" main --small`.
 
-El idioma de la prosa se elige con `--lang en|es` (por defecto `en`, combina con `--small` y con `releases`): con `es`, cada `X.md` se reemplaza por su `X.es.md`; en los dos casos se borran los `.es.md` que sobran, y `language` queda en `.agent-kit.json` para que `update.py` y `grow.py` reproduzcan la instalación. En la plantilla, con `"parity": true` en `docs/agents-map.json` (el init lo deja en `false` en los proyectos), `check-docs.py` exige que cada `X.md` tenga su `X.es.md` con los mismos encabezados y bloques de código.
+El kit está solo en inglés: lo que instala el init está en inglés, y el único documento con versión en español es este README (`README.es.md`, que el init borra; `check-docs.py` compara los encabezados y los bloques de código de los dos). Un proyecto instalado en español con 2.3.0 o una versión anterior por ahora no se actualiza: ver [Actualizar la plantilla en tu proyecto](#actualizar).
 
 | | 🦅 Completo | 🐣 `--small` |
 |---|---|---|
@@ -334,8 +332,6 @@ El idioma de la prosa se elige con `--lang en|es` (por defecto `en`, combina con
 | Convención de GitHub | documento con opciones y decisiones | una página con las reglas |
 | Autonomía y rutas sensibles | `AGENTS.md` + `docs/agents-map.json` | todo en `AGENTS.md`, con la checklist de migraciones |
 | No trae | | épicas y `plan-feature`, `review-pr`, `project-status`, bloqueos, labeler, formularios de issue, modo releases, subagentes, `orchestrate`, `encargado` y `coordinador` |
-
-El modo chico deja solo el README en el idioma elegido (en inglés por defecto; `--lang es` deja el español).
 
 <details>
 <summary><b>📈 Si el proyecto chico crece</b></summary>
@@ -372,6 +368,8 @@ Inicializa la versión nueva con los datos del proyecto y la compara archivo por
 - El glosario y el mapa de contextos (ADR-003) llegan como cualquier archivo nuevo; si tu índice de docs (`docs/README.md`, y `docs/llms.txt` en el modo completo) no los enlaza, el resumen dice qué agregar.
 - Lo que el proyecto borró no vuelve.
 
+Un proyecto instalado en español (`"language": "es"` en `.agent-kit.json`) frena con un mensaje y no cambia nada, porque el kit está solo en inglés: `update.py` le reemplazaría la prosa por la inglesa. Todavía puede ir a la última versión con español, que el mensaje nombra (`--version vX.Y.Z`). Qué pasa después con estos proyectos se está decidiendo en [#456](https://github.com/lautioliver/barrilete-kit/issues/456).
+
 Un proyecto creado con 0.9 (nombres en español) se migra en la misma corrida a los nombres, claves y labels nuevos, conservando sus cambios; sus pasos están en [Desde 0.9](#desde-09) más abajo.
 
 Muestra qué cambió según el changelog y no commitea: revisás el diff y abrís un PR. Un proyecto creado antes de las versiones también se actualiza, pero sin fusionar: lo que modificó queda entero en `.agent-kit/pending/`.
@@ -380,7 +378,7 @@ Muestra qué cambió según el changelog y no commitea: revisás el diff y abrí
 
 Un proyecto de 0.9 no tiene `update.py`: su script de actualización viejo (su nombre de 0.9 está en la tabla de renombres de `CHANGELOG.md`) no sirve para migrarlo, porque busca el init viejo. Actualizá así:
 
-1. Si el proyecto está en español, agregá `"language": "es"` a `.agent-kit.json` y commitealo **antes** de actualizar. Sin eso, el proyecto se trata como inglés. `update.py` no corre con cambios sin commitear. Si ya lo corriste sin `language`: `git reset --hard && git clean -fd && rm -rf .agent-kit` (sirve aunque ya hayas hecho `git add -A`; `.agent-kit/` está ignorado, así que `git clean` no lo borra), agregalo, commitealo y volvé a correr.
+1. El kit está solo en inglés: los archivos que no tocaste se reemplazan por los ingleses. Si el proyecto está en español y lo querés dejar así, agregá `"language": "es"` a `.agent-kit.json` y commitealo **antes** de actualizar: con eso `update.py` frena y nombra la última versión con español, que podés pedir con `--version`. `update.py` no corre con cambios sin commitear. Si ya lo corriste sin `language`: `git reset --hard && git clean -fd && rm -rf .agent-kit` (sirve aunque ya hayas hecho `git add -A`; `.agent-kit/` está ignorado, así que `git clean` no lo borra), agregalo, commitealo y volvé a correr.
 2. Bajá `update.py` de la versión nueva **fuera del repo** (así no cuenta como cambio) y corrélo desde la raíz del proyecto:
    ```bash
    curl -fsSLo /tmp/update.py https://raw.githubusercontent.com/lautioliver/barrilete-kit/<tag>/scripts/update.py && python3 /tmp/update.py
@@ -433,6 +431,6 @@ Las skills no tienen nada propio de Claude Code: son Markdown con scripts en bas
 
 <p align="center">
   <img src=".github/brand/barrilete-32.svg" width="32" alt=""><br>
-  <sub>Hecho en Salta 🇦🇷 · <a href=".github/brand/README.es.md">Barrilete</a> cuida que la correa no se suelte.</sub>
+  <sub>Hecho en Salta 🇦🇷 · <a href=".github/brand/README.md">Barrilete</a> cuida que la correa no se suelte.</sub>
 </p>
 <!-- brand:end -->

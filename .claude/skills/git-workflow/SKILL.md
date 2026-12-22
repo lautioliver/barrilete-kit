@@ -34,7 +34,7 @@ An agent does not cut releases, merge to `main` or create tags unless explicitly
 
 ## Commits
 
-- `<type>(<scope>): <description>` — imperative, lowercase, no period, ≤ 72 characters. Types in English; the description in <COMMIT_LANG>.
+- `<type>(<scope>): <description>` — imperative, lowercase, no period, ≤ 72 characters. Types in English; the description in English.
 <!-- template:start -->
 - In this repo (the template itself) the descriptions are in Spanish.
 <!-- template:end -->

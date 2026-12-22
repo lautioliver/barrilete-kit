@@ -5,7 +5,7 @@ Checks:
 - Relative Markdown links ([text](path)) that point to missing files.
 - Paths in backticks (`dir/file.ext`) whose first directory exists but the file does not.
 - Mentions of ADR-NNN with no file in docs/decisions/ or docs/decisions/kit/.
-- ADRs missing from docs/README.md or docs/llms.txt (and from their Spanish siblings, if they exist); a kit ADR with
+- ADRs missing from docs/README.md or docs/llms.txt; a kit ADR with
   `Scope: kit` (the init only deletes `Ámbito: kit`) is a warning, and so is a docs/decisions/kit/ ADR missing from an
   index in a project (no scripts/init-template.sh).
 - Required documents and paths of docs/agents-map.json that do not exist.
@@ -31,10 +31,9 @@ Checks:
 - Skills (.claude/skills/*/SKILL.md) over 120 lines.
 - Subagents (.claude/agents/*.md) without name, description or tools, with a model that is not
   opus, sonnet or haiku, or that do not point to the common contract (docs/agents/subagent-contract.md).
-- Language siblings (ADR-001), only with "parity": true in the map: every X.md has its X.es.md (and the
-  other way around; the Spanish sibling of an agent lives in .claude/i18n/agents/, and that of an issue form in
-  .github/i18n/ISSUE_TEMPLATE/, compared by type/id/labels/required/options) with the same number of headings and code blocks. "parity_ignore" in the map lists
-  the exceptions (globs). The ignore_check paths do NOT exempt: profiles/ has siblings too.
+- The kit is English-only (ADR-001, amendment of 2026-12-22): only in the kit itself (where scripts/init-template.sh is), a *.es.md, *.es.txt or
+  *.es.yml other than the README.es.md of the root is an error, and README.es.md has to exist with the same number of headings and
+  code blocks as README.md.
 - Members of .github/team.json that are repeated or have areas that are not in labels.yml.
 The paths in "ignore_check" of the map (for example, historical logs) are not validated.
 
@@ -111,12 +110,11 @@ if "--list" in sys.argv[1:]:
 MAPA = json.load(open("docs/agents-map.json", encoding="utf-8")) if os.path.exists("docs/agents-map.json") else {}
 IGNORAR = []
 avisos = []
-hermano_de_idioma = None  # small mode has no agents_map.py and its map has only `red`: parity (the only user) is off there
 SOLO_RED = bool(MAPA) and set(MAPA) <= {"red"}  # small mode: its map has only the `red` section, so there are no paths to validate
 if MAPA and not SOLO_RED:
     # A full map needs agents_map.py: without it this fails here, closed, and not later.
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from agents_map import glob_a_regex, hermano_de_idioma  # noqa: E402
+    from agents_map import glob_a_regex  # noqa: E402
     IGNORAR = [glob_a_regex(g) for g in MAPA.get("ignore_check", [])]
 
 
@@ -127,15 +125,15 @@ def del_alcance(ruta):
     return KIT is None or ruta in KIT or ruta in ("AGENTS.md", "llms.txt") or (ruta.startswith("docs/") and not INSTALADO)
 
 
-def md_files(aplicar_ignore=True):
+def md_files():
     for base, dirs, files in os.walk("."):
         dirs[:] = [d for d in dirs if d not in IGNORAR_DIRS and not d.startswith(".claude/worktrees")]
         if "/.claude/worktrees" in base:
             continue
         for f in files:
-            if f.endswith(".md") or f in ("llms.txt", "llms.es.txt"):
+            if f.endswith(".md") or f == "llms.txt":
                 ruta = os.path.normpath(os.path.join(base, f))
-                if not (aplicar_ignore and any(r.match(ruta) for r in IGNORAR)) and del_alcance(ruta):
+                if not any(r.match(ruta) for r in IGNORAR) and del_alcance(ruta):
                     yield ruta
 
 
@@ -144,7 +142,7 @@ def sin_codigo(texto):
     return re.sub(r"```.*?```", "", texto, flags=re.S)
 
 
-# The .es.md siblings of an ADR are not ADRs of their own: only X.md counts (and in a fixed order, not the one os.listdir gives).
+# A project may keep translations of its own (X.es.md) next to its ADRs: they are not ADRs of their own, only X.md counts (and in a fixed order, not the one os.listdir gives).
 # The ADRs of the kit that the projects install live in docs/decisions/kit/ (the project numbers its own in docs/decisions/), so the
 # same number can exist in both folders: each folder is read on its own and the index asks for each one by its path.
 def leer_adrs(carpeta):
@@ -183,9 +181,7 @@ for archivo in md_files():
 # Not checked in a repo where install.py put the kit (INSTALADO): there every ADR is the project's and its indices are the project's
 # too. In a project created from the template the ADRs of docs/decisions/kit/ are installed (kit/ADR-002, D11) and its indices are checked,
 # but a kit ADR missing from them is only a warning there (below).
-# The Spanish siblings (docs/README.es.md, docs/llms.es.txt) are the project's indices when it is installed with --lang es:
-# the parity check counts headings, not lines, so it would not notice an ADR missing from them.
-for indice in ("docs/README.md", "docs/llms.txt", "docs/README.es.md", "docs/llms.es.txt"):
+for indice in ("docs/README.md", "docs/llms.txt"):
     if os.path.exists(indice) and not INSTALADO:
         contenido = open(indice, encoding="utf-8").read()
         # The path is what is looked for ("decisions/" + name, "decisions/kit/" + name): the name alone would let the index line of
@@ -206,7 +202,6 @@ for indice in ("docs/README.md", "docs/llms.txt", "docs/README.es.md", "docs/llm
 # The init only deletes the ADRs of the kit with the exact line "Ámbito: kit" (it is a literal, it is not translated): one written
 # with "Scope: kit" would be installed in every project. Warning, not error: a project may use that line for something else.
 # Only where the init is still there (the kit itself): in a project the ADRs are its own and there is nothing left to delete.
-KIT_AMBITO = re.compile(r"^Ámbito: kit$", re.M)  # exactly what the init matches (grep -x): trailing spaces or a \r do not count
 for f in sorted(os.listdir("docs/decisions") if os.path.exists("scripts/init-template.sh") and os.path.isdir("docs/decisions") else []):
     if not re.match(r"ADR-\d{3}-.*\.md$", f):
         continue
@@ -218,19 +213,6 @@ for f in sorted(os.listdir("docs/decisions") if os.path.exists("scripts/init-tem
     if re.search(r"^Ámbito: kit[ \t\r]+$", texto, re.M):
         avisos.append(f"docs/decisions/{f} has `Ámbito: kit` with trailing whitespace or a CRLF line ending: the init matches the whole "
                       "line, so it would not delete it (remove the trailing spaces or convert the file to LF).")
-    # The init keeps one of the two siblings (the .md with `en`; with `es` the .es.md is moved over the .md) and then deletes the
-    # ADRs whose remaining file has the exact `Ámbito: kit` line. If only one of the two has it, the ADR is deleted in one language
-    # and installed in the other. A sibling with `Scope: kit` is not compared: its own warning above already covers it.
-    hermano_es = os.path.join("docs/decisions", f[:-3] + ".es.md")
-    if not f.endswith(".es.md") and os.path.exists(hermano_es):
-        with open(hermano_es, encoding="utf-8", newline="") as fh:
-            texto_es = fh.read()
-        kit_en, kit_es = (bool(KIT_AMBITO.search(t)) for t in (texto, texto_es))
-        otro_scope = bool(re.search(r"^Scope: kit\s*$", texto if kit_es else texto_es, re.M))
-        if kit_en != kit_es and not otro_scope:
-            con, sin = (f, f[:-3] + ".es.md") if kit_en else (f[:-3] + ".es.md", f)
-            avisos.append(f"docs/decisions/{con} has `Ámbito: kit` but docs/decisions/{sin} does not: the two siblings must agree "
-                          "(the init would delete the ADR in one language and install it in the other).")
 
 # docs/decisions/kit/ holds the kit ADRs that the projects install (kit/ADR-002, D11): the init deletes only the `Ámbito: kit` ones of
 # docs/decisions/, so one in kit/ that carries the line (or `Scope: kit`) contradicts itself and would be installed anyway.
@@ -263,136 +245,21 @@ def estructura(ruta):
     return encabezados, bloques
 
 
-# Language siblings (ADR-001): X.md in English and X.es.md in Spanish. Only with "parity": true in the map:
-# the template turns it on when its content is translated (#115); the init turns it off in the projects.
-EXENTOS = [glob_a_regex(g) for g in MAPA.get("parity_ignore", [])] if MAPA.get("parity_ignore") else []
-if MAPA.get("parity"):
-    pares = [a for a in md_files(aplicar_ignore=False)
-             if hermano_de_idioma(a) and not any(r.match(a) for r in EXENTOS)]
-    for es in sorted(a for a in pares if a.endswith((".es.md", ".es.txt"))):
-        en = hermano_de_idioma(es)
-        if not os.path.exists(en):
-            errores.append(f"{es}: has no English sibling {en} (rename the file or add it).")
-    for en in sorted(a for a in pares if not a.endswith((".es.md", ".es.txt"))):
-        es = hermano_de_idioma(en)
-        if not os.path.exists(es):
-            errores.append(f"{en}: missing its Spanish sibling {es}.")
-            continue
-        (h_en, b_en), (h_es, b_es) = estructura(en), estructura(es)
-        if h_es != h_en:
-            errores.append(f"{es}: {h_es} headings, but {en} has {h_en} (one of the two is out of date).")
-        if b_es != b_en:
-            errores.append(f"{es}: {b_es} code blocks, but {en} has {b_en} (one of the two is out of date).")
-
-# Issue forms (.yml): GitHub offers every .yml of .github/ISSUE_TEMPLATE as a form, so the Spanish sibling lives in
-# .github/i18n/ISSUE_TEMPLATE/<name>.es.yml (ADR-001, R-1; the rule is hermano_de_idioma() in agents_map.py). They are
-# compared by what does not carry prose: type, id, labels, required and the number of options.
-FORMS_EN, FORMS_ES = ".github/ISSUE_TEMPLATE", ".github/i18n/ISSUE_TEMPLATE"
-# hermano_de_idioma is imported at the top, with the map: small mode deletes agents_map.py, its map has only `red`, and it has no forms or parity.
-# One option of an inline list: a quoted string (it can carry a comma: "Yes, I did") or text up to the next comma.
-OPCION = re.compile(r"""\s*(?:"[^"]*"|'[^']*'|[^,"'][^,]*)\s*(?:,|$)""")
-
-
-def claves_de_formulario(ruta):
-    """type, id, labels and required lines of an issue form (without the spacing) and the size of each options list."""
-    with open(ruta, encoding="utf-8") as fh:
-        lineas = fh.read().splitlines()
-    claves = [re.sub(r"\s+", " ", l).strip() for l in lineas if re.match(r"^\s*(?:- )?(?:type|id|labels):", l)]
-    actual = ""  # the id of the field the line belongs to: two forms that require different fields are not the same
-    for l in lineas:
-        if re.match(r"^\s*- type:", l):
-            actual = ""  # a new field: without its own id it must not inherit the previous one's
-        m = re.match(r"^\s*(?:- )?id: *[\"']?([^\"'\s]+)", l)
-        if m:
-            actual = m.group(1)
-        if re.search(r"\brequired: *true\b", l):
-            claves.append(f"required:{actual}")
-    for i, l in enumerate(lineas):
-        m = re.match(r"^(\s*)options:\s*(.*)$", l)
-        if not m:
-            continue
-        if m.group(2).startswith("["):
-            claves.append(f"options={len(OPCION.findall(m.group(2).strip().strip('[]')))}")
-        else:
-            n = 0
-            for sig in lineas[i + 1:]:
-                if re.match(r"^\s*- ", sig) and len(sig) - len(sig.lstrip()) > len(m.group(1)):
-                    n += 1
-                elif sig.strip():
-                    break
-            claves.append(f"options={n}")
-    return claves
-
-
-if os.path.isdir(FORMS_EN):
-    for nombre in sorted(os.listdir(FORMS_EN)):
-        if nombre.endswith(".es.yml"):
-            errores.append(f"{FORMS_EN}/{nombre}: GitHub would offer it as a second form; the Spanish sibling of a form "
-                           f"lives in {FORMS_ES}/ (ADR-001, R-1).")
-if MAPA.get("parity") and os.path.isdir(FORMS_EN):
-    ya_vistos = set()
-    for nombre in sorted(os.listdir(FORMS_EN)):
-        en = f"{FORMS_EN}/{nombre}"
-        es = hermano_de_idioma(en)
-        if not es:  # config.yml, or a .es.yml (reported above)
-            continue
-        ya_vistos.add(es)
-        if not os.path.exists(es):
-            errores.append(f"{en}: missing its Spanish sibling {es}.")
-        elif claves_de_formulario(en) != claves_de_formulario(es):
-            errores.append(f"{es}: its type/id/labels/required/options keys differ from {en} (one of the two is out of date).")
-    if os.path.isdir(FORMS_ES):
-        for nombre in sorted(os.listdir(FORMS_ES)):
-            es = f"{FORMS_ES}/{nombre}"
-            if hermano_de_idioma(es) and es not in ya_vistos:
-                errores.append(f"{es}: has no English sibling {hermano_de_idioma(es)}.")
-
-# labels.yml and labels.es.yml: the same labels, colors and aliases (only the descriptions are translated); if one gets behind,
-# a --lang es install would sync a different set of labels and delete the missing ones (delete-other-labels), and a project
-# migrating from 0.9 would lose the renames. Parsed per block, so the order of the keys does not matter.
-def etiquetas(ruta):
-    """(name, color, aliases) of each label of a labels.yml, in order."""
-    with open(ruta, encoding="utf-8") as fh:
-        texto = fh.read()
-    bloques = re.split(r"^- name:", texto, flags=re.M)[1:]
-    # The parser reads only this shape: `- name: x` at the start of the line, `  key: value` lines and an `  aliases:` list of
-    # `    - "x"` lines. Any other line (inline aliases, an alias with a comment, a bare dash, an indented list, `-   name:`, flow
-    # items) would be dropped without a word, so it is an error: the first one is reported, with its line.
-    items = len(re.findall(r"^- ", texto, re.M))
-    if items != len(bloques) or not bloques:
-        errores.append(f"{ruta}: {items} items (`- ` at the start of a line) but {len(bloques)} blocks `- name:` were read: a YAML "
-                       "format not supported by this check (write each label as `- name: ...`).")
-    valida = (re.compile(r"^\s*(?:#.*)?$"), re.compile(r"^- name: *(?:\"[^\"]*\"|'[^']*'|[^\s#\"'{\[][^#]*?) *$"),
-              re.compile(r"^  (?!aliases:)[a-z_]+: *\S.*$"), re.compile(r"^  aliases: *$"))
-    alias_ok = re.compile(r"^    - (?:\"[^\"]*\"|'[^']*'|[^\s#\"'{\[][^#]*?) *$")  # exactly one space after the dash: the parser below reads `- ` once
-    en_aliases = False  # `    - "x"` lines only count right after `  aliases:` (a stray one would be dropped without a word)
-    for n, linea in enumerate(texto.splitlines(), 1):
-        if re.match(r"^  aliases: *$", linea):
-            en_aliases = True
-        elif re.match(r"^(?:- name:|  [a-z_]+:)", linea):
-            en_aliases = False
-        if not (any(v.match(linea) for v in valida) or (en_aliases and alias_ok.match(linea))):
-            errores.append(f"{ruta}:{n}: format not supported by this check (it would be dropped without a word): {linea.strip()[:60]!r}. "
-                           "Use `- name:` at the start of the line, `  key: value` lines and `  aliases:` followed by `    - \"x\"` lines.")
-            break
-    res = []
-    for b in bloques:
-        nombre = b.splitlines()[0].strip().strip("\"'")
-        color = re.search(r"^\s+color: *[\"']?([^\"'\n]+)", b, re.M)
-        alias = re.findall(r"^\s+- [\"']?([^\"'\n]+?)[\"']?\s*$", b.split("aliases:", 1)[1], re.M) if "aliases:" in b else []
-        res.append((nombre, color.group(1).strip() if color else "", tuple(alias)))
-    return res
-
-
-if MAPA.get("parity"):
-    for en in ("profiles/small/.github/labels.yml", ".github/labels.yml"):
-        if not os.path.exists(en) or any(r.match(en) for r in EXENTOS):
-            continue
-        es = hermano_de_idioma(en)
-        if not os.path.exists(es):
-            errores.append(f"{en}: missing its Spanish sibling {es}.")
-        elif etiquetas(en) != etiquetas(es):
-            errores.append(f"{es}: its labels (names, colors or aliases) differ from {en} (one of the two is out of date).")
+# The kit is English-only (#456): the only Spanish file is README.es.md, which follows README.md. Only in the kit itself: the .es files of
+# a project are its own.
+if os.path.exists("scripts/init-template.sh"):
+    r = subprocess.run(["git", "ls-files", "-z", "-co", "--exclude-standard"], capture_output=True, text=True)
+    if r.returncode != 0:
+        errores.append(f"git ls-files failed, so the .es files could not be looked for: {r.stderr.strip()}")
+    for f in sorted(set(r.stdout.split("\0"))):
+        if re.search(r"\.es\.(md|txt|ya?ml)$", f) and f != "README.es.md" and os.path.exists(f):
+            errores.append(f"{f}: the kit is English-only (ADR-001, amendment of 2026-12-22): only README.md has a Spanish sibling. Delete it.")
+    if os.path.exists("README.md") and not os.path.exists("README.es.md"):
+        errores.append("README.md: missing its Spanish sibling README.es.md.")
+    elif os.path.exists("README.md"):
+        for que, en, es in zip(("headings", "code blocks"), estructura("README.md"), estructura("README.es.md")):
+            if en != es:
+                errores.append(f"README.es.md: {es} {que}, but README.md has {en} (one of the two is out of date).")
 
 RED_CAMPOS = {"name", "when", "run", "format", "timeout"}
 
@@ -533,7 +400,7 @@ def enlaza(indice, ruta):
 
 
 if MAPA and not INSTALADO:
-    indices = ["docs/README.md", "docs/README.es.md"] + ([] if SOLO_RED else ["docs/llms.txt", "docs/llms.es.txt"])
+    indices = ["docs/README.md"] + ([] if SOLO_RED else ["docs/llms.txt"])
     # Only the kit itself (where the init is still there) requires it as an error. In a project it is a warning, like the ADR index
     # above: after update.py the kit's README may be left in .agent-kit/pending/ and that must not turn its docs CI red.
     problemas = errores if os.path.exists("scripts/init-template.sh") else avisos
@@ -631,9 +498,9 @@ if os.path.isdir(".claude/skills"):
                 errores.append(f"{ruta}: {lineas} lines (maximum {MAX_SKILL}). Move something to a script or remove what adds nothing.")
 
 # Finding classes (ADR-006 D4): the ids that review-pr tags findings with must exist in docs/agents/classes.yml.
-# `other` is reserved (no class fits) and is not listed there. Only the review-pr skill (en and es) is checked; if classes.yml is missing, it is an error only when a line of the skill points to it.
+# `other` is reserved (no class fits) and is not listed there. Only the review-pr skill is checked; if classes.yml is missing, it is an error only when a line of the skill points to it.
 CLASES_YML = "docs/agents/classes.yml"
-SKILLS_CLASES = (".claude/skills/review-pr/SKILL.md", ".claude/skills/review-pr/SKILL.es.md")
+SKILLS_CLASES = (".claude/skills/review-pr/SKILL.md",)
 KEBAB = r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*"
 YAML11 = {"y", "n", "yes", "no", "true", "false", "on", "off", "null"}  # kebab-case words YAML 1.1 reads as a boolean or null
 ids_clases = None  # None: no usable list of classes (missing, unreadable or empty file), so the skill's tags are not checked
@@ -790,45 +657,21 @@ if os.path.exists("AGENTS.md"):
                                "Add it to .gitignore or fix the sentence.")
 
 # Subagents: the orchestrator picks the model by role, and all return the same output.
-CONTRATO, AGENTES, AGENTES_ES = "docs/agents/subagent-contract.md", ".claude/agents", ".claude/i18n/agents"
-# The Spanish agents (.claude/i18n/agents/<name>.es.md) become .claude/agents/<name>.md with --lang es:
-# they have to be valid agents too, and keep the name of their English sibling.
-for carpeta, es in ((AGENTES, False), (AGENTES_ES, True)):
-    if not os.path.isdir(carpeta):
+CONTRATO, AGENTES = "docs/agents/subagent-contract.md", ".claude/agents"
+for nombre in sorted(os.listdir(AGENTES)) if os.path.isdir(AGENTES) else []:
+    if not nombre.endswith(".md"):
         continue
-    for nombre in sorted(os.listdir(carpeta)):
-        if not nombre.endswith(".md"):
-            continue
-        ruta = os.path.join(carpeta, nombre)
-        if nombre.endswith(".es.md") and not es:
-            errores.append(f"{ruta}: Claude Code would load it as a second agent with the same name; "
-                           f"the Spanish sibling of an agent lives in .claude/i18n/agents/ (ADR-001, R-1).")
-            continue
-        texto = open(ruta, encoding="utf-8").read()
-        m = re.match(r"---\n(.*?)\n---\n", texto, re.S)
-        campos = {k: v.strip().strip("'\"") for k, v in re.findall(r"^(\w+): *(.*)$", m.group(1), re.M)} if m else {}
-        for campo in ("name", "description", "tools"):
-            if not campos.get(campo):
-                errores.append(f"{ruta}: '{campo}:' is missing in the frontmatter.")
-        if campos.get("model") not in ("opus", "sonnet", "haiku"):
-            errores.append(f"{ruta}: model '{campos.get('model', '')}' (must be opus, sonnet or haiku: the model is part of the role, it is not inherited).")
-        if CONTRATO not in texto:
-            errores.append(f"{ruta}: does not point to the common contract ({CONTRATO}).")
-        if es:
-            en = os.path.join(AGENTES, nombre[:-len(".es.md")] + ".md")
-            if os.path.exists(en):
-                m_en = re.match(r"---\n(.*?)\n---\n", open(en, encoding="utf-8").read(), re.S)
-                campos_en = {k: v.strip().strip("'\"") for k, v in re.findall(r"^(\w+): *(.*)$", m_en.group(1), re.M)} if m_en else {}
-                for campo in ("name", "model", "tools"):
-                    if campos.get(campo) != campos_en.get(campo):
-                        errores.append(f"{ruta}: '{campo}:' is '{campos.get(campo, '')}' but {en} has '{campos_en.get(campo, '')}'.")
-                # The identifiers are not translated: the Spanish copy describes the same refs and worktrees the agent creates.
-                texto_en = open(en, encoding="utf-8").read()
-                for que, patron in (("ref", r"refs/([\w-]+)/<pr>"), ("worktree", r"-wt/([\w-]+)-<pr>")):
-                    en_ids, es_ids = set(re.findall(patron, texto_en)), set(re.findall(patron, texto))
-                    if en_ids != es_ids:
-                        errores.append(f"{ruta}: {que} names {sorted(es_ids)} differ from {en} {sorted(en_ids)} "
-                                       "(identifiers are not translated).")
+    ruta = os.path.join(AGENTES, nombre)
+    texto = open(ruta, encoding="utf-8").read()
+    m = re.match(r"---\n(.*?)\n---\n", texto, re.S)
+    campos = {k: v.strip().strip("'\"") for k, v in re.findall(r"^(\w+): *(.*)$", m.group(1), re.M)} if m else {}
+    for campo in ("name", "description", "tools"):
+        if not campos.get(campo):
+            errores.append(f"{ruta}: '{campo}:' is missing in the frontmatter.")
+    if campos.get("model") not in ("opus", "sonnet", "haiku"):
+        errores.append(f"{ruta}: model '{campos.get('model', '')}' (must be opus, sonnet or haiku: the model is part of the role, it is not inherited).")
+    if CONTRATO not in texto:
+        errores.append(f"{ruta}: does not point to the common contract ({CONTRATO}).")
 
 for a in avisos:
     print(f"Warning: {a}")

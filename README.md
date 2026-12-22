@@ -94,7 +94,7 @@ A repo template for working with coding agents **without losing control**: clear
 Already have a repo? The installer adds the kit without overwriting your files. Run it from the root of the project, with a clean working tree:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lautioliver/barrilete-kit/main/scripts/install.py | python3 - "Project" main [--lang es] [--small] [--draft]
+curl -fsSL https://raw.githubusercontent.com/lautioliver/barrilete-kit/main/scripts/install.py | python3 - "Project" main [--small] [--draft]
 ```
 
 Or clone the template and run it from the clone, to read it before running it:
@@ -103,7 +103,7 @@ Or clone the template and run it from the clone, to read it before running it:
 python3 <clone of the template>/scripts/install.py "Project" main
 ```
 
-`main` is the base branch (or `develop`), and `releases` works as in the init. `--draft` prints the plan and writes nothing. `--template <url or path>` and `--version vX.Y.Z` pick where the kit comes from. Anything after `--` goes to `init-template.sh` as is (for example `-- --lang es`, or `-- --flow-line` for the [flow line](docs/guides/flow-line.md) in Claude Code).
+`main` is the base branch (or `develop`), and `releases` works as in the init. `--draft` prints the plan and writes nothing. `--template <url or path>` and `--version vX.Y.Z` pick where the kit comes from. Anything after `--` goes to `init-template.sh` as is (for example `-- --flow-line` for the [flow line](docs/guides/flow-line.md) in Claude Code).
 
 What it touches:
 
@@ -321,7 +321,7 @@ The init's second argument sets where PRs go:
 
 For one- or two-person projects, add `--small`: `./scripts/init-template.sh "X" main --small`.
 
-The prose language is chosen with `--lang en|es` (default `en`; it combines with `--small` and `releases`): with `es`, each `X.md` is replaced by its `X.es.md` sibling; either way the leftover `.es.md` files are deleted, and `language` is recorded in `.agent-kit.json` so `update.py` and `grow.py` reproduce the install. In the template, with `"parity": true` in `docs/agents-map.json` (the init leaves it `false` in projects), `check-docs.py` requires every `X.md` to have its `X.es.md` with the same headings and code blocks.
+The kit is English-only: what the init installs is in English, and the only document with a Spanish version is this README (`README.es.md`, which the init deletes; `check-docs.py` compares the headings and code blocks of the two). A project installed in Spanish with 2.3.0 or earlier is not updated for now: see [Updating the template in your project](#update).
 
 | | 🦅 Full | 🐣 `--small` |
 |---|---|---|
@@ -332,8 +332,6 @@ The prose language is chosen with `--lang en|es` (default `en`; it combines with
 | GitHub conventions | document with options and decisions | a single page with the rules |
 | Autonomy and sensitive paths | `AGENTS.md` + `docs/agents-map.json` | all in `AGENTS.md`, with the migrations checklist |
 | Left out | | epics and `plan-feature`, `review-pr`, `project-status`, blockers, labeler, issue forms, releases mode, subagents, `orchestrate`, `encargado` and `coordinador` |
-
-The small mode keeps only the README in the chosen language (English by default; `--lang es` keeps the Spanish one).
 
 <details>
 <summary><b>📈 When the small project grows</b></summary>
@@ -370,6 +368,8 @@ It initializes the new version with the project's data and compares it file by f
 - The glossary and the map of contexts (ADR-003) arrive like any new file; if your docs index (`docs/README.md`, and `docs/llms.txt` in full mode) does not link them, the summary names what to add.
 - Files the project deleted don't come back.
 
+A project installed in Spanish (`"language": "es"` in `.agent-kit.json`) stops with a message and nothing changes, because the kit is English-only: `update.py` would replace its prose with the English one. It can still go to the last version with Spanish, which the message names (`--version vX.Y.Z`). What happens with these projects after that is being decided in [#456](https://github.com/lautioliver/barrilete-kit/issues/456).
+
 A project created with 0.9 (Spanish names) is migrated in the same run to the new names, keys and labels, keeping its changes. Its steps are in [From 0.9](#from-09) below.
 
 It shows what changed according to the changelog and doesn't commit: you review the diff and open a PR. A project created before versions can also be updated, but without merging: what it modified lands whole in `.agent-kit/pending/`.
@@ -378,7 +378,7 @@ It shows what changed according to the changelog and doesn't commit: you review 
 
 A 0.9 project has no `update.py`: its old update script (its 0.9 name is in the renames table of `CHANGELOG.md`) can't migrate it, because it looks for the old init. Update like this:
 
-1. If the project is in Spanish, add `"language": "es"` to `.agent-kit.json` and commit it **before** updating. Without it, the project is treated as English. `update.py` doesn't run with uncommitted changes. If you already ran it without `language`: `git reset --hard && git clean -fd && rm -rf .agent-kit` (it works even after `git add -A`; `.agent-kit/` is ignored, so `git clean` doesn't remove it), add it, commit, and run again.
+1. The kit is English-only: the files you didn't touch are replaced by the English ones. If the project is in Spanish and you want to keep it that way, add `"language": "es"` to `.agent-kit.json` and commit it **before** updating: then `update.py` stops and names the last version with Spanish, which you can ask for with `--version`. `update.py` doesn't run with uncommitted changes. If you already ran it without `language`: `git reset --hard && git clean -fd && rm -rf .agent-kit` (it works even after `git add -A`; `.agent-kit/` is ignored, so `git clean` doesn't remove it), add it, commit, and run again.
 2. Download `update.py` from the new version **outside the repo** (so it doesn't count as a change) and run it from the project root:
    ```bash
    curl -fsSLo /tmp/update.py https://raw.githubusercontent.com/lautioliver/barrilete-kit/<tag>/scripts/update.py && python3 /tmp/update.py

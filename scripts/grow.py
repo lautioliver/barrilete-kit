@@ -76,10 +76,10 @@ def enlaza(indice, ruta):
 
 def avisos_enlaces(chico, existe=os.path.exists):
     """What the docs indexes do not link of the glossary and the map of contexts: the text of a warning for each one that
-    exists (`existe`) and is not linked. As check-docs.py reads them: --small in docs/glossary.md and docs/contexts.md, from the READMEs;
-    full in docs/reference/, from the READMEs and the llms.txt."""
+    exists (`existe`) and is not linked. As check-docs.py reads them: --small in docs/glossary.md and docs/contexts.md, from docs/README.md;
+    full in docs/reference/, from docs/README.md and docs/llms.txt."""
     rutas = ["docs/glossary.md", "docs/contexts.md"] if chico else ["docs/reference/glossary.md", "docs/reference/contexts.md"]
-    indices = ["docs/README.md", "docs/README.es.md"] + ([] if chico else ["docs/llms.txt", "docs/llms.es.txt"])
+    indices = ["docs/README.md"] + ([] if chico else ["docs/llms.txt"])
     avisos = []
     for ruta in rutas:
         for indice in indices:
@@ -236,11 +236,14 @@ def main():
         etiquetas = [t for t in sh("git", "tag", "--points-at", "HEAD", cwd=tmp).split() if re.fullmatch(r"v\d+\.\d+\.\d+", t)]
         etiqueta = max(etiquetas, key=lambda t: tuple(int(x) for x in t[1:].split("."))).lstrip("v") if etiquetas else None
         init = ["./scripts/init-template.sh", kit["project"], kit["base_branch"]] + (["releases"] if releases else [])
-        if kit.get("language"):
-            with open(os.path.join(tmp, "scripts", "init-template.sh"), encoding="utf-8") as fh:
-                if not re.search(r"^\s*--lang\)", fh.read(), re.M):
-                    salir(f"the template at {plantilla} predates --lang, and the project was installed in {kit['language']}.")
-            init += ["--lang", kit["language"]]  # grow keeps the language the project was installed in
+        if kit.get("language") not in (None, "", "en"):
+            # The kit is English-only (#456): a project in Spanish would get the full files in English over the ones it did not touch.
+            if not os.path.exists(os.path.join(tmp, "AGENTS.es.md")):
+                salir(f"this project was installed with \"language\": \"{kit['language']}\" (.agent-kit.json) and the kit is English-only "
+                      "since #456: the full mode would replace its prose with the English one. I changed nothing. What happens with these "
+                      "projects is being decided in https://github.com/lautioliver/barrilete-kit/issues/456. Meanwhile you can grow with "
+                      "the last version with Spanish: --template <a clone of the kit with v2.3.0 checked out>.")
+            init += ["--lang", kit["language"]]  # a template that still has Spanish
         if kit.get("flow_line"):  # and the flow line it chose (#181)
             init.append("--flow-line")
         sh(*init, cwd=tmp)
@@ -386,9 +389,9 @@ def main():
     # An index the project changed can still link the small profile's files, which are not there anymore.
     for viejo, nuevo in GLOSARIO_Y_CONTEXTOS:
         if viejo in sin_tocar or viejo in movidos:
-            for indice in ("docs/README.md", "docs/README.es.md"):
-                if os.path.exists(indice) and enlaza(indice, viejo):
-                    enlaces.append(f"{indice} links {viejo}, which is not there anymore: point the link to {nuevo}")
+            indice = "docs/README.md"
+            if os.path.exists(indice) and enlaza(indice, viejo):
+                enlaces.append(f"{indice} links {viejo}, which is not there anymore: point the link to {nuevo}")
     if enlaces:
         print("\nThe glossary and the map of contexts have to be linked from the docs index (ADR-003 D2, D5):")
         for e in enlaces:

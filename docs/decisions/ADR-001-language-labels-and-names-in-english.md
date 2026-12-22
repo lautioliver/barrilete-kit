@@ -2,7 +2,7 @@
 
 ## Estado
 
-Aceptado (2026-10-15)
+Aceptado (2026-10-15). R-1 y la parte de `--lang` de R-6 quedan reemplazadas por la enmienda del 2026-12-22 (#456), al final.
 
 Ámbito: kit
 
@@ -79,3 +79,16 @@ Origen: épica #111 e issue #112. Decisiones D1–D6 aprobadas por @lautioliver 
 | salida: `resultado`, `modelo`, `rol`, `autorevision`, `resumen`, `para el revisor`, `consultas`, `motivo`, `revision`, `retro` | `result`, `model`, `role`, `self-review`, `summary`, `for the reviewer`, `questions`, `reason`, `review`, `retro` |
 | valores de `resultado`: `consulta`, `escalar`, `soltado`, `bloqueantes` | `question`, `escalate`, `dropped`, `blockers` |
 | `ci:` `verde`, `rojo: <check>`, `sin PR`; `retro:` `pendiente: <archivo>`; `routing.py`: `motivo:` | `green`, `red: <check>`, `no PR`; `pending: <file>`; `reason:` |
+
+## Enmienda 2026-12-22 (#456): el kit está solo en inglés
+
+Aprobada por @lautioliver el 2026-12-21 en el grupo Barrilete de Orca (decisiones 1a y 2a, eventos e1238 y e1603). Reemplaza a R-1 y a la parte de `--lang` de R-6; las demás reglas siguen igual.
+
+- **La prosa se publica solo en inglés.** Se borran los hermanos `X.es.md`, `llms.es.txt` y `labels.es.yml`, y las carpetas de agentes y formularios en español (`i18n`). Los proyectos que genera el kit están en inglés.
+- **Única excepción: el README.** `README.md` y `README.es.md` siguen los dos, con los mismos encabezados y bloques de código. El init borra `README.es.md` del proyecto.
+- **`check-docs.py`** falla en el kit si aparece otro archivo `.es.md`, `.es.txt` o `.es.yml`, y si el README en español falta o quedó atrás. Se van `parity` y `parity_ignore` del mapa. En un proyecto no mira sus archivos en español.
+- **Se van `--lang` y el campo `language`.** El init conserva una rama para `--lang`, sin ofrecerla, porque los `update.py` y `grow.py` ya instalados (de v1.0.0 a v2.3.0) la buscan para pasarle el idioma: `en` no cambia nada y cualquier otro valor corta antes de tocar un archivo. Sin esa rama, un proyecto en español recibiría la prosa en inglés sin aviso.
+- **R-6:** las descripciones de commits y los títulos de PR de los proyectos van en inglés, y se va el marcador `<COMMIT_LANG>`. El kit mismo sigue con descripciones en español.
+- **Queda abierto (lo decide la persona):** qué hace `update.py` con los proyectos ya generados con `"language": "es"`. Hasta entonces `update.py` y `grow.py` cortan con un mensaje, sin cambiar nada, y se puede ir a la última versión con español con `--version`.
+
+Por qué: cada documento se mantenía dos veces y los pares se desincronizaban (#306, #405). Se pierde lo que R-1 buscaba, que un equipo instale el kit en español.

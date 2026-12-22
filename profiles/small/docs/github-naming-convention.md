@@ -17,7 +17,7 @@ Format `<type>/<issue-no>-<description>` ([Conventional Branch](https://conventi
 
 ## Commits and PR titles
 
-[Conventional Commits](https://www.conventionalcommits.org/): `<type>: <description>`, in the imperative, lowercase, no final period, ≤ 72 characters. The description is written in <COMMIT_LANG>. Types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`. If it breaks compatibility: `feat!: …`.
+[Conventional Commits](https://www.conventionalcommits.org/): `<type>: <description>`, in the imperative, lowercase, no final period, ≤ 72 characters. The description is written in English. Types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`. If it breaks compatibility: `feat!: …`.
 
 ## Pull requests
 
