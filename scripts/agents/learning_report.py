@@ -145,12 +145,12 @@ def calcular(eventos, medidas, por_rol=False, mapeo=None):
     avisos: {"sin_clase": {deviation type: n} of the types no class maps, "sin_tarea": n mapped deviations that join no
     implementer task of a cell}."""
     mapeo = mapeo or {}
-    impl = _implementadores(eventos)
     prs, fuera = celdas(eventos, por_rol)
-    tarea = {}     # task_id of a counted implementer -> (cell, ts of its task_end)
-    for pr, celda in prs.items():
-        if isinstance(impl[pr].get("task_id"), str):
-            tarea[impl[pr]["task_id"]] = (celda, impl[pr]["ts"])
+    tarea = {}     # task_id of an implementer task -> (cell of its PR, ts); every task_end with a pr of a counted PR is one task
+    for ev in eventos:
+        if (ev.get("kind") == "task_end" and "pr" in ev and ev.get("role") != "reviewer" and ev["pr"] in prs
+                and isinstance(ev.get("task_id"), str) and (ev["task_id"] not in tarea or ev["ts"] < tarea[ev["task_id"]][1])):
+            tarea[ev["task_id"]] = (prs[ev["pr"]], ev["ts"])
     avisos = {"sin_clase": {}, "sin_tarea": 0}
     for ev in eventos:
         if ev.get("kind") == "deviation":
@@ -164,8 +164,8 @@ def calcular(eventos, medidas, por_rol=False, mapeo=None):
         checks = {}    # (model, harness) -> {lado: [fails, runs]}
         desvios = {}   # cell -> {lado: n} deviations of its tasks, by the day of the task
         tareas = {}    # cell -> {lado: n} implementer tasks, by the day of the task
-        for pr, celda in prs.items():
-            tareas.setdefault(celda, {"antes": 0, "despues": 0})[_lado(impl[pr], regla["accepted"])] += 1
+        for celda, ts in tarea.values():
+            tareas.setdefault(celda, {"antes": 0, "despues": 0})[_lado({"ts": ts}, regla["accepted"])] += 1
         for ev in eventos:
             kind, pr = ev.get("kind"), ev.get("pr")
             if kind in ("review", "finding") and pr in prs and (kind == "review" or ev.get("class") in regla["classes"]):
@@ -257,7 +257,7 @@ def _notas(fuera, sin_medir, n, avisos):
     if sin_medir:
         notas.append("Rules without an `accepted` date (not measured): " + ", ".join(sin_medir) + ".")
     if avisos["sin_clase"]:
-        notas.append("Deviation types with no class (not measured, add them to a `deviations` list of classes.yml): "
+        notas.append("Deviation types with no class (not measured: they go in a `deviations` list of barrilete-rules' classes.yml): "
                      + ", ".join(f"{t} ({k})" for t, k in sorted(avisos["sin_clase"].items(), key=lambda kv: str(kv[0]))) + ".")
     if avisos["sin_tarea"]:
         notas.append(f"{avisos['sin_tarea']} mapped deviation(s) not joined to a task of a cell (no task_id, or a task with no known "

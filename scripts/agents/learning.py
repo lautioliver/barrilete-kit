@@ -40,9 +40,9 @@ Usage:
   learning.py report [--html <file>] [--by role] [--url <git url of barrilete-rules>]
                                          # the effect of each rule per cell (rule x model x harness of the PR's implementer):
                                          # findings per round before/after `accepted`, the failure rate of its check and the mapped
-                                         # deviations per implementer task (#434), from the
-                                         # store, rules.lock (barrilete-rules at that SHA, cloned) and .barrilete/rules/. Under 20
-                                         # rounds a cell says "small sample" and gives no verdict. Table on stdout; --html also
+                                         # deviations per implementer task (#434). It reads the store, rules.lock (barrilete-rules
+                                         # at that SHA, cloned) and .barrilete/rules/. Under 20 rounds (tasks, for deviations) a
+                                         # cell says "small sample" and gives no verdict. Table on stdout; --html also
                                          # writes a page; --by role adds the role of the implementer to the cell. Writes no event.
                                          # See scripts/agents/learning_report.py
   learning.py rules-ref [role]           # prints the rules_ref of that role (1 without rules.lock)
