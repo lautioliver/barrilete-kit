@@ -3,6 +3,8 @@
 It reads only the project's store, `.barrilete/rules.lock` (and the rules of barrilete-rules at that SHA, cloned the way
 `sync-rules` does) and `.barrilete/rules/`. It writes nothing.
 
+Events that do not pass the validator of learning.py are skipped.
+
 Cell: rule × model × harness (× role with --by role) of the implementer of the PR. The model, harness and role come from the
 `task_end` that `worker-done.sh` (or a `bk` task) leaves for a `pr <n>` result; findings and reviews are joined to it by `pr`.
 A PR whose implementer is not known, or has model `unknown`, counts towards no cell.
@@ -70,10 +72,11 @@ def reglas(base, url, error):
 
 def celdas(eventos, por_rol):
     """({pr: cell key of its implementer}, number of PRs left out because the implementer is not known).
-    The implementer is the earliest task_end with a pr; the key is (model, harness, role or None)."""
+    The implementer is the earliest task_end with a pr that is not a reviewer's; the key is (model, harness, role or None)."""
     elegidos = {}
     for ev in eventos:
-        if ev.get("kind") == "task_end" and "pr" in ev and (ev["pr"] not in elegidos or ev["ts"] < elegidos[ev["pr"]]["ts"]):
+        if (ev.get("kind") == "task_end" and "pr" in ev and ev.get("role") != "reviewer"   # a reviewer's task_end is not the implementer's
+                and (ev["pr"] not in elegidos or ev["ts"] < elegidos[ev["pr"]]["ts"])):
             elegidos[ev["pr"]] = ev
     prs, fuera = {}, 0
     for pr, ev in elegidos.items():
@@ -207,14 +210,15 @@ th, td {{ text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--li
 """
 
 
-def leer_eventos(texto_jsonl):
-    """The events of a store (v1 only: a legacy v0 line or one that is not valid JSON is skipped)."""
+def leer_eventos(texto_jsonl, valido):
+    """The events of a store that `valido` (learning.problemas) accepts: a legacy v0 line, one that is not valid JSON or one with
+    a field of the wrong form is skipped, so a bad line never takes the report down."""
     eventos = []
     for linea in texto_jsonl.splitlines():
         try:
             ev = json.loads(linea)
         except ValueError:
             continue
-        if isinstance(ev, dict) and ev.get("v") == 1 and isinstance(ev.get("ts"), str) and "kind" in ev:
+        if isinstance(ev, dict) and ev.get("v") == 1 and not valido(ev):
             eventos.append(ev)
     return eventos

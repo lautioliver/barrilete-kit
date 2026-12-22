@@ -558,13 +558,16 @@ def informe(args):
             por_rol = True
         else:
             raise UsoError("usage: learning.py report [--html <file>] [--by role] [--url <git url of barrilete-rules>]")
-    eventos = lr.leer_eventos(eventos_del_store())
+    eventos = lr.leer_eventos(eventos_del_store(), problemas)
     medidas, sin_medir = lr.reglas(raiz(), url, LearningError)
     filas, fuera = lr.calcular(eventos, medidas, por_rol)
     sys.stdout.write(lr.texto(filas, fuera, sin_medir, por_rol))
     if html:
-        with open(html, "w", encoding="utf-8") as fh:
-            fh.write(lr.pagina(filas, fuera, sin_medir, por_rol, time.strftime("%Y-%m-%d", time.gmtime())))
+        try:
+            with open(html, "w", encoding="utf-8") as fh:
+                fh.write(lr.pagina(filas, fuera, sin_medir, por_rol, time.strftime("%Y-%m-%d", time.gmtime())))
+        except OSError as e:
+            raise LearningError(f"cannot write {html}: {e.__class__.__name__}")
     return 0
 
 
