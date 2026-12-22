@@ -153,6 +153,7 @@ grep -qx 'task_end completed' <<<"$ev"; tap_check $? "440 pr: el outcome es comp
 grep -qx 'task_id=task_36acabee2e54' <<<"$ev"; tap_check $? "440 pr: lleva el task id de Orca"
 grep -qx "rules_ref=$RI" <<<"$ev"; tap_check $? "440 pr: lleva el rules_ref del rol implementer"
 grep -qx 'role=implementer' <<<"$ev"; tap_check $? "440 pr: lleva el rol"
+grep -qx 'pr=412' <<<"$ev"; tap_check $? "432 pr: el task_end lleva el número del PR"
 grep -qx 'model=claude-sonnet-5-5' <<<"$ev"; tap_check $? "440 pr: lleva el modelo con el que se lanzó"
 recibio --type worker_done; tap_check $? "440 pr: manda el worker_done igual"
 tap_run chk 0 python3 "$P/scripts/agents/learning.py" validate "$EVL"
@@ -162,6 +163,7 @@ reinicia
 tap_run out 0 "$DONE" "${OT[@]}" --role reviewer --body "x. y. z." blockers
 eventos
 grep -qx 'task_end completed' <<<"$ev"; tap_check $? "440 blockers: es completed (la revisión terminó)"
+[[ "$ev" != *$'\npr='* ]]; tap_check $? "432 blockers: el task_end no lleva pr"
 grep -qx "rules_ref=$RR" <<<"$ev"; tap_check $? "440 reviewer: el rules_ref es el del rol reviewer"
 reinicia
 tap_run out 0 "$DONE" "${OT[@]}" --role implementer --body "x. y. z." dropped "falta decidir"
