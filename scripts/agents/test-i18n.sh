@@ -12,6 +12,7 @@ TMP=$(mktemp -d "${TMPDIR:-/tmp}/test-i18n-XXXXXX")
 . "$RAIZ/scripts/agents/tap.sh"
 tap_begin "$0"
 tap_at_exit "rm -rf \"\$TMP\""
+export AGENT_KIT_NO_RULES_SYNC=1  # the init does not clone the rules repo here (#290)
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=t@t
 unset BASE
 # Ningún git de la prueba corre gc ni mantenimiento automático (#224, #239): ver scripts/agents/git-quiet.sh.
@@ -118,6 +119,33 @@ copia
 s=$(cd "$TMP/r" && python3 scripts/agents/agents_map.py --base main 2>&1)
 grep -q 'Sensitive paths' <<<"$s" && ! grep -q 'UNPAIRED' <<<"$s"; tap_check $? "456: agents_map.py pairs only the README"
 grep -q 'UNPAIRED' "$RAIZ/.github/workflows/docs.yml"; tap_check $? "docs.yml convierte el aviso del mapa en un ::warning::"
+[ "$(grep -c 'X[.]es[.]md' "$RAIZ/.github/workflows/docs.yml" || :)" = 0 ]; tap_check $? "456: docs.yml does not name the X.es.md files that are gone"
+grep -q '::warning::.*README.md or README.es.md' "$RAIZ/.github/workflows/docs.yml"; tap_check $? "456: the warning of docs.yml names the READMEs, the only pair left"
+
+# R-6: this repo writes its commits and PR titles in English too, and says so where the convention is documented.
+for f in AGENTS.md docs/github-naming-convention.md .claude/skills/git-workflow/SKILL.md; do
+  grep -q 'In this repo (the template itself).* in English too' "$RAIZ/$f"; tap_check $? "456: <file> says that the commits and PR titles of this repo are in English too" "456: $f says that the commits and PR titles of this repo are in English too"
+  [ "$(grep -ci 'descriptions.*in Spanish[.]' "$RAIZ/$f" || :)" = 0 ]; tap_check $? "456: <file> does not say that this repo writes its descriptions in Spanish" "456: $f does not say that this repo writes its descriptions in Spanish"
+done
+
+# The init and the scripts that the projects already have (v1.0.0 to v2.3.0): their update.py passes `--lang es` with AGENT_KIT_DATE, and
+# the project moves to English; their grow.py passes it without the date, like a person, and gets told what to do.
+# iniciar <args>: the init of the kit in a fresh copy; leaves the output in $s and the status in $c.
+iniciar() {
+  copia
+  c=0; s=$(trap - ERR; cd "$TMP/r" && ./scripts/init-template.sh Demo main "$@" 2>&1) || c=$?; tap_status "$c" 1
+}
+iniciar --lang es
+grep -q 'run scripts/update.py first' <<<"$s"; tap_check $? "456: the message of --lang es says what to do if an installed grow.py ran the init"
+for fecha in 2026-01-01 ""; do  # update.py passes it empty when .agent-kit.json has no date
+  export AGENT_KIT_DATE="$fecha"
+  iniciar --lang es
+  [ "$c $(find "$TMP/r" -name '*.es.*' -not -path '*/.git/*' | grep -c . || :) $(grep -c '"project": "Demo"' "$TMP/r/.agent-kit.json" 2>/dev/null || :) $(grep -c '"language"' "$TMP/r/.agent-kit.json" 2>/dev/null || :)" = "0 0 1 0" ]
+  tap_check $? "456: --lang es from the update.py of an installed project (AGENT_KIT_DATE) installs in English" "456: --lang es with AGENT_KIT_DATE='$fecha' installs in English (status $c: $(tail -2 <<<"$s"))"
+done
+iniciar --lang fr
+[ "$c$(git -C "$TMP/r" status --porcelain)" = 1 ]; tap_check $? "456: any other language is rejected even from update.py"
+unset AGENT_KIT_DATE
 
 # README: it says how to install, with no language option.
 ! grep -q -- '--lang' "$RAIZ/README.md" "$RAIZ/README.es.md"; tap_check $? "456: the READMEs do not offer --lang"
