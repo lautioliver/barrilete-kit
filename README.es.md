@@ -368,7 +368,7 @@ Inicializa la versión nueva con los datos del proyecto y la compara archivo por
 - El glosario y el mapa de contextos (ADR-003) llegan como cualquier archivo nuevo; si tu índice de docs (`docs/README.md`, y `docs/llms.txt` en el modo completo) no los enlaza, el resumen dice qué agregar.
 - Lo que el proyecto borró no vuelve.
 
-Un proyecto instalado en español (`"language": "es"` en `.agent-kit.json`) pasa a inglés, porque el kit está solo en inglés: los archivos que no tocó llegan en inglés, y los que editó quedan como están, con la fusión en `.agent-kit/pending/` para que traduzcas tu parte. Para seguir en español, pedí la última versión que lo tenía: `--version v2.3.0`. `grow.py` también pasa el proyecto a inglés; si el tuyo pide correr antes `update.py`, es de 2.3.0 o anterior.
+Un proyecto instalado en español (`"language": "es"` en `.agent-kit.json`) pasa a inglés, porque el kit está solo en inglés: los archivos que no tocó llegan en inglés, y los que editó se fusionan como arriba: donde tu texto choca quedan como están, con la fusión en `.agent-kit/pending/` para que traduzcas tu parte. Para seguir en español, pedí la última versión que lo tenía: `--version v2.3.0`. `grow.py` también pasa el proyecto a inglés; si el tuyo pide correr antes `update.py`, es de 2.3.0 o anterior.
 
 Un proyecto creado con 0.9 (nombres en español) se migra en la misma corrida a los nombres, claves y labels nuevos, conservando sus cambios; sus pasos están en [Desde 0.9](#desde-09) más abajo.
 

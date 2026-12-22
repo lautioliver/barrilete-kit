@@ -14,8 +14,8 @@ also at the project's origin version. For each template file:
 Without an origin version (projects from before versions existed) it cannot merge: what was modified
 goes whole to .agent-kit/pending/, as grow.py does.
 The kit is English-only (ADR-001, amendment of 2026-12-22): a project installed in Spanish ("language": "es" in
-.agent-kit.json) moves to English. What it did not touch comes in English; what it edited stays, with the merge in
-.agent-kit/pending/. With --version of a release that still had Spanish it stays in Spanish.
+.agent-kit.json) moves to English. What it did not touch comes in English; what it edited is merged from the Spanish version
+it came from, so almost any edit is a conflict and goes to .agent-kit/pending/. With --version of a release that still had Spanish it stays in Spanish.
 It does not commit: the changes stay in the working tree to review them and open a PR.
 """
 import hashlib
@@ -821,8 +821,8 @@ def main():
               "agentes/retros stays as it is; if you protect branches, allow pushes to agents/retros.")
     if a_ingles:
         print(f"\nLanguage: the project was in Spanish (\"language\": \"{origen['language']}\") and it moved to English, because the "
-              "kit is English-only since #456. The files you had not touched came in English. The ones you had edited are still in "
-              f"Spanish if they are in {PENDIENTES}/: translate your part when you integrate them.")
+              "kit is English-only since #456. The files you had not touched came in English. The ones you had edited were merged: "
+              f"those in {PENDIENTES}/ had conflicts and are still in Spanish. Translate your part when you integrate them.")
     if lock_reglas and lock_reglas[0] != lock_reglas[1]:
         print(f"\nRules: {REGLAS_LOCK} stays at {lock_reglas[0][:7]}, the project's; this kit version pins "
               f"{lock_reglas[1][:7]}. To move to it, put sha={lock_reglas[1]} in {REGLAS_LOCK} and run "

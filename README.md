@@ -368,7 +368,7 @@ It initializes the new version with the project's data and compares it file by f
 - The glossary and the map of contexts (ADR-003) arrive like any new file; if your docs index (`docs/README.md`, and `docs/llms.txt` in full mode) does not link them, the summary names what to add.
 - Files the project deleted don't come back.
 
-A project installed in Spanish (`"language": "es"` in `.agent-kit.json`) moves to English, because the kit is English-only: the files it never touched come in English, and the ones it edited stay as they are, with the merge in `.agent-kit/pending/` for you to translate your part. To stay in Spanish, ask for the last version that had it: `--version v2.3.0`. `grow.py` moves the project to English too; if yours says to run `update.py` first, it is from 2.3.0 or earlier.
+A project installed in Spanish (`"language": "es"` in `.agent-kit.json`) moves to English, because the kit is English-only: the files it never touched come in English, and the ones it edited are merged as above, so where your text is in the way they stay as they are, with the merge in `.agent-kit/pending/` for you to translate your part. To stay in Spanish, ask for the last version that had it: `--version v2.3.0`. `grow.py` moves the project to English too; if yours says to run `update.py` first, it is from 2.3.0 or earlier.
 
 A project created with 0.9 (Spanish names) is migrated in the same run to the new names, keys and labels, keeping its changes. Its steps are in [From 0.9](#from-09) below.
 
