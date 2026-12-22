@@ -116,6 +116,10 @@ OBLIGATORIOS = ("v", "ts", "project", "kind", "model", "harness")
 PROPIOS = ("ts", "pr", "area", "role", "class", "rule_id", "outcome", "evidence_ref")
 
 
+class UsoError(Exception):
+    """A usage error (64): main() answers it before LearningError (3), which it is not a subclass of."""
+
+
 class LearningError(Exception):
     """An event or a store that cannot be written. The message never carries the event's values."""
 
@@ -438,7 +442,7 @@ def evento(kind, campos=None, ctx=None, cwd=None):
 
 # --- emit-findings: the tagged findings of a published review (kit/ADR-012 D10) ---
 
-ETIQUETA = re.compile(r"^\s*(?:(?:[-*+]|\d+[.)])\s+)?(?:\*\*|__)?\[(" + SLUG + r")\]")
+ETIQUETA = re.compile(r"^\s*(?:(?:[-*+]|\d+[.)])\s+)?(?:\*\*|__)?\[(" + SLUG + r")\](?=\s|\*\*|__|$)")
 
 
 def clases(cwd=None):
@@ -449,19 +453,26 @@ def clases(cwd=None):
     return set(ids) | {"other"}
 
 
+def _sin_checkbox(m):
+    return m and m.group(1) not in ("x", "X")
+
+
 def hallazgos(ruta, cwd=None):
     """The classes of the tagged findings of a review file, in order. A tag whose class is not listed is an error."""
-    validas = clases(cwd)
-    with open(ruta, encoding="utf-8") as f:
-        etiquetas = [m.group(1) for m in map(ETIQUETA.match, f.read().splitlines()) if m]
+    try:
+        validas = clases(cwd)
+    except (OSError, ValueError) as e:
+        raise UsoError(f"cannot read docs/agents/classes.yml: {e.__class__.__name__}")
+    try:
+        with open(ruta, encoding="utf-8") as f:
+            lineas = f.read().splitlines()
+    except (OSError, ValueError) as e:
+        raise UsoError(f"cannot read the review: {e.__class__.__name__}")
+    etiquetas = [m.group(1) for m in map(ETIQUETA.match, lineas) if _sin_checkbox(m)]
     malas = sorted(set(etiquetas) - validas)
     if malas:
         raise UsoError(f"classes that are not in docs/agents/classes.yml: {', '.join(malas)}")
     return etiquetas
-
-
-class UsoError(LearningError):
-    """A usage error (64), not an invalid event (3)."""
 
 
 # --- push: the store branch to origin, joining the lines if the remote moved ---
@@ -549,12 +560,13 @@ def main(argv):
         if cmd == "emit-findings" and len(args) == 2:
             if not re.fullmatch(r"[1-9]\d{0,8}", args[0]):
                 raise UsoError(f"{args[0]!r} is not a PR number")
-            try:
-                etiquetas = hallazgos(args[1])
-            except (OSError, ValueError) as e:
-                raise UsoError(f"cannot read the review: {e.__class__.__name__}")
+            etiquetas = hallazgos(args[1])
             ctx = contexto()
-            escribir([evento("finding", {"class": c, "pr": int(args[0])}, ctx) for c in etiquetas])
+            pr = int(args[0])
+            if "pr" in ctx and ctx["pr"] != pr:
+                raise UsoError(f"PR {pr} is not the one of this bk task ({ctx['pr']})")
+            campos = {} if "pr" in ctx else {"pr": pr}   # inside a bk task the pr already comes from task.json
+            escribir([evento("finding", {"class": c, **campos}, ctx) for c in etiquetas])
             return 0
         if cmd == "push" and not args:
             store()   # an invalid learning.json is 3, like in emit; only a git failure of the push is 1
