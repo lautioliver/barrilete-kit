@@ -243,6 +243,8 @@ def main():
                 init += ["--lang", idioma]  # a template that still has Spanish
             else:  # the kit is English-only (#456): the project moves to English
                 kit["language"], a_ingles = "en", True
+        if kit.get("language") in ("", "en"):
+            del kit["language"]  # the kit has one language: there is nothing to record (as update.py does)
         if kit.get("flow_line"):  # and the flow line it chose (#181)
             init.append("--flow-line")
         sh(*init, cwd=tmp)
