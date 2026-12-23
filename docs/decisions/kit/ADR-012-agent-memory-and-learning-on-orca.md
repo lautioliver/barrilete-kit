@@ -129,3 +129,10 @@ By lautioliver/barrilete-kit#432, **proposed**: it takes effect when @lautiolive
 By lautioliver/barrilete-kit#455, **proposed**: it takes effect when @lautioliver accepts it by merging its PR. Decided by the person on 2026-12-22 (on #434).
 
 - **D11.** The worker's `task_id` also reaches its other events: the worker writes its Orca task id in the file `barrilete-task-id`, in the git dir of its worktree, as it does with the model. Without `BK_TASK_DIR`, `learning.py` (and so the hooks) takes the `task_id` from there, and `worker-done.sh` removes the file when the task closes. The encargado's launch spec adds the step. Reason: a deviation joins the implementer's task by `task_id`, and an Orca worker had no way to give it to its hooks, so the per-cell report (#432, #434) could only count those deviations.
+
+## Amendment (proposed) 2026-12-23 (#442)
+
+By lautioliver/barrilete-kit#442, **proposed**: it takes effect when @lautioliver accepts it by merging its PR. Decided by the person on 2026-12-23 (answering the open questions of #442):
+
+- **D8.** The memory repo is `lautioliver/barrilete-memory`, private, with one folder per project (`barrilete`, `poncho`, `abra`).
+- **D4.** The format check's code, its tests and its CI live in that repo (`scripts/validate.py`), as `validate.py` lives in `barrilete-rules`, not in the kit.
