@@ -1,8 +1,8 @@
 """Rule proposals and the silent-stream alert of a project's store (kit/ADR-012 D10, #431). Used by `learning.py propose`.
 
-A class repeats when its events in VENTANA_DIAS days (14) come from UMBRAL (3) or more distinct PRs: a `finding` names its class,
-and a `deviation` counts for the class its type maps to in the `deviations` lists of classes.yml (ADR-007 D5). An event with no
-`pr` does not count: it cannot be shown to be a different PR from the others. `other` is reserved and never
+A class repeats when its events in VENTANA_DIAS days (14) come from UMBRAL (3) or more distinct units. A unit is the event's PR, or
+its task_id when it has no PR (#431: the owner's decision, the task counts as a PR); an event with neither does not count. A
+`finding` names its class, and a `deviation` counts for the class its type maps to in the `deviations` lists of classes.yml (ADR-007 D5). `other` is reserved and never
 repeats. For each class that repeats, the command writes .barrilete/rules/<class>-observed.md with status: proposed, its
 evidence (only the day, the kind, the deviation type and the PR of each event: never text) and the class in `classes`. It never
 overwrites a file that is already there, and it writes nothing else. Opening the PR to the project is the weekly automation's job
@@ -31,14 +31,23 @@ def fecha(ts):
     return dt.datetime.strptime(ts[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=dt.timezone.utc)
 
 
+def unidad(ev):
+    """What an event counts as: ("pr", n), or else ("task", task_id); None when it has neither."""
+    if "pr" in ev:
+        return ("pr", ev["pr"])
+    if "task_id" in ev:
+        return ("task", ev["task_id"])
+    return None
+
+
 def repetidas(eventos, mapeo, ahora, validas):
-    """{class id: [its events in the window that have a PR]} for the classes that repeat, in UMBRAL distinct PRs. `mapeo` is
+    """{class id: [its events in the window that have a unit]} for the classes that repeat, in UMBRAL distinct units. `mapeo` is
     {deviation type: class id}; `validas` the ids of classes.yml: the store only checks the form of a class, so a finding can name
     one the project does not list."""
     desde = ahora - dt.timedelta(days=VENTANA_DIAS)
     por_clase = {}
     for ev in eventos:
-        if fecha(ev["ts"]) < desde or "pr" not in ev:
+        if fecha(ev["ts"]) < desde or unidad(ev) is None:
             continue
         if ev.get("kind") == "finding":
             clase = ev.get("class")
@@ -48,7 +57,8 @@ def repetidas(eventos, mapeo, ahora, validas):
             continue
         if clase in validas and clase != "other":
             por_clase.setdefault(clase, []).append(ev)
-    return {c: sorted(evs, key=lambda e: e["ts"]) for c, evs in por_clase.items() if len({e["pr"] for e in evs}) >= UMBRAL}
+    return {c: sorted(evs, key=lambda e: e["ts"]) for c, evs in por_clase.items()
+            if len({unidad(e) for e in evs}) >= UMBRAL}
 
 
 def contenido(clase, evs):
@@ -60,6 +70,8 @@ def contenido(clase, evs):
             linea += f" {ev['class']}"
         if "pr" in ev:
             linea += f" pr #{ev['pr']}"
+        elif "task_id" in ev:
+            linea += f" task {ev['task_id']}"
         evidencia.append(linea)
     return "\n".join([
         "---",

@@ -100,7 +100,7 @@ proyecto sin-pr 0
 cd "$N" || exit 2
 python3 "$TMP/ev.py" "$N/.barrilete/learning/events.jsonl" 1:finding:stale-docs:1 2:finding:stale-docs:2 3:finding:stale-docs
 tap_run out 0 python3 "$N/scripts/agents/learning.py" propose --out "$TMP/sin-pr-salida"
-[ ! -e "$TMP/sin-pr-salida/stale-docs-observed.md" ]; tap_check $? "an event with no PR does not count toward the 3 distinct PRs"
+[ ! -e "$TMP/sin-pr-salida/stale-docs-observed.md" ]; tap_check $? "an event with neither a PR nor a task_id does not count toward the 3 distinct units"
 
 # --- 1c. an event with no PR counts by its task_id, as if that task were a PR; with neither, it does not count ---
 T="$TMP/tarea-sin-pr"

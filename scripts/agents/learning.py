@@ -46,7 +46,7 @@ Usage:
                                          # cell says "small sample" and gives no verdict. Table on stdout; --html also
                                          # writes a page; --by role adds the role of the implementer to the cell. Writes no event.
                                          # See scripts/agents/learning_report.py
-  learning.py propose [--out <dir>]      # the draft rule of each class that repeats (3 distinct PRs in 14 days; an event with no pr does not count; kit/ADR-012
+  learning.py propose [--out <dir>]      # the draft rule of each class that repeats (3 distinct units in 14 days, a unit being a PR or, with no PR, a task_id; kit/ADR-012
                                          # D10): printed on stdout, or written as <dir>/<class>-observed.md with --out. It writes
                                          # nothing into the checkout and no event, and skips a rule already in .barrilete/rules
                                          # (it is reported as already there). The alert when the project has commits in the last
