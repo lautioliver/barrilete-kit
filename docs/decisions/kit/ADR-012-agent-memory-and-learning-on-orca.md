@@ -136,3 +136,5 @@ By lautioliver/barrilete-kit#442, **proposed**: it takes effect when @lautiolive
 
 - **D8.** The memory repo is `lautioliver/barrilete-memory`, private, with one folder per project (`barrilete`, `poncho`, `abra`).
 - **D4.** The format check's code, its tests and its CI live in that repo, as `validate.py` lives in `barrilete-rules`, not in the kit.
+
+This settles the name that Status and D8 above leave undecided, and closes the part of the Consequences follow-up "D8 and D9" about the private memory repo and its format check (lautioliver/barrilete-memory#1). Moving the bots' shared facts there, in PRs per batch, stays open. The text above is kept as history.
