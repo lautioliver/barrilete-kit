@@ -275,6 +275,8 @@ class Ab:
                 parent, _commits, issues = tasks[pr]
                 self.git("worktree", "add", "-q", "--detach", path, parent, cwd=self.root)
                 made.append(path)
+                if not os.path.isfile(os.path.join(path, "scripts", "agents", "verify.py")):
+                    self.usage(f"the base of PR {pr} has no scripts/agents/verify.py: this task cannot be judged")
                 base = self.setup(path, parent, rid, text, arm)
                 if check and not (types or judge) and len(made) == 1 and self.run_check(check, base, path) == NOT_VERIFIED:
                     self.usage(f"the check {check} could not verify in a run's worktree and there is no other detector: give --judge")

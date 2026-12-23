@@ -112,6 +112,6 @@ python3 scripts/agents/learning.py ab discard <rule-id>                         
 - **Limits:**
   - A file in the person's home reaches both arms: on a machine whose `~/.claude/CLAUDE.md` still imports the frozen lessons file of kit/ADR-012 (D2 and the context, where it is named), the `without` arm gets most of the rules anyway, so a `no-signal` there says little (kit/ADR-012 D2 removes the import).
   - A worktree shares the repo's history: the spec forbids looking at later commits or the PR, but nothing enforces it.
-  - A task whose base has no `scripts/agents/verify.py` cannot be judged.
+  - A task whose base has no `scripts/agents/verify.py` is refused at `ab spec`; so a `--small` project, which has none, cannot run an A/B.
   - A mapped deviation type that no emitter writes is never detected: today only `guardrail-block` is written.
   - A run that is discarded leaves its `check_run` events without an `ab_run`, so the report counts them.

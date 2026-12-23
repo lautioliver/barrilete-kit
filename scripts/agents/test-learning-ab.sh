@@ -9,6 +9,8 @@ TMP=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/test-learning-ab-XXXXXX")" && pwd -P)
 # shellcheck source=/dev/null
 . "$RAIZ/scripts/agents/tap.sh"
 tap_begin "$0"
+# el juez es verify.py: el perfil --small no lo trae, y ahí no hay A/B
+[ -f "$RAIZ/scripts/agents/verify.py" ] || tap_skip_all "Sin scripts/agents/verify.py (perfil --small) no hay A/B."
 tap_at_exit "rm -rf \"\$TMP\""
 export PYTHONDONTWRITEBYTECODE=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 unset BK_TASK_DIR BK_HARNESS BK_MODEL BK_PROVIDER BARRILETE_MODEL BARRILETE_PROVIDER CLAUDECODE CLAUDE_PROJECT_DIR BASE
