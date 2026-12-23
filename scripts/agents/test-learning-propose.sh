@@ -85,6 +85,21 @@ tap_run out 0 python3 "$P/scripts/agents/learning.py" propose
 [ ! -d "$P/.barrilete/rules" ]; tap_check $? "printing the drafts writes nothing into the main checkout"
 [ "$(python3 -c 'import sys; print(sum(1 for _ in open(sys.argv[1])))' "$EVL")" -eq "$ANTES" ]; tap_check $? "propose writes no learning event"
 
+# --- 1b. a class repeats in 3 distinct PRs: the same PR three times is not a repeat, and an event with no PR does not count ---
+M="$TMP/mismo-pr"
+proyecto mismo-pr 0
+cd "$M" || exit 2
+python3 "$TMP/ev.py" "$M/.barrilete/learning/events.jsonl" 1:finding:stale-docs:7 2:finding:stale-docs:7 3:finding:stale-docs:7
+tap_run out 0 python3 "$M/scripts/agents/learning.py" propose --out "$TMP/mismo-pr-salida"
+[ ! -e "$TMP/mismo-pr-salida/stale-docs-observed.md" ]; tap_check $? "3 findings in the same PR in 14 days are not a repeat: the class needs 3 distinct PRs"
+
+N="$TMP/sin-pr"
+proyecto sin-pr 0
+cd "$N" || exit 2
+python3 "$TMP/ev.py" "$N/.barrilete/learning/events.jsonl" 1:finding:stale-docs:1 2:finding:stale-docs:2 3:finding:stale-docs
+tap_run out 0 python3 "$N/scripts/agents/learning.py" propose --out "$TMP/sin-pr-salida"
+[ ! -e "$TMP/sin-pr-salida/stale-docs-observed.md" ]; tap_check $? "an event with no PR does not count toward the 3 distinct PRs"
+
 # --- 2. a rule already in the main checkout is not drafted again, and a draft already in --out is not overwritten ---
 X="$TMP/existente"
 proyecto existente 0
