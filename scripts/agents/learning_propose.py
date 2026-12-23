@@ -10,7 +10,6 @@ overwrites a file that is already there, and it writes nothing else. Opening the
 The silent-stream alert says so when the project has commits in the last SILENCIO_DIAS (3) days and no learning event in that span.
 """
 import datetime as dt
-import os
 
 VENTANA_DIAS = 14
 UMBRAL = 3
@@ -81,21 +80,10 @@ def contenido(clase, evs):
     ])
 
 
-def proponer(eventos, mapeo, ahora, carpeta, validas):
-    """Writes the proposals of the classes that repeat into `carpeta` (.barrilete/rules). Returns [(id, path, state)], with state
-    `proposed` for a new file and `already there` for one that was not overwritten."""
-    os.makedirs(carpeta, exist_ok=True)
-    hechas = []
-    for clase, evs in sorted(repetidas(eventos, mapeo, ahora, validas).items()):
-        rid = f"{clase}-observed"
-        ruta = os.path.join(carpeta, rid + ".md")
-        try:
-            with open(ruta, "x", encoding="utf-8") as fh:
-                fh.write(contenido(clase, evs))
-            hechas.append((rid, ruta, "proposed"))
-        except FileExistsError:
-            hechas.append((rid, ruta, "already there"))
-    return hechas
+def propuestas(eventos, mapeo, ahora, validas):
+    """[(id, text of its file)] of the classes that repeat, in order. It writes nothing: the caller prints them or writes them."""
+    return [(f"{clase}-observed", contenido(clase, evs))
+            for clase, evs in sorted(repetidas(eventos, mapeo, ahora, validas).items())]
 
 
 def silencio(eventos, commits, ahora):
