@@ -658,6 +658,39 @@ ev file "$EVL"
 grep -qx 'model=unknown' <<<"$out"; tap_check $? "440 modelo: el archivo es de cada worktree, otro worktree no lo lee"
 rm -f "$GD/barrilete-model"
 
+# --- 455. El task id de Orca sale del git dir del worktree (barrilete-task-id) cuando no hay BK_TASK_DIR ---
+printf 'task_455abc\n' >"$GD/barrilete-task-id"
+rm -rf "$P/.barrilete/learning"
+tap_run out 0 python3 "$L" emit check_run rule_id=r-tarea outcome=pass
+ev file "$EVL"
+grep -qx 'task_id=task_455abc' <<<"$out"; tap_check $? "455 task id: sin BK_TASK_DIR lo da el archivo barrilete-task-id del worktree"
+rm -rf "$P/.barrilete/learning"
+tap_run out 0 python3 "$L" emit deviation class=user-correction
+ev file "$EVL"
+grep -qx 'task_id=task_455abc' <<<"$out"; tap_check $? "455 task id: un deviation del worker lo lleva"
+rm -rf "$P/.barrilete/learning"
+tap_run out 0 python3 "$L" emit task_end outcome=completed task_id=$OTID
+ev file "$EVL"
+grep -qx "task_id=$OTID" <<<"$out"; tap_check $? "455 task id: el task_id que se le pasa al task_end manda sobre el archivo"
+rm -rf "$P/.barrilete/learning"
+BK_TASK_DIR="$TMP/no-hay-tarea" tap_run out 0 python3 "$L" emit check_run rule_id=r-tarea outcome=pass
+ev file "$EVL"
+grep -q '^task_id=' <<<"$out"; [ $? -eq 1 ]; tap_check $? "455 task id: con BK_TASK_DIR no se lee el archivo"
+rm -rf "$P/.barrilete/learning"
+printf '244-implementer\n' >"$GD/barrilete-task-id"
+tap_run out 0 python3 "$L" emit check_run rule_id=r-tarea outcome=pass
+ev file "$EVL"
+grep -qx 'n=1' <<<"$out"; tap_check $? "455 task id: con algo que no es un id de Orca el evento igual se escribe"
+grep -q '^task_id=' <<<"$out"; [ $? -eq 1 ]; tap_check $? "455 task id: algo que no es un id de Orca no llega al evento"
+printf 'task_455abc\n' >"$GD/barrilete-task-id"
+rm -rf "$P/.barrilete/learning"
+cd "$TMP/otro-wt" || exit 2
+tap_run out 0 python3 "$P/$L" emit check_run rule_id=r-otro outcome=pass
+cd "$P" || exit 2
+ev file "$EVL"
+grep -q '^task_id=' <<<"$out"; [ $? -eq 1 ]; tap_check $? "455 task id: el archivo es de cada worktree, otro worktree no lo lee"
+rm -f "$GD/barrilete-task-id"
+
 # --- 444. emit-findings: un finding por hallazgo etiquetado de una review publicada (ADR-012 D10) ---
 cuenta_linea() { local c=0 l; while IFS= read -r l; do [ "$l" = "$1" ] && c=$((c + 1)); done <<<"$out"; echo "$c"; }
 cuenta_prefijo() { local c=0 l; while IFS= read -r l; do [[ "$l" == "$1"* ]] && c=$((c + 1)); done <<<"$out"; echo "$c"; }

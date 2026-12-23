@@ -479,4 +479,8 @@ grep -qF "rules.lock" <<<"$out"; tap_check $? "441 sin rules.lock: avisa que no 
 tap_run n 0 python3 "$TMP/cuenta.py" 'rules:begin' "$CASA43/SOUL.md"
 [ "$n" = 0 ]; tap_check $? "441 sin rules.lock: SOUL.md no lleva bloque de reglas"
 
+# 455: el spec de un worker le hace dejar su task id en el git dir del worktree, como el modelo
+grep -qF '> "$(git rev-parse --absolute-git-dir)/barrilete-task-id"' "$RAIZ/.claude/skills/encargado/SKILL.md"
+tap_check $? "455 skill encargado: el spec escribe barrilete-task-id"
+
 tap_done

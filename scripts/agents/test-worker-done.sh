@@ -223,6 +223,20 @@ reinicia; tap_run out 0 python3 "$P/scripts/agents/learning.py" emit check_run r
 eventos
 grep -qx 'model=unknown' <<<"$ev"; tap_check $? "440 cierre: un evento posterior en el worktree no hereda el modelo del worker"
 
+# El archivo del task id es de este worker (#455): al cerrar se borra; el de otra tarea no se toca
+reinicia; printf 'task_36acabee2e54\n' >"$GD/barrilete-task-id"
+tap_run out 0 "$DONE" "${OT[@]}" --role implementer --body "x. y. z." pr 412
+eventos
+grep -qx 'task_id=task_36acabee2e54' <<<"$ev"; tap_check $? "455 cierre: con el archivo presente el task_end se escribe con su task id"
+[ ! -e "$GD/barrilete-task-id" ]; tap_check $? "455 cierre: borra el archivo barrilete-task-id de su tarea"
+reinicia; tap_run out 0 python3 "$P/scripts/agents/learning.py" emit check_run rule_id=r outcome=pass
+eventos
+grep -q '^task_id=' <<<"$ev"; [ $? -eq 1 ]; tap_check $? "455 cierre: un evento posterior en el worktree no hereda el task id"
+reinicia; printf 'task_deotro1\n' >"$GD/barrilete-task-id"
+tap_run out 0 "$DONE" "${OT[@]}" --role implementer --body "x. y. z." dropped "el candado es de otro"
+[ -e "$GD/barrilete-task-id" ]; tap_check $? "455 cierre: no borra el archivo de otra tarea"
+rm -f "$GD/barrilete-task-id"
+
 # Si el evento no se puede escribir, worker_done sale igual y con su estado
 printf '{"store": "nube"}\n' >"$P/.barrilete/learning.json"
 : >"$LOG"; reinicia
