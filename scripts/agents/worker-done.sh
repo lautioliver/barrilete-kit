@@ -14,7 +14,8 @@
 # --role (implementer, reviewer), the role and its rules_ref, and, for `pr <n>`, the pr (never without .barrilete/rules.lock). --model is the id the worker
 # was launched with and wins over the file `barrilete-model` of the worktree (see learning.py); without either, `unknown`.
 # Emitting never stops the work: if it cannot be written, worker_done is sent all the same; a repeated close after a failed
-# send does not leave a second task_end. It then removes `barrilete-model`, which is this worker's.
+# send does not leave a second task_end. It then removes `barrilete-model`, which is this worker's, and `barrilete-task-id`
+# (the one learning.py reads for the worker's other events) if it holds --task.
 #
 # It runs, once, the worker_done command of the preamble (`orca orchestration send --type worker_done`,
 # without --environment: the preamble's addressing) with the result in the subject ("pr 412",
@@ -39,7 +40,7 @@ while [ $# -gt 0 ]; do
     --report-path) [ $# -ge 2 ] && [ -n "$2" ] || usage "--report-path needs a file"; report=$2; shift 2 ;;
     --role) [ $# -ge 2 ] || usage "--role needs a value"; role=$2; shift 2 ;;
     --model) [ $# -ge 2 ] || usage "--model needs a value"; model=$2; shift 2 ;;
-    -h|--help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     --*) usage "unknown option $1" ;;
     *) break ;;
   esac
@@ -86,6 +87,10 @@ if [ -z "$marker" ] || [ ! -e "$marker" ]; then
 fi
 # The model file is this worker's: the next session of the worktree must not inherit it.
 [ -z "$gitdir" ] || rm -f "$gitdir/barrilete-model" 2>/dev/null || true
+# Its task id file too, only if it is this task's: a worker that found the lock held never wrote it, and it is another's.
+if [ -n "$gitdir" ] && [ "$(head -n 1 "$gitdir/barrilete-task-id" 2>/dev/null)" = "$task" ]; then
+  rm -f "$gitdir/barrilete-task-id" 2>/dev/null || true
+fi
 
 args=(orchestration send --from "$from" --type worker_done --subject "$subject" --body "$body"
   --task-id "$task" --dispatch-id "$dispatch" --outcome "$outcome")

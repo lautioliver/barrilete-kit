@@ -123,3 +123,9 @@ By lautioliver/barrilete-kit#432, **proposed**: it takes effect when @lautiolive
 - **D10.** `learning.py emit-findings` also writes one `review` event (only the `pr`) per published review, with or without tagged findings. Reason: a review with no findings leaves no `finding`, and the report needs to count it as a round.
 - **D11.** The `task_end` that `worker-done.sh` writes for a `pr <n>` result also carries the `pr`. Reason: it is how the report joins a PR's findings and reviews to the implementer's model, harness and role.
 - **D12.** The report is `learning.py report [--html <file>] [--by role]`. A cell is rule × model × harness of the implementer of the PR (`--by role` adds the role); a round is one published review; the rule's `accepted` date is read from its frontmatter, in `barrilete-rules` at the SHA of `rules.lock` (cloned, as `sync-rules` does) or in `.barrilete/rules/`. Under 20 rounds per cell it says "small sample" with no verdict; with 20 or more, "no effect" if the findings per round drop less than 10%. Details in the Report section of the learning event page (docs/agents).
+
+## Amendment (proposed) 2026-12-22 (#455)
+
+By lautioliver/barrilete-kit#455, **proposed**: it takes effect when @lautioliver accepts it by merging its PR. Decided by the person on 2026-12-22 (on #434).
+
+- **D11.** The worker's `task_id` also reaches its other events: the worker writes its Orca task id in the file `barrilete-task-id`, in the git dir of its worktree, as it does with the model. Without `BK_TASK_DIR`, `learning.py` (and so the hooks) takes the `task_id` from there, and `worker-done.sh` removes the file when the task closes. The encargado's launch spec adds the step. Reason: a deviation joins the implementer's task by `task_id`, and an Orca worker had no way to give it to its hooks, so the per-cell report (#432, #434) could only count those deviations.
