@@ -90,6 +90,10 @@ def parse_rule(path, rel):
         if "*" in vals and len(vals) > 1:
             fail(f"{rel}: {k} mixes \"*\" with other values")
         fields[k] = vals
+    # origin_ref (#433): the commit or PR of the task where the rule's deviation happened
+    if "origin_ref" in fields and not (isinstance(fields["origin_ref"], str)
+                                       and re.fullmatch(r"[0-9a-f]{7,40}|[1-9]\d{0,8}", fields["origin_ref"])):
+        fail(f"{rel}: origin_ref is a commit sha (7 to 40 hex) or a PR number")
     if "check" in fields and (not isinstance(fields["check"], str) or not SLUG.match(fields["check"])):
         fail(f"{rel}: check has to be the id (slug) of a check of the kit")
     text = next((b.strip() for b in body if b.strip()), "")
