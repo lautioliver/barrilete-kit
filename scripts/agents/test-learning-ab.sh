@@ -326,4 +326,12 @@ spec r-juez 16 12 13 --judge true
 [[ "$(contenido "$WT/ab-r-juez-16-with/scripts/agents/learning.py")" == *barrilete-task-id* ]]; tap_check $? "433 ab spec: una base con un learning.py viejo recibe el actual"
 ab discard r-juez
 
+# una tarea cuya base no tiene verify.py no se puede juzgar: se dice antes de lanzar workers
+git -C "$P" rm -q scripts/agents/verify.py && git -C "$P" commit -qm sin-verify
+printf 'x\n' >"$P/hecho-17" && git -C "$P" add -A hecho-17 && git -C "$P" commit -qm "tarea 17"
+M=$(git -C "$P" rev-parse HEAD)
+printf '{"state": "MERGED", "mergeCommit": {"oid": "%s"}, "closingIssuesReferences": [{"number": 111}], "commits": [{"oid": "%s", "messageHeadline": "tarea 17"}]}\n' "$M" "$M" >"$TMP/gh/pr-17.json"
+ab64 spec r-juez 17 12 13 --url "$R" --judge true
+[[ "$out" == *"verify.py"* && ! -e "$WT/ab-r-juez-17-with" ]]; tap_check $? "433 ab spec: una tarea sin verify.py en su base se rechaza antes de crear corridas"
+
 tap_done
