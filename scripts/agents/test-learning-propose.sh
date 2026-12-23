@@ -34,8 +34,8 @@ proyecto() {
 linea() { [ -f "$1" ] && grep -Fqx -- "$2" "$1"; }
 contiene() { [ -f "$1" ] && grep -Fq -- "$2" "$1"; }
 
-# ev.py <events.jsonl> <días>:<kind>:<class>[:<pr>] …: appends one event per spec, dated that many days before now (a float is
-# fine); the pr is optional
+# ev.py <events.jsonl> <días>:<kind>:<class>[:<pr>|:<task_id>] …: appends one event per spec, dated that many days before now (a
+# float is fine); the fourth field is a PR number, or a task id (task_…) for an event with no PR
 cat >"$TMP/ev.py" <<'PY'
 import datetime as d, json, sys
 ahora = d.datetime.now(d.timezone.utc)
@@ -46,7 +46,9 @@ with open(sys.argv[1], "a") as f:
         ts = (ahora - d.timedelta(days=float(dias))).strftime("%Y-%m-%dT%H:%M:%SZ")
         e = {"v": 1, "ts": ts, "project": "p", "kind": kind, "model": "claude-sonnet-5-5", "harness": "claude-code"}
         e["class"] = clase
-        if len(partes) > 3:
+        if len(partes) > 3 and partes[3].startswith("task_"):
+            e["task_id"] = partes[3]
+        elif len(partes) > 3:
             e["pr"] = int(partes[3])
         f.write(json.dumps(e) + "\n")
 PY
@@ -99,6 +101,29 @@ cd "$N" || exit 2
 python3 "$TMP/ev.py" "$N/.barrilete/learning/events.jsonl" 1:finding:stale-docs:1 2:finding:stale-docs:2 3:finding:stale-docs
 tap_run out 0 python3 "$N/scripts/agents/learning.py" propose --out "$TMP/sin-pr-salida"
 [ ! -e "$TMP/sin-pr-salida/stale-docs-observed.md" ]; tap_check $? "an event with no PR does not count toward the 3 distinct PRs"
+
+# --- 1c. an event with no PR counts by its task_id, as if that task were a PR; with neither, it does not count ---
+T="$TMP/tarea-sin-pr"
+proyecto tarea-sin-pr 0
+cd "$T" || exit 2
+python3 "$TMP/ev.py" "$T/.barrilete/learning/events.jsonl" 1:deviation:user-correction:task_a1 2:deviation:user-correction:task_b2 3:deviation:user-correction:task_c3
+tap_run out 0 python3 "$T/scripts/agents/learning.py" propose --out "$TMP/tarea-salida"
+[ -f "$TMP/tarea-salida/unhandled-input-observed.md" ]; tap_check $? "3 deviations from 3 distinct task_ids with no PR repeat the class: each task counts as a PR"
+contiene "$TMP/tarea-salida/unhandled-input-observed.md" "task task_a1"; tap_check $? "the evidence names the task of an event with no PR"
+
+M2="$TMP/mixto"
+proyecto mixto 0
+cd "$M2" || exit 2
+python3 "$TMP/ev.py" "$M2/.barrilete/learning/events.jsonl" 1:finding:stale-docs:1 2:finding:stale-docs:2 3:finding:stale-docs:task_d4
+tap_run out 0 python3 "$M2/scripts/agents/learning.py" propose --out "$TMP/mixto-salida"
+[ -f "$TMP/mixto-salida/stale-docs-observed.md" ]; tap_check $? "two PRs and one task with no PR make 3 distinct units"
+
+R3="$TMP/misma-tarea"
+proyecto misma-tarea 0
+cd "$R3" || exit 2
+python3 "$TMP/ev.py" "$R3/.barrilete/learning/events.jsonl" 1:finding:stale-docs:task_e5 2:finding:stale-docs:task_e5 3:finding:stale-docs:task_e5
+tap_run out 0 python3 "$R3/scripts/agents/learning.py" propose --out "$TMP/misma-tarea-salida"
+[ ! -e "$TMP/misma-tarea-salida/stale-docs-observed.md" ]; tap_check $? "3 events from the same task with no PR are one unit, not a repeat"
 
 # --- 2. a rule already in the main checkout is not drafted again, and a draft already in --out is not overwritten ---
 X="$TMP/existente"
