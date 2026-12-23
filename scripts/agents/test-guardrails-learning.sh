@@ -88,6 +88,12 @@ hook "$P/.cursor/hooks.json" hooks beforeShellExecution 0 command "$IN_CURSOR"
 tap_run out 0 python3 "$P/scripts/agents/learning.py" validate "$EVL"
 [ "$TAP_RC" = 0 ]; tap_check $? "cursor: el evento pasa el validador"
 
+# --- el task id de un worker de Orca sale del git dir del worktree (#455) ---
+printf 'task_455abc\n' >"$(git -C "$P" rev-parse --absolute-git-dir)/barrilete-task-id"
+HOOK_CLAUDECODE=1 hook "$P/.claude/settings.json" hooks PreToolUse 0 hooks 0 command "$IN_CLAUDE"
+[ "$(campo task_id)" = "1 task_455abc" ]; tap_check $? "455: el deviation del hook lleva el task id del worker"
+rm -f "$(git -C "$P" rev-parse --absolute-git-dir)/barrilete-task-id"
+
 # --- model y harness del entorno mandan (bk los exporta) ---
 BK_MODEL=openai/gpt-4o BK_HARNESS=codex hook "$P/.codex/hooks.json" hooks PreToolUse 0 hooks 0 command "$IN_CLAUDE"
 [ "$(campo model)" = "1 openai/gpt-4o" ]; tap_check $? "BK_MODEL llega al evento"

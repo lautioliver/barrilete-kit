@@ -8,7 +8,8 @@ from BK_MODEL and BK_PROVIDER or, without them, from BARRILETE_MODEL and BARRILE
 from BK_HARNESS or, if it is unset or empty, `claude-code` with CLAUDECODE=1. An Orca worker has no variable that reaches its
 hooks and later shells (kit/ADR-012 D11), so without BK_MODEL or BARRILETE_MODEL the model is the first line of the file
 `barrilete-model` in the git dir of the checkout where it runs (`git rev-parse --absolute-git-dir`: one per worktree, never
-committed), which the worker writes first; without it, or if it is not a model id, `unknown`.
+committed), which the worker writes first; without it, or if it is not a model id, `unknown`. In the same way, without
+BK_TASK_DIR an event takes its `task_id` from the file `barrilete-task-id` of that git dir, if it holds an Orca task id.
 
 Where it goes (D2) is said by .barrilete/learning.json of the main checkout (also from a worktree), {"store": "local"} or
 {"store": "branch"}; without the file, local:
@@ -64,6 +65,7 @@ ARCHIVO = "events.jsonl"
 BEGIN, END = "<!-- rules:begin", "<!-- rules:end -->"
 
 SLUG = r"[a-z0-9]+(?:-[a-z0-9]+)*"
+ORCA_TASK = r"task_[a-z0-9]{1,40}"
 TOKEN = r"[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,99}"   # a model id (claude-sonnet-5-5, gpt-5.1, openai/gpt-4o): no spaces
 TERMINALES = ("completed", "failed", "incomplete", "cancelled")   # ADR-005 D3
 OUTCOMES = {"check_run": ("pass", "fail", "skipped"), "task_end": TERMINALES, "deviation": (), "finding": (), "review": ()}
@@ -105,7 +107,7 @@ CAMPOS = {
     "v": lambda x: _entero(x) and x == 1,
     "ts": _patron(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z"),
     "project": _patron(r"[A-Za-z0-9._-]{1,100}"),
-    "task_id": _patron(rf"{SLUG}|task_[a-z0-9]{{1,40}}"),   # the ADR-005 one, or an Orca task id (task_36acabee2e54)
+    "task_id": _patron(rf"{SLUG}|{ORCA_TASK}"),   # the ADR-005 one, or an Orca task id (task_36acabee2e54)
     "pr": lambda x: _entero(x) and x > 0,
     "provider": _patron(SLUG),
     "model": _patron(TOKEN),
@@ -298,14 +300,15 @@ def rules_ref(rol=None, cwd=None):
     return f"{m.group(1)[:12]}.{h[:12]}"
 
 
-def modelo_del_worktree(cwd=None):
-    """The model an Orca worker wrote in `barrilete-model`, in the git dir of its checkout (one per worktree), or "" if
-    there is none. No variable reaches the hooks or the later shells of an Orca worker (kit/ADR-012 D11)."""
+def del_worktree(nombre, cwd=None):
+    """The first line of a file an Orca worker wrote in the git dir of its checkout (one per worktree): `barrilete-model`
+    or `barrilete-task-id`. "" if there is none. No variable reaches the hooks or the later shells of an Orca worker
+    (kit/ADR-012 D11)."""
     try:
         r = _git("rev-parse", "--absolute-git-dir", cwd=cwd)
         if r.returncode != 0:
             return ""
-        with open(os.path.join(r.stdout.strip(), "barrilete-model"), encoding="utf-8") as fh:
+        with open(os.path.join(r.stdout.strip(), nombre), encoding="utf-8") as fh:
             return fh.readline(200).strip()
     except (OSError, ValueError):
         return ""
@@ -314,7 +317,7 @@ def modelo_del_worktree(cwd=None):
 def contexto(cwd=None):
     """The fields every event of this process shares: project, model, harness, provider and, inside a `bk` task, the task's."""
     ctx = {"v": 1, "project": proyecto(cwd)}
-    model = os.environ.get("BK_MODEL") or os.environ.get("BARRILETE_MODEL") or modelo_del_worktree(cwd)   # bk exports BARRILETE_*
+    model = os.environ.get("BK_MODEL") or os.environ.get("BARRILETE_MODEL") or del_worktree("barrilete-model", cwd)   # bk exports BARRILETE_*
     ctx["model"] = model if CAMPOS["model"](model) else "unknown"
     harness = os.environ.get("BK_HARNESS")
     if harness:   # set and not empty: it is the only source, and an invalid one is unknown (not claude-code)
@@ -442,6 +445,12 @@ def evento(kind, campos=None, ctx=None, cwd=None):
     worker = _de_worker(kind, campos, ev)
     ev.update({"ts": ahora(), "kind": kind})
     ev.update(campos)
+    # An Orca worker's task id (kit/ADR-012 D11): only outside a bk task, and the task_id a task_end is given wins. Only the
+    # Orca form: a stray file must not invalidate the event.
+    if "task_id" not in ev and not os.environ.get("BK_TASK_DIR"):
+        tid = del_worktree("barrilete-task-id", cwd)
+        if re.fullmatch(ORCA_TASK, tid):
+            ev["task_id"] = tid
     if worker and campos.get("role"):
         ref = rules_ref(campos["role"], cwd)   # the same function and format as for a bk agent (ADR-007 D6)
         if ref:
