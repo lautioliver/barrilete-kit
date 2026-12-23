@@ -46,6 +46,11 @@ Usage:
                                          # cell says "small sample" and gives no verdict. Table on stdout; --html also
                                          # writes a page; --by role adds the role of the implementer to the cell. Writes no event.
                                          # See scripts/agents/learning_report.py
+  learning.py propose                    # the rules a class that repeats proposes (3 times in 14 days, kit/ADR-012 D10): writes
+                                         # .barrilete/rules/<class>-observed.md with status: proposed in the main checkout, never
+                                         # over a file that is there; and the silent-stream alert (commits in the last 3 days and
+                                         # no event in that span). Writes no event; the PR is the weekly automation's
+                                         # See scripts/agents/learning_propose.py
   learning.py rules-ref [role]           # prints the rules_ref of that role (1 without rules.lock)
 Exit status: 0 ok; 1 nothing to print (rules-ref without lock) or a git failure in push; 3 an invalid event or
 learning.json; 64 invalid usage.
@@ -581,6 +586,32 @@ def informe(args):
     return 0
 
 
+
+# --- propose: the rules a class that repeats proposes, and the silent-stream alert (kit/ADR-012 D10, learning_propose.py) ---
+
+def propuesta(args):
+    import learning_propose as lp
+    import learning_report as lr
+    if args:
+        raise UsoError("usage: learning.py propose")
+    store()   # an invalid learning.json is 3, like in emit
+    principal = raiz_principal()
+    eventos = lr.leer_eventos(eventos_del_store(), problemas)
+    mapeo = lr._mapeo_desvios(os.path.join(principal, "docs", "agents", "classes.yml"))
+    ahora = lp.ahora_utc()
+    r = _git("log", f"--since={lp.inicio_silencio(ahora)}", "--format=%H", cwd=principal)
+    commits = len(r.stdout.split()) if r.returncode == 0 else 0   # a repo without commits has none
+    hechas = lp.proponer(eventos, mapeo, ahora, os.path.join(principal, ".barrilete", "rules"))
+    for _rid, ruta, estado in hechas:
+        print(f"{estado}: {os.path.relpath(ruta, principal)}")
+    if not hechas:
+        print(f"no class repeats ({lp.UMBRAL} times in {lp.VENTANA_DIAS} days)")
+    alerta = lp.silencio(eventos, commits, ahora)
+    if alerta:
+        print(alerta)
+    return 0
+
+
 # --- CLI ---
 
 def _valor(campo, texto):
@@ -640,6 +671,8 @@ def main(argv):
             return 0
         if cmd == "report":
             return informe(args)
+        if cmd == "propose":
+            return propuesta(args)
         if cmd == "rules-ref" and len(args) <= 1:
             ref = rules_ref(args[0] if args else None)
             if not ref:

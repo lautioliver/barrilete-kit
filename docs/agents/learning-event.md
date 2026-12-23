@@ -67,11 +67,14 @@ python3 scripts/agents/learning.py validate .barrilete/learning/events.jsonl   #
 python3 scripts/agents/learning.py emit check_run rule_id=pr-metadata outcome=pass   # only ts, pr, area, role, class, rule_id, outcome and evidence_ref (inside a bk task not role or pr, which come from task.json); 64 with any other
 python3 scripts/agents/learning.py emit-findings 12 review.md                  # one review, plus one finding per [class] line of a published review; 64 and nothing written with a class not in classes.yml
 python3 scripts/agents/learning.py report [--html <file>] [--by role]          # the effect of each rule per cell (below)
+python3 scripts/agents/learning.py propose                                     # a class that repeats 3 times in 14 days gets .barrilete/rules/<class>-observed.md (status: proposed); the silent-stream alert (below)
 python3 scripts/agents/learning.py push                                        # store branch only; 1 if git rejects it (with git's reason), 3 with an invalid learning.json
 python3 scripts/agents/learning.py rules-ref implementer
 ```
 
 ## Report
+
+`learning.py propose` (kit/ADR-012 D10, #431; `learning_propose.py`) reads the same store and proposes a rule for each class that repeats: 3 or more events in the last 14 days, where a `finding` names its class and a `deviation` counts for the class its type maps to in the `deviations` lists of `classes.yml`. `other` never repeats. It writes `.barrilete/rules/<class>-observed.md` with `status: proposed`, the class in `classes`, and as evidence only the day, the kind, the deviation type and the PR of each event; a file that is already there is never overwritten. It writes no event. The PR that adds the file is opened by the weekly automation (ADR-012 D10), and the person accepts it by merging it with `status: accepted`. The same command says so when the project has commits in the last 3 days and no event in that span (the silent-stream alert).
 
 `learning.py report` (kit/ADR-012 D12, ADR-007 D5; `learning_report.py`) shows, per rule the project applies and per cell, whether the rule moved anything. It reads only the store, `.barrilete/rules.lock` (it clones `barrilete-rules` at that SHA, as `sync-rules` does, for the `classes`, `check` and `accepted` date of each rule) and `.barrilete/rules/`, and writes nothing in the store. `--url` changes the clone's URL; `--html <file>` also writes a page; `--by role` adds the implementer's role to the cell.
 
