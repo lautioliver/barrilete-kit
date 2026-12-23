@@ -13,6 +13,9 @@ also at the project's origin version. For each template file:
   - if the template removed it → deletes it if the project did not touch it; if it did, it warns.
 Without an origin version (projects from before versions existed) it cannot merge: what was modified
 goes whole to .agent-kit/pending/, as grow.py does.
+The kit is English-only (ADR-001, amendment of 2026-12-22): a project installed in Spanish ("language": "es" in
+.agent-kit.json) moves to English. What it did not touch comes in English; what it edited is merged from the Spanish version
+it came from, so almost any edit is a conflict and goes to .agent-kit/pending/. With --version of a release that still had Spanish it stays in Spanish.
 It does not commit: the changes stay in the working tree to review them and open a PR.
 """
 import hashlib
@@ -144,10 +147,10 @@ def enlaza(indice, ruta):
 
 def avisos_enlaces(chico, existe=os.path.exists):
     """What the docs indexes do not link of the glossary and the map of contexts: the text of a warning for each one that
-    exists (`existe`) and is not linked. As check-docs.py reads them: --small in docs/glossary.md and docs/contexts.md, from the READMEs;
-    full in docs/reference/, from the READMEs and the llms.txt."""
+    exists (`existe`) and is not linked. As check-docs.py reads them: --small in docs/glossary.md and docs/contexts.md, from docs/README.md;
+    full in docs/reference/, from docs/README.md and docs/llms.txt."""
     rutas = ["docs/glossary.md", "docs/contexts.md"] if chico else ["docs/reference/glossary.md", "docs/reference/contexts.md"]
-    indices = ["docs/README.md", "docs/README.es.md"] + ([] if chico else ["docs/llms.txt", "docs/llms.es.txt"])
+    indices = ["docs/README.md"] + ([] if chico else ["docs/llms.txt"])
     avisos = []
     for ruta in rutas:
         for indice in indices:
@@ -237,15 +240,11 @@ def es_0_9(kit):
 
 
 def migrar_kit(kit):
-    """The 0.9 .agent-kit.json with the new keys (same order). Without `language` it is `en`, as since #130."""
+    """The 0.9 .agent-kit.json with the new keys (same order)."""
     nuevo = {}
     for k, v in kit.items():
         k = KIT_KEYS_0_9.get(k, k)
         nuevo[k] = MODES_0_9.get(v, v) if k == "mode" else v
-    if "language" not in nuevo:  # placed after the mode, as the init writes it
-        items = list(nuevo.items())
-        i = next((n + 1 for n, (k, _) in enumerate(items) if k == "mode"), len(items))
-        nuevo = dict(items[:i] + [("language", "en")] + items[i:])
     return nuevo
 
 
@@ -384,6 +383,17 @@ def tags(clon):
     return sorted((t for t in nombres if re.fullmatch(r"v\d+\.\d+\.\d+", t)), key=numero)
 
 
+def tiene_espanol(clon, ref):
+    """True if the template at `ref` still has the Spanish siblings (from v1.0.0 until #456)."""
+    return subprocess.run(["git", "cat-file", "-e", f"{ref}:AGENTS.es.md"], cwd=clon, capture_output=True).returncode == 0
+
+
+def pasa_a_ingles(clon, ref, kit):
+    """True if the project was installed in Spanish and `ref` is already English-only (#456): it moves to English. The origin version
+    is still initialized in Spanish, so what the project did not touch is recognized and what it edited is merged from there."""
+    return kit.get("language") not in (None, "", "en") and not tiene_espanol(clon, ref)
+
+
 def inicializar(clon, ref, destino, kit):
     """The template at `ref`, initialized with the project data, in `destino`."""
     os.makedirs(destino)
@@ -399,7 +409,8 @@ def inicializar(clon, ref, destino, kit):
         args.append("releases")
     if kit.get("mode") == "small":
         args.append("--small" if nuevo else "--chico")
-    # --lang arrived after the renames: an origin version without it installs in English only.
+    # A version without the option, from before it existed, installs in English only. One after #456 takes `es` from an update.py and
+    # installs in English too: it is the origin of a project that moved to English with the update.py of v2.3.0 or earlier.
     if kit.get("language") and nuevo:
         with open(os.path.join(destino, "scripts", "init-template.sh"), encoding="utf-8") as fh:
             if re.search(r"^\s*--lang\)", fh.read(), re.M):  # the option branch of its argument parser
@@ -667,8 +678,7 @@ def main():
     if migracion:
         kit = migrar_kit(kit)
         print("Project from 0.9: it will be migrated to the new names, keys and labels."
-              + (" It has no `language`, so it is treated as English (the default now); see Language at the end "
-                 "if it is in Spanish." if sin_idioma else ""))
+              + (" The kit is English-only: see Language at the end if the project is in Spanish." if sin_idioma else ""))
     if sh("git", "status", "--porcelain").stdout.strip():
         salir("there are uncommitted changes. Commit or stash them before updating.")
     if os.path.isdir(PENDIENTES) and any(archivos(PENDIENTES)):
@@ -717,6 +727,16 @@ def main():
                 salir(f"{ref} does not contain the commit this project was installed from ({instalado[:9]}): going to "
                       f"it would downgrade the kit. Wait for a release that includes it, or use a newer --version "
                       f"(versions: {', '.join(disponibles) or 'none'}).")
+        origen = dict(kit)  # as it was installed, with its language: the origin version is initialized with this
+        a_ingles = pasa_a_ingles(clon, ref, kit)
+        if a_ingles:
+            kit["language"] = "en"
+            # A project whose origin was already English-only moved before, with an update.py that left the old language written.
+            ref_origen = instalado or (f"v{actual}" if f"v{actual}" in disponibles else None)
+            a_ingles = not ref_origen or migracion or tiene_espanol(clon, ref_origen)
+        if kit.get("language") in ("", "en"):
+            del kit["language"]  # the kit has one language: there is nothing to record
+        ultima_es = next((t for t in reversed(disponibles) if tiene_espanol(clon, t)), None) if sin_idioma else None
         notas = changelog(clon, ref, numero(actual)) if actual or not instalado else ""
 
         nueva = os.path.join(tmp, "nueva")
@@ -726,11 +746,11 @@ def main():
         movidos, bloqueados, avisos = [], [], []
         if instalado:  # it exists: it was checked above
             base = os.path.join(tmp, "base")
-            inicializar(clon, instalado, base, kit)
+            inicializar(clon, instalado, base, origen)
             renombrar(base, kit.get("renames", {}))
         elif actual and f"v{actual}" in disponibles:
             base = os.path.join(tmp, "base")
-            inicializar(clon, f"v{actual}", base, kit)
+            inicializar(clon, f"v{actual}", base, origen)
             renombrar(base, kit.get("renames", {}))
 
         registradas = kit.get("files", {})
@@ -785,12 +805,13 @@ def main():
         for a in avisos:
             print(f"Warning: {a}")
         if sin_idioma:
-            print("Language: .agent-kit.json had no `language` (projects before #130), so this project is treated as "
-                  "English, which is the default now: the kit's prose came in English and the files you had not touched "
-                  "were replaced by it. If your project is in Spanish: discard this run (git reset --hard && git clean -fd && "
-                  'rm -rf .agent-kit; reset also undoes a git add -A, and .agent-kit/ is ignored, so git clean does not remove it), add "language": "es" to '
-                  ".agent-kit.json, commit that change (update.py refuses to run with uncommitted changes) and run "
-                  "update.py again.")
+            print("Language: the kit is English-only, and .agent-kit.json had no `language` (projects before #130), so the kit's "
+                  "prose came in English and the files you had not touched were replaced by it."
+                  + (" If your project is in Spanish and you want to keep it that way: discard this run (git reset --hard && git "
+                     "clean -fd && rm -rf .agent-kit; reset also undoes a git add -A, and .agent-kit/ is ignored, so git clean does "
+                     'not remove it), add "language": "es" to .agent-kit.json, commit that change (update.py refuses to run with '
+                     f"uncommitted changes) and run it again with --version {ultima_es}, the last version with Spanish."
+                     if ultima_es else ""))
         if any(r in hechos.get("conflicto", []) + hechos.get("pendiente", []) for r in HOOKS):
             print("Warning: a hook registration (.claude/settings.json, .codex/hooks.json, .cursor/hooks.json, "
                   ".github/hooks/guardrails.json) is in .agent-kit/pending/: all four must point to "
@@ -798,6 +819,10 @@ def main():
         print("Labels: after the merge run the Labels workflow: labels.yml has the old names as `aliases`, so label-sync "
               "renames tipo:x to type:x (and the rest) keeping the ones set on issues and PRs. The old retros branch "
               "agentes/retros stays as it is; if you protect branches, allow pushes to agents/retros.")
+    if a_ingles:
+        print(f"\nLanguage: the project was in Spanish (\"language\": \"{origen['language']}\") and it moved to English, because the "
+              "kit is English-only since #456. The files you had not touched came in English. The ones you had edited were merged: "
+              f"those in {PENDIENTES}/ had conflicts and are still in Spanish. Translate your part when you integrate them.")
     if lock_reglas and lock_reglas[0] != lock_reglas[1]:
         print(f"\nRules: {REGLAS_LOCK} stays at {lock_reglas[0][:7]}, the project's; this kit version pins "
               f"{lock_reglas[1][:7]}. To move to it, put sha={lock_reglas[1]} in {REGLAS_LOCK} and run "

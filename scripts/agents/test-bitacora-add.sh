@@ -148,16 +148,14 @@ tap_run out 65 python3 -I "$ADD" -C "$TMP/roto" add --topic "x" --entry "$TMP/e1
 [ "$TAP_RC" = 65 ]; tap_check $? "un archivo sin los marcadores no se toca y sale con 65" "rc=$TAP_RC"
 diff -rq "$TMP/roto-antes" "$TMP/roto/docs" >/dev/null; tap_check $? "un archivo sin los marcadores queda igual"
 
-# 9. Idioma de la instalación: inglés por defecto, español con "language": "es" en .agent-kit.json.
-grep -qF '<html lang="en">' "$pagina"; tap_check $? "sin idioma, la página va en inglés"
+# 9. La página va en inglés; the kit is English-only (#456), so a leftover "language" in .agent-kit.json changes nothing.
+grep -qF '<html lang="en">' "$pagina"; tap_check $? "la página va en inglés"
 grep -qF '>Contents<' "$pagina"; tap_check $? "en inglés, el índice se llama Contents"
 git init -q "$TMP/es"
 printf '{"language": "es"}\n' >"$TMP/es/.agent-kit.json"
 tap_run out 0 python3 -I "$ADD" -C "$TMP/es" add --topic "Tema" --entry "$TMP/e1.html"
-grep -qF '<html lang="es">' "$TMP/es/docs/bitacora.html"; tap_check $? "con language es, la página va en español"
-grep -qF '<html lang="es">' "$TMP/es/docs/bitacora/$MES.html"; tap_check $? "con language es, la página va en español" "la del mes"
-grep -qF '>Índice<' "$TMP/es/docs/bitacora/$MES.html"; tap_check $? "en español, el índice se llama Índice"
-grep -qF '>Meses<' "$TMP/es/docs/bitacora.html"; tap_check $? "en español, el índice de la portada se llama Meses"
+grep -qF '<html lang="en">' "$TMP/es/docs/bitacora.html" && grep -qF '>Months<' "$TMP/es/docs/bitacora.html"; tap_check $? "456: with a leftover language: es the front page is in English"
+grep -qF '<html lang="en">' "$TMP/es/docs/bitacora/$MES.html" && grep -qF '>Contents<' "$TMP/es/docs/bitacora/$MES.html"; tap_check $? "456: with a leftover language: es the page of the month is in English"
 
 # 10. Diseño: uno solo para todos los proyectos, el de barrilete (#361); un .barrilete/bitacora.css no entra.
 grep -qF '<style id="theme-barrilete">' "$pagina"; tap_check $? "la página lleva el tema de barrilete"
@@ -251,16 +249,12 @@ except OSError:
 else:
     print("sí" if sys.argv[2] in texto else "no")
 EOF
-# En la plantilla van los dos idiomas; en un proyecto instalado, el init deja solo SKILL.md (en su idioma).
 tap_run plantilla 0 python3 -I -c 'import os, sys; print("sí" if os.path.isdir(sys.argv[1]) else "no")' "$RAIZ/profiles"
-archivos="SKILL.md"
-case "$plantilla" in sí) archivos="SKILL.md SKILL.es.md" ;; esac
-for f in $archivos; do
-  tap_run out 0 python3 -I "$TMP/contiene.py" "$RAIZ/.claude/skills/bitacora/$f" "bitacora_add.py find"
-  [ "$out" = sí ]; tap_check $? "el skill /bitacora busca la sección con find antes de escribir, en inglés y español" "$f: $out"
-  tap_run out 0 python3 -I "$TMP/contiene.py" "$RAIZ/.claude/skills/bitacora/$f" "--into"
-  [ "$out" = sí ]; tap_check $? "el skill dice cómo seguir cuando la persona elige la sección parecida" "$f: $out"
-done
+f=SKILL.md
+tap_run out 0 python3 -I "$TMP/contiene.py" "$RAIZ/.claude/skills/bitacora/$f" "bitacora_add.py find"
+[ "$out" = sí ]; tap_check $? "el skill /bitacora busca la sección con find antes de escribir" "$f: $out"
+tap_run out 0 python3 -I "$TMP/contiene.py" "$RAIZ/.claude/skills/bitacora/$f" "--into"
+[ "$out" = sí ]; tap_check $? "el skill dice cómo seguir cuando la persona elige la sección parecida" "$f: $out"
 
 # 14. Revisión: solo pasa HTML de la lista permitida, aunque se esconda con /, comillas o entidades.
 for malo in '<img/src=x/onerror=x()>' '<img alt=">" onerror=x() src=x>' '<a href="jav&#x61;script:x()">a</a>' \
@@ -441,36 +435,12 @@ tap_run out 0 python3 -I "$ADD" -C "$TMP/vieja" add --topic "Otro" --entry "$TMP
 for f in bitacora.html "bitacora/$MES.html"; do
   grep -qF '@media (prefers-color-scheme: dark) { :root { --bg: #121418; } }' "$TMP/vieja/docs/$f"; tap_check $? "una página que ya existe conserva el diseño con el que nació" "$f"
 done
-# En la plantilla cada archivo va en su idioma (X.md en inglés, X.es.md en español). En un proyecto instalado queda uno
-# solo, en el idioma de la instalación ("language" de .agent-kit.json; sin él, inglés, como lo lee bitacora_add.py):
-# con --lang es, SKILL.md y docs/agents/bitacora.md traen el texto en español y no quedan sus .es.md.
-idioma_inst=en
-case "$plantilla" in no) tap_run idioma_inst 0 python3 -I -c '
-import json, sys
-try:
-    with open(sys.argv[1], encoding="utf-8") as f:
-        valor = json.load(f).get("language")
-except (OSError, ValueError, AttributeError):
-    valor = None
-print("es" if valor == "es" else "en")' "$RAIZ/.agent-kit.json" ;; esac
-for f in $archivos; do
-  idioma=$idioma_inst
-  case "$plantilla:$f" in sí:*.es.md) idioma=es ;; sí:*) idioma=en ;; esac
-  case "$idioma" in es) camino="de dónde salió"; jerga="sin nombres de archivos" ;; *) camino="where it came from"; jerga="no file names" ;; esac
-  for frase in "$camino" "$jerga" 'class="branch"' 'class="map"'; do
-    tap_run out 0 python3 -I "$TMP/contiene.py" "$RAIZ/.claude/skills/bitacora/$f" "$frase"
-    [ "$out" = sí ]; tap_check $? "el skill pide la idea con gráficos y en lenguaje de persona, no un informe" "$f: $frase: $out"
-  done
+for frase in "where it came from" "no file names" 'class="branch"' 'class="map"'; do
+  tap_run out 0 python3 -I "$TMP/contiene.py" "$RAIZ/.claude/skills/bitacora/SKILL.md" "$frase"
+  [ "$out" = sí ]; tap_check $? "el skill pide la idea con gráficos y en lenguaje de persona, no un informe" "$frase: $out"
 done
-docs_bitacora="docs/agents/bitacora.md"
-case "$plantilla" in sí) docs_bitacora="docs/agents/bitacora.md docs/agents/bitacora.es.md" ;; esac
-for f in $docs_bitacora; do
-  idioma=$idioma_inst
-  case "$plantilla:$f" in sí:*.es.md) idioma=es ;; sí:*) idioma=en ;; esac
-  case "$idioma" in es) titulo="## Para qué sirve" ;; *) titulo="## What it is for" ;; esac
-  tap_run out 0 python3 -I "$TMP/contiene.py" "$RAIZ/$f" "$titulo"
-  [ "$out" = sí ]; tap_check $? "la documentación explica qué es la bitácora y para qué sirve" "$f: $out"
-done
+tap_run out 0 python3 -I "$TMP/contiene.py" "$RAIZ/docs/agents/bitacora.md" "## What it is for"
+[ "$out" = sí ]; tap_check $? "la documentación explica qué es la bitácora y para qué sirve" "docs/agents/bitacora.md: $out"
 
 # 23. #365: la bitácora se parte por mes. docs/bitacora.html es la portada (el índice de meses y el de temas) y cada mes
 # tiene su página en docs/bitacora/AAAA-MM.html, con una sección por tema. Las páginas de los meses pasados no cambian
@@ -785,18 +755,16 @@ rc=$TAP_RC
 tap_run cam 0 python3 -I "$TMP/cambios.py" "$TMP/s9" "$TMP/v2/docs"
 [ "$rc $cam" = "65 bitacora-anterior.html:= bitacora.html:=" ]; tap_check $? "si docs/bitacora-anterior.html ya existe, add no pisa nada y sale con 65" "rc=$rc $cam"
 
-# 25. #365: el skill y la documentación cuentan la forma nueva (en la plantilla, en inglés y en español).
-for f in $archivos; do
-  for frase in 'docs/bitacora/' 'docs/bitacora-anterior.html'; do
-    tap_run out 0 python3 -I "$TMP/contiene.py" "$RAIZ/.claude/skills/bitacora/$f" "$frase"
-    [ "$out" = sí ]; tap_check $? "el skill cuenta la portada, las páginas por mes y dónde queda lo ya escrito" "$f: $frase: $out"
-  done
+# 25. #365: el skill y la documentación cuentan la forma nueva.
+f=SKILL.md
+for frase in 'docs/bitacora/' 'docs/bitacora-anterior.html'; do
+  tap_run out 0 python3 -I "$TMP/contiene.py" "$RAIZ/.claude/skills/bitacora/$f" "$frase"
+  [ "$out" = sí ]; tap_check $? "el skill cuenta la portada, las páginas por mes y dónde queda lo ya escrito" "$f: $frase: $out"
 done
-for f in $docs_bitacora; do
-  for frase in 'docs/bitacora/' 'docs/bitacora-anterior.html'; do
-    tap_run out 0 python3 -I "$TMP/contiene.py" "$RAIZ/$f" "$frase"
-    [ "$out" = sí ]; tap_check $? "la documentación cuenta la portada, las páginas por mes y dónde queda lo ya escrito" "$f: $frase: $out"
-  done
+f=docs/agents/bitacora.md
+for frase in 'docs/bitacora/' 'docs/bitacora-anterior.html'; do
+  tap_run out 0 python3 -I "$TMP/contiene.py" "$RAIZ/$f" "$frase"
+  [ "$out" = sí ]; tap_check $? "la documentación cuenta la portada, las páginas por mes y dónde queda lo ya escrito" "$f: $frase: $out"
 done
 
 tap_done

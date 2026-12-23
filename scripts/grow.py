@@ -9,6 +9,7 @@ and, for each file:
   - if the project has it unchanged since the init → replaces it;
   - if the project modified it → does NOT overwrite it: leaves the full version in
     .agent-kit/pending/<path> to integrate by hand (or with the update-docs skill).
+A project installed in Spanish moves to English on the way: the kit is English-only (ADR-001, amendment of 2026-12-22).
 It does not commit: the changes stay in the working tree to review them and open a PR.
 """
 import hashlib
@@ -76,10 +77,10 @@ def enlaza(indice, ruta):
 
 def avisos_enlaces(chico, existe=os.path.exists):
     """What the docs indexes do not link of the glossary and the map of contexts: the text of a warning for each one that
-    exists (`existe`) and is not linked. As check-docs.py reads them: --small in docs/glossary.md and docs/contexts.md, from the READMEs;
-    full in docs/reference/, from the READMEs and the llms.txt."""
+    exists (`existe`) and is not linked. As check-docs.py reads them: --small in docs/glossary.md and docs/contexts.md, from docs/README.md;
+    full in docs/reference/, from docs/README.md and docs/llms.txt."""
     rutas = ["docs/glossary.md", "docs/contexts.md"] if chico else ["docs/reference/glossary.md", "docs/reference/contexts.md"]
-    indices = ["docs/README.md", "docs/README.es.md"] + ([] if chico else ["docs/llms.txt", "docs/llms.es.txt"])
+    indices = ["docs/README.md"] + ([] if chico else ["docs/llms.txt"])
     avisos = []
     for ruta in rutas:
         for indice in indices:
@@ -236,11 +237,14 @@ def main():
         etiquetas = [t for t in sh("git", "tag", "--points-at", "HEAD", cwd=tmp).split() if re.fullmatch(r"v\d+\.\d+\.\d+", t)]
         etiqueta = max(etiquetas, key=lambda t: tuple(int(x) for x in t[1:].split("."))).lstrip("v") if etiquetas else None
         init = ["./scripts/init-template.sh", kit["project"], kit["base_branch"]] + (["releases"] if releases else [])
-        if kit.get("language"):
-            with open(os.path.join(tmp, "scripts", "init-template.sh"), encoding="utf-8") as fh:
-                if not re.search(r"^\s*--lang\)", fh.read(), re.M):
-                    salir(f"the template at {plantilla} predates --lang, and the project was installed in {kit['language']}.")
-            init += ["--lang", kit["language"]]  # grow keeps the language the project was installed in
+        idioma, a_ingles = kit.get("language"), False
+        if idioma not in (None, "", "en"):
+            if os.path.exists(os.path.join(tmp, "AGENTS.es.md")):
+                init += ["--lang", idioma]  # a template that still has Spanish
+            else:  # the kit is English-only (#456): the project moves to English
+                kit["language"], a_ingles = "en", True
+        if kit.get("language") in ("", "en"):
+            del kit["language"]  # the kit has one language: there is nothing to record (as update.py does)
         if kit.get("flow_line"):  # and the flow line it chose (#181)
             init.append("--flow-line")
         sh(*init, cwd=tmp)
@@ -364,6 +368,10 @@ def main():
 
     print(f"\nDone: {len(agregados)} added, {len(reemplazados)} replaced (you had not touched them), "
           f"{iguales} already equal, {len(pendientes)} pending.")
+    if a_ingles:
+        print(f"\nLanguage: the project was in Spanish (\"language\": \"{idioma}\") and it moved to English, because the kit is "
+              "English-only since #456. The files you had not touched came in English. The ones you had edited are still in Spanish: "
+              "translate your part when you integrate the pending ones.")
     if movido:
         print(f"Moved: {movido}")
     for viejo, nuevo in GLOSARIO_Y_CONTEXTOS:
@@ -386,9 +394,9 @@ def main():
     # An index the project changed can still link the small profile's files, which are not there anymore.
     for viejo, nuevo in GLOSARIO_Y_CONTEXTOS:
         if viejo in sin_tocar or viejo in movidos:
-            for indice in ("docs/README.md", "docs/README.es.md"):
-                if os.path.exists(indice) and enlaza(indice, viejo):
-                    enlaces.append(f"{indice} links {viejo}, which is not there anymore: point the link to {nuevo}")
+            indice = "docs/README.md"
+            if os.path.exists(indice) and enlaza(indice, viejo):
+                enlaces.append(f"{indice} links {viejo}, which is not there anymore: point the link to {nuevo}")
     if enlaces:
         print("\nThe glossary and the map of contexts have to be linked from the docs index (ADR-003 D2, D5):")
         for e in enlaces:

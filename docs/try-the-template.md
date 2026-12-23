@@ -43,4 +43,4 @@ Symptom in step 1 or 2: neither the push to `main` nor the PRs trigger the workf
 
 ## How to report it
 
-Open an issue with the [**Trial report**](https://github.com/lautioliver/barrilete-kit/issues/new?template=5-trial.yml) form (`.github/ISSUE_TEMPLATE/5-trial.yml`; its Spanish version is `.github/i18n/ISSUE_TEMPLATE/5-trial.es.yml`). Use one report per trial, even if you got stuck in several steps. Paste the exact errors and **remove secrets and personal data** before pasting.
+Open an issue with the [**Trial report**](https://github.com/lautioliver/barrilete-kit/issues/new?template=5-trial.yml) form (`.github/ISSUE_TEMPLATE/5-trial.yml`). Use one report per trial, even if you got stuck in several steps. Paste the exact errors and **remove secrets and personal data** before pasting.

@@ -56,18 +56,17 @@ mkdir -p "$P"
   printf '# Changelog\n' >CHANGELOG.md
   for f in viejo viejo2 borrado cambiado; do echo "$f v0.1" >".claude/skills/debug/$f.md"; done
   echo "echo modo" >.claude/skills/debug/modo.sh && chmod 644 .claude/skills/debug/modo.sh
-  echo "Hello v0.1" >.claude/skills/debug/lang.md && echo "Hola v0.1" >.claude/skills/debug/lang.es.md
   # #324: v0.1.0 es de antes del store de aprendizaje (sin learning.json ni .barrilete/learning/ en el .gitignore); v0.2.0 los trae.
   mkdir -p "$TMP/kit-324" && cp .gitignore "$TMP/kit-324/gitignore" && { cp .barrilete/learning.json "$TMP/kit-324/" || :; }
   rm -f .barrilete/learning.json && grep -vxF '.barrilete/learning/' "$TMP/kit-324/gitignore" >.gitignore
   # Sin la línea del .gitignore, AGENTS.md tampoco puede decir que el store está ignorado (check-docs lo compara).
-  for f in AGENTS.md AGENTS.es.md; do cp "$f" "$TMP/kit-324/$f" && perl -pi -e 's/,? \(?(ignored by git|ignorado por git)\)?//' "$f"; done
+  cp AGENTS.md "$TMP/kit-324/AGENTS.md" && perl -pi -e 's/,? \(?ignored by git\)?//' AGENTS.md
   git add -A && git commit -qm v0.1.0 && git tag v0.1.0
   # Un commit después del tag, sin cambiar VERSION: así nace un proyecto creado desde main.
   echo "cambiado posterior" >.claude/skills/debug/cambiado.md
   git commit -qam posterior && git branch posterior
   echo 0.2.0 >VERSION
-  cp "$TMP/kit-324/AGENTS.md" "$TMP/kit-324/AGENTS.es.md" .
+  cp "$TMP/kit-324/AGENTS.md" .
   printf '\n## 0.2.0\n\n- Cambio de prueba.\n' >>CHANGELOG.md
   echo "Línea nueva de la plantilla v0.2." >>.claude/skills/debug/SKILL.md
   echo "Línea nueva de la plantilla v0.2." >>AGENTS.md
@@ -76,7 +75,6 @@ mkdir -p "$P"
   echo "borrado v0.2" >.claude/skills/debug/borrado.md
   git rm -q .claude/skills/debug/viejo.md .claude/skills/debug/viejo2.md
   echo "cambiado v0.2" >.claude/skills/debug/cambiado.md
-  echo "Hello v0.2" >.claude/skills/debug/lang.md && echo "Hola v0.2" >.claude/skills/debug/lang.es.md
   chmod 755 .claude/skills/debug/modo.sh
   cp "$TMP/kit-324/gitignore" .gitignore && { cp "$TMP/kit-324/learning.json" .barrilete/ || :; }
   git add -A && git commit -qm v0.2.0 && git tag v0.2.0
@@ -90,14 +88,13 @@ mkdir -p "$P"
     && echo 0.0.5 >VERSION && git add -A && git commit -qm v0.0.5 && git tag v0.0.5 && git checkout -q main
 ) >>"$TMP/build.log" 2>&1
 
-# Proyecto iniciado con v0.1.0: <modo> en <dir>. Lo que va después del idioma pasa al init tal cual.
+# Proyecto iniciado con v0.1.0: <modo> en <dir>. Lo que va después de la versión pasa al init tal cual.
 proyecto() {
-  local dir=$1 modo=$2 ref=${3:-v0.1.0} idioma=${4:-}
-  shift 4 2>/dev/null || shift $#
+  local dir=$1 modo=$2 ref=${3:-v0.1.0}
+  shift 3 2>/dev/null || shift $#
   mkdir -p "$dir"
   git -C "$P" archive "$ref" | tar -xf - -C "$dir"
   local extra=(); [ "$modo" = chico ] && extra=(--small)
-  [ -n "$idioma" ] && extra+=(--lang "$idioma")
   extra+=("$@")
   prep "$dir" git init -q -b main
   prep "$dir" git add -A
@@ -193,23 +190,156 @@ c=0; s=$(trap - ERR; cd "$D" && python3 scripts/update.py --template "$P" 2>&1) 
 grep -q "cambiado v0.2" "$D/.claude/skills/debug/cambiado.md" && ! [ -e "$D/.agent-kit/pending/.claude/skills/debug/cambiado.md" ]
 tap_check $? "un proyecto creado desde main después del tag: lo que no tocó se reemplaza, no va a pendientes"
 
-# --lang (#113): update.py y grow.py reproducen el init en el idioma registrado.
-for modo in completo chico; do
-  D="$TMP/es-$modo"
-  proyecto "$D" "$modo" v0.1.0 es
-  grep -qx "Hola v0.1" "$D/.claude/skills/debug/lang.md" && grep -q '"language": "es"' "$D/.agent-kit.json"
-  tap_check $? "[<modo> --lang es] el init instala la versión .es.md y registra language: es" "[$modo --lang es] el init instala la versión .es.md y registra language: es"
-  c=0; s=$(trap - ERR; cd "$D" && python3 scripts/update.py --template "$P" 2>&1) || c=$?; tap_status "$c" 0
-  [ "$c" -eq 0 ] && grep -qx "Hola v0.2" "$D/.claude/skills/debug/lang.md" && ! [ -e "$D/.claude/skills/debug/lang.es.md" ] \
-    && grep -q '"language": "es"' "$D/.agent-kit.json"
-  tap_check $? "[<modo> --lang es] update.py reinstala en español, sin traer los .es.md" "[$modo --lang es] update.py reinstala en español, sin traer los .es.md"
+# A project installed in Spanish (#456): the kit is English-only, so it moves to English and goes on (decided by the owner). What it
+# did not touch comes in English; what it edited is merged, and with a conflict it stays, with the merge in
+# .agent-kit/pending/. It works with the update.py of the new version and with the one the project already has. The Spanish project comes from the last real version with Spanish (v2.3.0).
+ULTIMA_ES=v2.3.0
+hay_es=$(git -C "$RAIZ" rev-parse -q --verify "$ULTIMA_ES^{commit}" || :)
+PE="$TMP/plantilla-es"
+if [ -n "$hay_es" ]; then
+  mkdir -p "$PE" && git -C "$RAIZ" archive "$ULTIMA_ES" | tar -xf - -C "$PE"
+  prep "$PE" git init -q -b main
+  prep "$PE" git add -A
+  prep "$PE" git commit -qm "2.3.0"
+  prep "$PE" git tag v2.3.0
+  # v2.3.1: another version with Spanish. v9.0.0: the kit of the tree.
+  echo 2.3.1 >"$PE/VERSION" && echo "Línea de v2.3.1." >>"$PE/.claude/skills/debug/SKILL.es.md"
+  prep "$PE" git commit -qam "2.3.1"
+  prep "$PE" git tag v2.3.1
+  # A commit after it that still has Spanish and no version: what install.py records as `ref`.
+  echo "Línea sin versión." >>"$PE/.claude/skills/debug/SKILL.es.md"
+  prep "$PE" git commit -qam "sin version"
+  REF_ES=$(git -C "$PE" rev-parse HEAD)
+  find "$PE" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+  (cd "$RAIZ" && git ls-files -z -co --exclude-standard | tar --null -T - -cf - 2>/dev/null || :) | tar -xf - -C "$PE"
+  echo 9.0.0 >"$PE/VERSION"
+  prep "$PE" git add -A
+  prep "$PE" git commit -qm "9.0.0"
+  prep "$PE" git tag v9.0.0
+  # v9.0.1: the update after the one that moved the project to English.
+  echo 9.0.1 >"$PE/VERSION" && echo "Line of v9.0.1." >>"$PE/.claude/skills/debug/SKILL.md"
+  prep "$PE" git commit -qam "9.0.1"
+  prep "$PE" git tag v9.0.1
+fi
+# proyecto_real <dir> <modo> <idioma>: a project of v2.3.0 with its own init and in that language.
+proyecto_real() {
+  local dir=$1 extra=()
+  [ "$2" = chico ] && extra=(--small)
+  mkdir -p "$dir" && git -C "$PE" archive v2.3.0 | tar -xf - -C "$dir"
+  prep "$dir" git init -q -b main
+  prep "$dir" ./scripts/init-template.sh Demo main --lang "$3" ${extra[@]+"${extra[@]}"}
+  prep "$dir" git add -A
+  prep "$dir" git commit -qm init
+}
+# leer <file>: its content, or nothing if it is not there (the comparison fails, it does not crash).
+leer() { cat "$1" 2>/dev/null || :; }
+# dato <dir> <key>: the value of a key of .agent-kit.json ("None" if it is not there).
+dato() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get(sys.argv[2]))' "$1/.agent-kit.json" "$2"; }
+# editar_es <dir>: the project changes a line of one of its Spanish files that the English version changes too.
+editar_es() {
+  perl -pi -e 's/^## Qué es$/## Qué es Demo/' "$1/AGENTS.md"
+  cp "$1/AGENTS.md" "$1.agents"
+  prep "$1" git commit -qam "own line"
+}
+# correr <dir> <script> <args>: runs update.py or grow.py in the project; leaves the output in $s and the status in $c.
+correr() {
+  local dir=$1
+  shift
+  c=0; s=$(trap - ERR; cd "$dir" && PYTHONDONTWRITEBYTECODE=1 python3 "$@" --template "$PE" 2>&1) || c=$?; tap_status "$c" 1; tap_no_traceback "$s"
+}
+# integrar <dir>: what the person does after an update: keeps its files, deletes the pending folder and commits.
+integrar() {
+  rm -rf "$1/.agent-kit"
+  prep "$1" git add -A
+  prep "$1" git commit -q --allow-empty -m integrated
+}
+if [ -n "$hay_es" ]; then
+  for v in 9.0.0 9.0.1; do git -C "$PE" show "v$v:.claude/skills/debug/SKILL.md" >"$TMP/debug-$v.md"; done
+  for modo in completo chico; do
+    for cual in new installed; do
+      D="$TMP/es-$modo-$cual"; q="[$modo, $cual update.py]"
+      proyecto_real "$D" "$modo" es
+      editar_es "$D"
+      if [ "$cual" = new ]; then upd="$RAIZ/scripts/update.py"; else upd=scripts/update.py; fi
+      correr "$D" "$upd" --version v9.0.0
+      es "$c" = 0; tap_check $? "456: a project in Spanish updates instead of stopping" "456: $q a project in Spanish updates instead of stopping (status $c: $(tail -3 <<<"$s"))"
+      es "$(dato "$D" version)" = 9.0.0; tap_check $? "456: the project in Spanish gets to the new version" "456: $q the project in Spanish gets to the new version"
+      es "$(leer "$D/.claude/skills/debug/SKILL.md")" = "$(leer "$TMP/debug-9.0.0.md")"; tap_check $? "456: what the project in Spanish did not touch comes in English" "456: $q what the project in Spanish did not touch comes in English"
+      es "$(leer "$D/AGENTS.md")" = "$(leer "$D.agents")"; tap_check $? "456: what the project in Spanish edited stays as it was" "456: $q what the project in Spanish edited stays as it was"
+      # The merge starts from the Spanish version the project came from: from the English one there would be no conflict, and the file would stay in Spanish without a word.
+      grep -q '^<<<<<<<' <<<"$(leer "$D/.agent-kit/pending/AGENTS.md")"; tap_check $? "456: the merge of what the project in Spanish edited is in pending" "456: $q the merge of what the project in Spanish edited is in pending"
+      if [ "$cual" = new ]; then
+        es "$(dato "$D" language)" = None; tap_check $? "456: after moving to English, .agent-kit.json does not say Spanish" "456: $q after moving to English, .agent-kit.json does not say Spanish"
+        grep -q '^Language: .*moved to English' <<<"$s"; tap_check $? "456: the summary of update.py says that the project moved to English" "456: $q the summary says that the project moved to English"
+      fi
+      integrar "$D"
+      correr "$D" scripts/update.py --version v9.0.1
+      es "$(leer "$D/.claude/skills/debug/SKILL.md")" = "$(leer "$TMP/debug-9.0.1.md")"; tap_check $? "456: the next update of that project is one in English" "456: $q the next update of that project is one in English (status $c: $(tail -3 <<<"$s"))"
+      es "$(dato "$D" version) $(dato "$D" language) $(find "$D/.agent-kit" -type f 2>/dev/null | grep -c . || :) $(grep -c 'moved to English' <<<"$s" || :)" = "9.0.1 None 0 0"
+      tap_check $? "456: after that update nothing is pending, no language is left and it does not say again that it moved" "456: $q after that update nothing is pending, no language is left and it does not say again that it moved"
+    done
+    D="$TMP/es-$modo-stays"
+    proyecto_real "$D" "$modo" es
+    correr "$D" "$RAIZ/scripts/update.py" --version v2.3.1
+    [ "$c" -eq 0 ] && grep -q 'Línea de v2.3.1' "$D/.claude/skills/debug/SKILL.md" && grep -q '"language": "es"' "$D/.agent-kit.json"
+    tap_check $? "456: [<modo>] update.py --version <last with Spanish> still updates in Spanish" "456: [$modo] update.py --version v2.3.1 still updates in Spanish (status $c)"
+  done
+  # grow.py: the new one moves the project to English. The installed one cannot (it runs the init as a person would): it stops without
+  # touching anything and says to run update.py first, which brings the new grow.py.
+  D="$TMP/es-crece-new"
+  proyecto_real "$D" chico es
+  editar_es "$D"
+  correr "$D" "$RAIZ/scripts/grow.py"
+  es "$c $(dato "$D" mode)" = "0 full"; tap_check $? "456: grow.py grows a small project in Spanish instead of stopping" "456: grow.py grows a small project in Spanish instead of stopping (status $c: $(tail -3 <<<"$s"))"
+  es "$(leer "$D/.claude/skills/debug/SKILL.md")" = "$(leer "$TMP/debug-9.0.1.md")"; tap_check $? "456: grow.py brings in English what the project in Spanish did not touch"
+  es "$(leer "$D/AGENTS.md")" = "$(leer "$D.agents")"; tap_check $? "456: grow.py leaves what the project in Spanish edited as it was"
+  grep -q '^## Agent autonomy' <<<"$(leer "$D/.agent-kit/pending/AGENTS.md")"; tap_check $? "456: grow.py leaves the English version of what the project in Spanish edited in pending"
+  ! grep -q '"language"' "$D/.agent-kit.json"; tap_check $? "456: grow.py drops the language field of the project in Spanish it moves to English"
+  grep -q '^Language: .*moved to English' <<<"$s"; tap_check $? "456: the summary of grow.py says that the project moved to English"
+  D="$TMP/es-crece-installed"
+  proyecto_real "$D" chico es
+  correr "$D" scripts/grow.py
+  grep -q 'run scripts/update.py first' <<<"$s"; tap_check $? "456: the grow.py a project in Spanish already has says to run update.py first"
+  es "$c$(git -C "$D" status --porcelain --ignored)" = 1; tap_check $? "456: the grow.py a project in Spanish already has changes nothing"
+  correr "$D" scripts/update.py
+  integrar "$D"
+  correr "$D" scripts/grow.py
+  es "$c $(dato "$D" mode) $(dato "$D" language)" = "0 full None"; tap_check $? "456: after that update, the project in Spanish grows with its own grow.py and no language is left" "456: after that update, the project in Spanish grows with its own grow.py and no language is left (status $c: $(tail -3 <<<"$s"))"
+  # A small project in English ("language": "en") grows, and grow.py drops the field too, as update.py does.
+  D="$TMP/en-crece"
+  proyecto_real "$D" chico en
+  correr "$D" "$RAIZ/scripts/grow.py"
+  es "$c $(dato "$D" mode)" = "0 full"; tap_check $? "456: grow.py grows a small project in English of v2.3.0" "456: grow.py grows a small project in English of v2.3.0 (status $c: $(tail -3 <<<"$s"))"
+  ! grep -q '"language"' "$D/.agent-kit.json"; tap_check $? "456: grow.py drops the language field of a project in English"
+  # Installed from a commit (install.py) newer than the last version with Spanish: the merge starts from that commit, in Spanish.
+  D="$TMP/es-ref"
+  proyecto_real "$D" completo es
+  python3 - "$D/.agent-kit.json" "$REF_ES" <<'PY'
+import json, sys
+k = json.load(open(sys.argv[1], encoding="utf-8"))
+k.update(ref=sys.argv[2], version=None)
+json.dump(k, open(sys.argv[1], "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PY
+  editar_es "$D"
+  correr "$D" "$RAIZ/scripts/update.py"
+  es "$(dato "$D" version)" = 9.0.1; tap_check $? "456: a project in Spanish installed from a commit updates too" "456: a project in Spanish installed from a commit updates too (status $c: $(tail -3 <<<"$s"))"
+  grep -q '^<<<<<<<' <<<"$(leer "$D/.agent-kit/pending/AGENTS.md")"; tap_check $? "456: in a project in Spanish installed from a commit, the merge of what it edited is in pending"
+else
+  tap_skip "456: a project in Spanish updates instead of stopping" "no tag $ULTIMA_ES in this clone"
+fi
+# A project in English ("language": "en", every one since #130) updates with its own update.py and with the new one, which drops the field.
+for cual in new installed; do
+  if [ -n "$hay_es" ]; then
+    D="$TMP/en-$cual"
+    proyecto_real "$D" completo en
+    if [ "$cual" = new ]; then upd="$RAIZ/scripts/update.py"; else upd=scripts/update.py; fi
+    c=0; s=$(trap - ERR; cd "$D" && PYTHONDONTWRITEBYTECODE=1 python3 "$upd" --template "$PE" 2>&1) || c=$?; tap_status "$c" 1; tap_no_traceback "$s"
+    [ "$c" -eq 0 ] && grep -q '"version": "9.0.1"' "$D/.agent-kit.json"; tap_check $? "456: [<which> update.py] a project in English of v2.3.0 updates" "456: [$cual update.py] a project in English of v2.3.0 updates (status $c: $(tail -3 <<<"$s"))"
+    if [ "$cual" = new ]; then ! grep -q '"language"' "$D/.agent-kit.json"; tap_check $? "456: update.py drops the language field of a project in English"; fi
+  else
+    tap_skip "456: [<which> update.py] a project in English of v2.3.0 updates" "no tag $ULTIMA_ES in this clone"
+  fi
 done
-D="$TMP/crece-es"
-proyecto "$D" chico v0.1.0 es
-c=0; s=$(trap - ERR; cd "$D" && AGENT_KIT_TEMPLATE="$P" python3 scripts/grow.py 2>&1) || c=$?; tap_status "$c" 0
-[ "$c" -eq 0 ] && grep -qx "Hola v0.2" "$D/.claude/skills/debug/lang.md" && ! [ -e "$D/.claude/skills/debug/lang.es.md" ] \
-  && grep -q '"language": "es"' "$D/.agent-kit.json"
-tap_check $? "grow.py mantiene el idioma del proyecto (es)"
 
 # --flow-line (#181): update.py y grow.py reproducen la elección, así la status line no se pierde al actualizar.
 # Con grep: una aserción que falla es "not ok", no un crash (tap.sh).
@@ -219,7 +349,7 @@ con_flow_line() {
 }
 for modo in completo chico; do
   D="$TMP/flow-$modo"
-  proyecto "$D" "$modo" v0.1.0 "" --flow-line
+  proyecto "$D" "$modo" v0.1.0 --flow-line
   con_flow_line "$D"; tap_check $? "[<modo> --flow-line] el init deja el statusLine y flow_line: true" "[$modo --flow-line] el init deja el statusLine y flow_line: true"
   c=0; s=$(trap - ERR; cd "$D" && python3 scripts/update.py --template "$P" 2>&1) || c=$?; tap_status "$c" 0
   [ "$c" -eq 0 ] && grep -q "Línea nueva de la plantilla v0.2." "$D/.claude/skills/debug/SKILL.md" && con_flow_line "$D" \
@@ -227,7 +357,7 @@ for modo in completo chico; do
   tap_check $? "[<modo> --flow-line] update.py conserva el statusLine y flow_line: true" "[$modo --flow-line] update.py conserva el statusLine y flow_line: true"
 done
 D="$TMP/flow-crece"
-proyecto "$D" chico v0.1.0 "" --flow-line
+proyecto "$D" chico v0.1.0 --flow-line
 c=0; s=$(trap - ERR; cd "$D" && AGENT_KIT_TEMPLATE="$P" python3 scripts/grow.py 2>&1) || c=$?; tap_status "$c" 0
 [ "$c" -eq 0 ] && grep -q '"mode": "full"' "$D/.agent-kit.json" && con_flow_line "$D"
 tap_check $? "grow.py conserva el statusLine y flow_line: true"
@@ -525,20 +655,20 @@ PY
 tap_check $? "[0.9] migra las claves y los valores de agents-map.json y team.json conservando lo que agregó el proyecto"
 grep -q 'name: "type:feature"' "$D/.github/labels.yml" && grep -q '^ *- "tipo:feature"' "$D/.github/labels.yml" && grep -q 'name: "area:pagos"' "$D/.github/labels.yml"
 tap_check $? "[0.9] labels.yml queda con los labels nuevos y los viejos como aliases, y conserva el label propio"
-grep -q "0.9" <<<"$s" && grep -q '"language": "en"' "$D/.agent-kit.json" && grep -q 'language' <<<"$s" && grep -q '"language": "es"' <<<"$s"
-tap_check $? "[0.9] sin language trata el proyecto como en y lo avisa en el resumen (con cómo pasar a es)"
+grep -q '^Language: .*English-only' <<<"$s"; tap_check $? "456: [0.9] a project without language is updated in English, and the summary says so"
+es "$(dato "$D" language) $(grep -c '^Language: .*"language": "es"' <<<"$s" || :)" = "None 0"; tap_check $? "456: [0.9] with no version with Spanish in the template, the summary does not offer to stay in one"
 grep -q "Cambio de prueba 0.10" <<<"$s"; tap_check $? "[0.9] muestra el changelog de la versión nueva"
 es "$(git -C "$D" rev-parse HEAD)" = "$antes" && es -n "$(git -C "$D" status --porcelain)"; tap_check $? "[0.9] no commitea: los cambios quedan en el working tree"
 (cd "$D" && rm -rf .agent-kit && git checkout -q docs/convencion-nombres-github.md 2>/dev/null; git add -A && git commit -qm migrar) >/dev/null 2>&1
 c=0; s=$(trap - ERR; cd "$D" && python3 scripts/update.py --template "$P09" 2>&1) || c=$?; tap_status "$c" 0
 [ "$c" -eq 0 ] && grep -qi "already at" <<<"$s"; tap_check $? "[0.9] después de migrar, el update.py del proyecto dice que ya está en la última versión"
 
-# El proyecto en español agrega "language": "es" antes de actualizar: la migración lo respeta.
+# A 0.9 project that says it is in Spanish is migrated and moves to English too (#456).
 D="$TMP/p09-es"
 proyecto09 "$D" completo es
-c=0; s=$(trap - ERR; cd "$D" && python3 "$NUEVO_UPDATE" --template "$P09" 2>&1) || c=$?; tap_status "$c" 0
-[ "$c" -eq 0 ] && grep -q '"language": "es"' "$D/.agent-kit.json" && ! grep -q 'treated as English' <<<"$s"
-tap_check $? "[0.9] con language: es en el proyecto, la migración lo conserva y no avisa del idioma por defecto"
+c=0; s=$(trap - ERR; cd "$D" && python3 "$NUEVO_UPDATE" --template "$P09" 2>&1) || c=$?; tap_status "$c" 1; tap_no_traceback "$s"
+es "$c $(dato "$D" project) $(dato "$D" language)" = "0 Demo None"; tap_check $? "456: [0.9] with language: es the project is migrated and moves to English" "456: [0.9] with language: es the project is migrated and moves to English (status $c: $(tail -3 <<<"$s"))"
+grep -q '^Language: .*moved to English' <<<"$s"; tap_check $? "456: [0.9] with language: es the summary says that the project moved to English"
 
 # Proyecto chico de 0.9: crecer.py pasa a grow.py y perfiles/chico a profiles/small.
 D="$TMP/p09-chico"
@@ -594,22 +724,27 @@ tap_check $? "[0.9] un __pycache__ de la carpeta vieja no cuenta como archivo pr
 grep -Eq 'git add -A.*check-docs|check-docs.*git add -A' <<<"$s" && ! grep -Eq '^ +2\. python3 scripts/agents/check-docs.py' <<<"$s"
 tap_check $? "[0.9] el resumen pide git add -A antes de check-docs.py (usa el índice de git)"
 
-# El aviso del idioma indica cómo volver atrás, y eso funciona.
-D="$TMP/p09-volver"
-proyecto09 "$D" completo
-cambios09 "$D"
-c=0; s=$(trap - ERR; cd "$D" && python3 "$NUEVO_UPDATE" --template "$P09" 2>&1) || c=$?; tap_status "$c" 0
-grep -q "rm -rf .agent-kit" <<<"$s" && grep -q "git reset --hard && git clean -fd" <<<"$s"; tap_check $? "[0.9] el aviso del idioma indica descartar la corrida, borrar .agent-kit/ y commitear el cambio"
-(
-  cd "$D" || exit 1
-  git add -A  # el resumen pide stagear antes de check-docs: la vuelta atrás tiene que andar con todo en el índice
-  git reset -q --hard && git clean -qfd && rm -rf .agent-kit
-  python3 -c "import json; k=json.load(open('.agent-kit.json')); k['language']='es'; json.dump(k, open('.agent-kit.json', 'w'), ensure_ascii=False, indent=2)"
-  git commit -qam "language es"
-) >/dev/null 2>&1
-c=0; s=$(trap - ERR; cd "$D" && python3 "$NUEVO_UPDATE" --template "$P09" 2>&1) || c=$?; tap_status "$c" 0
-[ "$c" -eq 0 ] && grep -q '"language": "es"' "$D/.agent-kit.json" && es -f "$D/scripts/agents/verify.py" && ! [ -e "$D/scripts/agentes" ]
-tap_check $? "[0.9] siguiendo el aviso (descartar con todo stageado, borrar .agent-kit/, agregar language y commitear) la segunda corrida migra en español"
+# The notice about the language says how to stay in Spanish (the last version that had it), and that works.
+if [ -n "$hay_es" ]; then
+  D="$TMP/p09-volver"
+  proyecto09 "$D" completo
+  cambios09 "$D"
+  c=0; s=$(trap - ERR; cd "$D" && python3 "$NUEVO_UPDATE" --template "$PE" 2>&1) || c=$?; tap_status "$c" 0
+  grep -q "git reset --hard && git clean -fd && rm -rf .agent-kit" <<<"$s"; tap_check $? "456: [0.9] the notice says how to discard the run"
+  grep -q '^Language: .*"language": "es".*--version v2.3.1' <<<"$s"; tap_check $? "456: [0.9] the notice says how to stay in the last version with Spanish"
+  (
+    cd "$D" || exit 1
+    git add -A  # el resumen pide stagear antes de check-docs: la vuelta atrás tiene que andar con todo en el índice
+    git reset -q --hard && git clean -qfd && rm -rf .agent-kit
+    python3 -c "import json; k=json.load(open('.agent-kit.json')); k['language']='es'; json.dump(k, open('.agent-kit.json', 'w'), ensure_ascii=False, indent=2)"
+    git commit -qam "language es"
+  ) >/dev/null 2>&1
+  c=0; s=$(trap - ERR; cd "$D" && python3 "$NUEVO_UPDATE" --template "$PE" --version v2.3.1 2>&1) || c=$?; tap_status "$c" 1; tap_no_traceback "$s"
+  [ "$c" -eq 0 ] && grep -q '"language": "es"' "$D/.agent-kit.json" && grep -q '^# Implementar issue' "$D/.claude/skills/implement-issue/SKILL.md"
+  tap_check $? "456: [0.9] following the notice, the project is migrated in Spanish" "456: [0.9] following the notice, the project is migrated in Spanish (status $c: $(tail -3 <<<"$s"))"
+else
+  tap_skip "456: [0.9] following the notice, the project is migrated in Spanish" "no tag $ULTIMA_ES in this clone"
+fi
 
 # Lo que marcó la revisión: nombres de personas, carpetas viejas con archivos propios, claves a medias, sin fecha.
 D="$TMP/p09-revision"
@@ -630,8 +765,9 @@ PY
 ) >/dev/null 2>&1
 c=0; s=$(trap - ERR; cd "$D" && python3 "$NUEVO_UPDATE" --template "$P09" 2>&1) || c=$?; tap_status "$c" 0
 [ "$c" -eq 0 ] && ! grep -q Traceback <<<"$s"; tap_check $? "[0.9] un .agent-kit.json con solo algunas claves viejas se migra igual, sin traceback"
-python3 -c "import json,sys; k=json.load(open('$D/.agent-kit.json')); sys.exit(0 if k.get('language')=='en' and k.get('project')=='Demo' else 1)"
-tap_check $? "[0.9] sin fecha en las claves viejas, igual queda language: en"
+claves=$(python3 -c "import json; k=json.load(open('$D/.agent-kit.json')); print('language' not in k and k.get('project')=='Demo')")
+[ "$claves" = True ]
+tap_check $? "456: [0.9] sin fecha en las claves viejas igual migra, y no queda language"
 python3 -c "import json,sys; t=json.load(open('$D/.github/team.json')); sys.exit(0 if t['members'][0]['name']=='rojo' else 1)"
 tap_check $? "[0.9] no traduce los nombres de las personas de team.json"
 es -f "$D/docs/agentes/mi-guia.md" && grep -q "docs/agentes" <<<"$s" && grep -qi "own files\|your own" <<<"$s"
@@ -696,7 +832,7 @@ proyecto "$D" completo
 cd "$D" || exit 1
 cp "$RAIZ/scripts/agents/check-docs.py" "$RAIZ/scripts/agents/agents_map.py" scripts/agents/
 python3 "$TMP/mapa-red.py"
-for f in docs/README.md docs/README.es.md docs/llms.txt docs/llms.es.txt; do
+for f in docs/README.md docs/llms.txt; do
   [ -f "$f" ] && perl -ni -e 'print unless /reference\/(glossary|contexts)\.md/' "$f"
 done
 git add -A
@@ -909,7 +1045,7 @@ if not chico:
     m["docs"] = []; m["sensitive"] = []; m["verify"] = []
     m["propio"] = 1
     json.dump(m, open("docs/agents-map.json", "w"), indent=2)
-for idx in ("docs/README.md", "docs/README.es.md", "docs/llms.txt", "docs/llms.es.txt"):
+for idx in ("docs/README.md", "docs/llms.txt"):
     if os.path.exists(idx):
         lineas = [l for l in open(idx).read().split("\n") if not re.search(r"\((reference/)?(glossary|contexts)\.md\)", l)]
         open(idx, "w").write("\n".join(lineas))
@@ -1217,7 +1353,7 @@ viejo_ddd "$D" completo
 cd "$D" || exit 1
 python3 - <<'PY'
 import os
-for idx in ("docs/README.md", "docs/README.es.md", "docs/llms.txt", "docs/llms.es.txt"):
+for idx in ("docs/README.md", "docs/llms.txt"):
     if os.path.exists(idx):
         with open(idx, "a") as f:
             f.write("\n- [Glossary](reference/glossary.md)\n- [Contexts](reference/contexts.md)\n")

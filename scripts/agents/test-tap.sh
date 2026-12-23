@@ -463,7 +463,7 @@ tap_ok "same id"
 tap_done' tap
 has_bail && rc_not 0; tap_check $? "170: a verdict bails out on an id that was skipped"
 formas=""
-for f in .claude/skills/implement-issue/SKILL.md .claude/skills/implement-issue/SKILL.es.md .claude/skills/review-pr/SKILL.md .claude/skills/review-pr/SKILL.es.md; do
+for f in .claude/skills/implement-issue/SKILL.md .claude/skills/review-pr/SKILL.md; do
   [ -f "$ROOT/$f" ] || continue
   grep -q 'tap_run' "$ROOT/$f" || continue  # the small profile has its own guides, with no red section
   for t in '`prog`' 'tap_run out 0 setup_fn' 'sh -c'; do
@@ -497,17 +497,17 @@ done
 [ -z "$dinamicos" ]; check $? "the id of each case is a literal, never built at run time" "first offender:${dinamicos:- none}"
 # The forms bash cannot tell from a crash are forbidden in the red commit and reviewed (#170).
 falta=""
-for f in .claude/skills/implement-issue/SKILL.md .claude/skills/implement-issue/SKILL.es.md .claude/skills/review-pr/SKILL.md .claude/skills/review-pr/SKILL.es.md; do
+for f in .claude/skills/implement-issue/SKILL.md .claude/skills/review-pr/SKILL.md; do
   for t in 'local x=$(prog)' 'trap - ERR' '|| true' '( prog )' '$( prog )' 'tap_status' 'tap_run' '&&'; do
-    [ -f "$ROOT/$f" ] || continue  # an installed project keeps one language
+    [ -f "$ROOT/$f" ] || continue  # the small profile has no review-pr
     grep -q 'tap_run' "$ROOT/$f" || continue  # the small profile has its own guides, with no red section
     grep -qF -- "$t" "$ROOT/$f" || falta="$falta $f:$t"
   done
 done
-[ -z "$falta" ]; tap_check $? "170: implement-issue and review-pr (en and es) list every form that cannot be told from a crash" "missing:${falta:- none}"
+[ -z "$falta" ]; tap_check $? "170: implement-issue and review-pr list every form that cannot be told from a crash" "missing:${falta:- none}"
 forms_doc() { local f="$ROOT/.claude/skills/$1"; [ ! -f "$f" ] || ! grep -q 'tap_run' "$f" || grep -qE "$2" "$f"; }
-forms_doc implement-issue/SKILL.md "forbidden|prohib" && forms_doc implement-issue/SKILL.es.md "prohib"; tap_check $? "170: implement-issue forbids those forms in the red commit (en and es)"
-forms_doc review-pr/SKILL.md "red commit adds|commit en rojo" && forms_doc review-pr/SKILL.es.md "commit en rojo"; tap_check $? "170: review-pr flags them in the lines the red commit adds (en and es)"
+forms_doc implement-issue/SKILL.md "forbidden"; tap_check $? "170: implement-issue forbids those forms in the red commit"
+forms_doc review-pr/SKILL.md "red commit adds"; tap_check $? "170: review-pr flags them in the lines the red commit adds"
 # A second status argument to tap_check takes the place of the id: it takes the second $? as the id and loses the literal one (#170).
 perdidos=""
 for s in $SCRIPTS scripts/agents/test-tap.sh; do

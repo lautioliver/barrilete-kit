@@ -8,9 +8,8 @@ Usage (from the root of the project, with a clean working tree):
   --small           small-project mode (the same as the init's).
   --draft           prints the plan and writes nothing.
   --template <url or path>   where to get the kit from (default: AGENT_KIT_TEMPLATE, the clone this script is in, or GitHub).
-  --lang en|es      language of the installed prose (the init's --lang).
   --version vX.Y.Z  kit version (default: the latest tag that includes this script; without one, the default branch).
-  -- <options>      everything after `--` goes to scripts/init-template.sh as is (for example `-- --lang es`).
+  -- <options>      everything after `--` goes to scripts/init-template.sh as is (for example `-- --flow-line`).
 
 It initializes the kit in a temporary folder with the project data and then, for each file:
   - the project does not have it → adds it (and registers it in .agent-kit.json);
@@ -108,10 +107,10 @@ def enlaza(indice, ruta):
 
 def avisos_enlaces(chico, existe=os.path.exists):
     """What the docs indexes do not link of the glossary and the map of contexts: the text of a warning for each one that
-    exists (`existe`) and is not linked. As check-docs.py reads them: --small in docs/glossary.md and docs/contexts.md, from the READMEs;
-    full in docs/reference/, from the READMEs and the llms.txt."""
+    exists (`existe`) and is not linked. As check-docs.py reads them: --small in docs/glossary.md and docs/contexts.md, from docs/README.md;
+    full in docs/reference/, from docs/README.md and docs/llms.txt."""
     rutas = ["docs/glossary.md", "docs/contexts.md"] if chico else ["docs/reference/glossary.md", "docs/reference/contexts.md"]
-    indices = ["docs/README.md", "docs/README.es.md"] + ([] if chico else ["docs/llms.txt", "docs/llms.es.txt"])
+    indices = ["docs/README.md"] + ([] if chico else ["docs/llms.txt"])
     avisos = []
     for ruta in rutas:
         for indice in indices:
@@ -123,7 +122,7 @@ def avisos_enlaces(chico, existe=os.path.exists):
 
 
 USO = 'Usage: python3 install.py "Project name" [main|develop] [releases] [--small] [--draft] ' \
-      "[--template <url or path>] [--version vX.Y.Z] [--lang en|es] [-- <init options>]"
+      "[--template <url or path>] [--version vX.Y.Z] [-- <init options>]"
 
 
 def salir(msg):
@@ -162,7 +161,7 @@ def numero(version):
 
 def parsear(args):
     """(positionals, options, init options)."""
-    opciones = {"small": False, "draft": False, "template": None, "version": None, "lang": None}
+    opciones = {"small": False, "draft": False, "template": None, "version": None}
     pos, extra = [], []
     i = 0
     while i < len(args):
@@ -172,7 +171,9 @@ def parsear(args):
             break
         if a in ("--small", "--draft"):
             opciones[a[2:]] = True
-        elif a in ("--template", "--version", "--lang"):
+        elif a == "--lang" or a.startswith("--lang="):
+            salir("the kit is English-only (#456): --lang is gone. Run it again without it.")
+        elif a in ("--template", "--version"):
             if i + 1 >= len(args) or args[i + 1].startswith("--"):
                 salir(f"{a} needs a value.\n{USO}")
             opciones[a[2:]] = args[i + 1]
@@ -539,7 +540,7 @@ def main():
     proyecto, base = pos[0], (pos[1] if len(pos) > 1 else "main")
     if base not in ("main", "develop"):
         salir(f"the base branch must be main or develop (got {base}).\n{USO}")
-    args_init = [proyecto, base] + pos[2:] + (["--small"] if op["small"] else []) + (["--lang", op["lang"]] if op["lang"] else []) + extra
+    args_init = [proyecto, base] + pos[2:] + (["--small"] if op["small"] else []) + extra
 
     r = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True)
     if r.returncode != 0:

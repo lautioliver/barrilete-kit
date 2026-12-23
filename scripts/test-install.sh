@@ -246,7 +246,7 @@ tap_check $? "update.py actualiza barrilete-docs.yml y no toca el docs.yml del u
 grep -q 'Línea nueva v0.2.' "$U/.claude/skills/debug/SKILL.md" && es "$(head -1 "$U/AGENTS.md")" = "# Reglas de mi app"
 tap_check $? "update.py trae lo nuevo del kit y deja el AGENTS.md del usuario"
 
-# Opciones para el init, después de --: se las pasa sin conocerlas (--small, y --lang cuando se mergee #113).
+# Opciones para el init, después de --: se las pasa sin conocerlas (--small).
 # Una plantilla sin tags (el instalador usa la rama por defecto): no hay base para update.py, así que no registra versión.
 P2="$TMP/plantilla-sin-tags"
 git clone -q --no-tags "$P" "$P2" >/dev/null 2>&1
@@ -451,15 +451,18 @@ es "$c" -ne 0 && grep -qi 'does not have the commit' <<<"$s" && ! grep -q Traceb
   && grep -q "\"ref\": \"$REF13\"" "$U13/.agent-kit.json"
 tap_check $? "update.py frena sin tocar nada si el ref instalado no está en la plantilla clonada" "update.py frena sin tocar nada si el ref instalado no está en la plantilla clonada (salida: $(tail -1 <<<"$s"))"
 
-# --lang es llega al init: el registro guarda el idioma.
-U11="$TMP/usuario-lang"
-(repo "$U11") >/dev/null 2>&1
-cd "$U11" || exit 1
-tap_run s 0 env PATH="$TMP/bin:$PATH" python3 "$RAIZ/scripts/install.py" Demo main --template "$P" --lang es
-c=$TAP_RC
-cd "$TMP" || exit 1
-es "$c" -eq 0 && grep -q '"language": "es"' "$U11/.agent-kit.json"
-tap_check $? "--lang es llega al init y queda en .agent-kit.json" "--lang es llega al init y queda en .agent-kit.json (salida: $(tail -1 <<<"$s"))"
+# The kit is English-only (#456): --lang es stops, as an option of install.py and as one of the init after `--`, and writes nothing.
+for malo in "--lang es" "-- --lang es"; do
+  U11="$TMP/usuario-lang"; rm -rf "$U11"
+  (repo "$U11") >/dev/null 2>&1
+  c=0
+  # shellcheck disable=SC2086  # $malo is split on purpose
+  s=$(trap - ERR; cd "$U11" && PATH="$TMP/bin:$PATH" python3 "$RAIZ/scripts/install.py" Demo main --template "$P" $malo 2>&1) || c=$?; tap_status "$c" 1; tap_no_traceback "$s"
+  [ "$c" -eq 1 ] && grep -q 'English-only' <<<"$s"; tap_check $? "456: the installer with <option> stops with a message that says the kit is English-only" "456: the installer with $malo stops with the message (status $c: $(tail -1 <<<"$s"))"
+  [ -z "$(git -C "$U11" status --porcelain --ignored)" ]; tap_check $? "456: the installer with <option> writes nothing" "456: the installer with $malo writes nothing"
+done
+c=0; s=$(trap - ERR; python3 "$RAIZ/scripts/install.py" 2>&1) || c=$?; tap_status "$c" 1
+grep -q '^install[.]py: Usage' <<<"$s" && ! grep -q -- '--lang' <<<"$s"; tap_check $? "456: the usage of the installer does not offer --lang"
 
 # Fuera de un repo git, o dentro de la plantilla: error claro.
 mkdir -p "$TMP/vacio"

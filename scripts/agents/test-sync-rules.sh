@@ -41,16 +41,15 @@ regla impl-uno accepted "[implementer]" '"*"' "Regla uno v2 del implementer."
 git -C "$TMP/rules" add -A && git -C "$TMP/rules" commit -qm v2
 SHA2=$(git -C "$TMP/rules" rev-parse HEAD)
 
-proyecto() { # proyecto <dir> <sha>: un proyecto con agentes en en y es, AGENTS en en y es y un check
+proyecto() { # proyecto <dir> <sha>: un proyecto con agentes, AGENTS y un check
   local p=$1
-  rm -rf "$p"; mkdir -p "$p/.barrilete" "$p/.claude/agents" "$p/.claude/i18n/agents" "$p/docs/agents" "$p/scripts/agents/checks"
+  rm -rf "$p"; mkdir -p "$p/.barrilete" "$p/.claude/agents" "$p/docs/agents" "$p/scripts/agents/checks"
   printf 'repo=o/rules\nsha=%s\n' "$2" >"$p/.barrilete/rules.lock"
   printf '{ "project": "mi-proyecto", "mode": "full" }\n' >"$p/.agent-kit.json"
   for r in implementer reviewer; do
     printf -- '---\nname: %s\n---\nTexto propio del %s.\n' "$r" "$r" >"$p/.claude/agents/$r.md"
-    printf -- '---\nname: %s\n---\nTexto propio (es) del %s.\n' "$r" "$r" >"$p/.claude/i18n/agents/$r.es.md"
   done
-  printf '# AGENTS\n\nTexto propio de AGENTS.\n' >"$p/AGENTS.md"; printf '# AGENTS es\n\nTexto propio de AGENTS es.\n' >"$p/AGENTS.es.md"
+  printf '# AGENTS\n\nTexto propio de AGENTS.\n' >"$p/AGENTS.md"
   printf '# vieja\n- id: vieja-clase\n' >"$p/docs/agents/classes.yml"
   printf '#!/bin/sh\nexit 0\n' >"$p/scripts/agents/checks/pr-metadata"; chmod +x "$p/scripts/agents/checks/pr-metadata"
   printf '#!/usr/bin/env python3\n' >"$p/scripts/agents/verify.py"  # sin verify.py (el perfil chico) los checks no corren
@@ -68,12 +67,10 @@ sync 0
 IMPL_V1=$'- Regla con check. (`con-check`) validated by `verify.py`: pr-metadata\n- Regla uno v1 del implementer. (`impl-uno`)\n- Regla de mi proyecto. (`solo-mio`)'
 [ "$(reglas "$P/.claude/agents/implementer.md")" = "$IMPL_V1" ]; tap_check $? "implementer: recibe sus reglas, y solo las de su rol, accepted y de su proyecto"
 [ "$(reglas "$P/.claude/agents/reviewer.md")" = '- Regla del reviewer. (`rev-uno`)' ]; tap_check $? "reviewer: recibe solo su regla"
-[ "$(reglas "$P/.claude/i18n/agents/implementer.es.md")" = "$IMPL_V1" ]; tap_check $? "implementer (es): recibe las mismas reglas, sin traducir"
 grep -q 'Texto propio del implementer.' "$P/.claude/agents/implementer.md"; tap_check $? "implementer: lo que está fuera de los marcadores se conserva"
 
-# 3. Las generales (applies_to *) van a AGENTS.md y AGENTS.es.md, no a los agentes.
+# 3. Las generales (applies_to *) van a AGENTS.md, no a los agentes.
 [ "$(reglas "$P/AGENTS.md")" = '- Regla general para todos. (`todos`)' ]; tap_check $? "AGENTS.md: recibe solo las reglas generales"
-[ "$(reglas "$P/AGENTS.es.md")" = '- Regla general para todos. (`todos`)' ]; tap_check $? "AGENTS.es.md: recibe solo las reglas generales"
 grep -q 'Texto propio de AGENTS.' "$P/AGENTS.md"; tap_check $? "AGENTS.md: lo propio se conserva"
 
 # 4. Las dos versiones: el agente recibe exactamente la del SHA del lock (condición 1 de D11).
@@ -124,7 +121,7 @@ grep -q 'impl-uno' <<<"$out"; tap_check $? "reglas propias: un id que choca con 
 rm -rf "$P/.barrilete/rules"
 
 # 9. Sin .claude/agents (perfil chico) no falla: solo llegan las generales a AGENTS.md.
-proyecto "$TMP/chico" "$SHA1"; rm -rf "$TMP/chico/.claude" "$TMP/chico/docs/agents" "$TMP/chico/AGENTS.es.md"
+proyecto "$TMP/chico" "$SHA1"; rm -rf "$TMP/chico/.claude" "$TMP/chico/docs/agents"
 tap_run out 0 "$SYNC" --root "$TMP/chico" --url "$TMP/rules"
 [ "$(reglas "$TMP/chico/AGENTS.md")" = '- Regla general para todos. (`todos`)' ]; tap_check $? "sin .claude/agents: sale bien y AGENTS.md recibe las generales"
 
@@ -226,7 +223,6 @@ proyecto "$TMP/vb" "$SHA1"
 tap_run out 0 "$SYNC" --root "$TMP/vb" --url "$TMP/rules"
 IMPL_VB=$'- Regla con check. (`con-check`) validated by `verify.py`: pr-metadata\n- Regla uno v1 del implementer. (`impl-uno`)\n- Regla de mi proyecto. (`solo-mio`)'
 [ "$(reglas "$TMP/vb/.claude/agents/implementer.md")" = "$IMPL_VB" ]; tap_check $? "validated by: la regla con check dice el check que la valida y las demás quedan como estaban"
-[ "$(reglas "$TMP/vb/.claude/i18n/agents/implementer.es.md")" = "$IMPL_VB" ]; tap_check $? "validated by: la versión es del agente dice lo mismo"
 proyecto "$TMP/vc" "$SHA1"; rm "$TMP/vc/scripts/agents/verify.py" "$TMP/vc/scripts/agents/checks/pr-metadata"
 tap_run out 0 "$SYNC" --root "$TMP/vc" --url "$TMP/rules"
 [ "$(reglas "$TMP/vc/.claude/agents/implementer.md")" = "${IMPL_V1/ validated by \`verify.py\`: pr-metadata/}" ]; tap_check $? "validated by: sin verify.py (perfil chico) nadie valida la regla y no lo dice"
@@ -240,7 +236,6 @@ grep -v '^[[:space:]]*#' "$WF" | grep -q 'if \[ -f \.barrilete/rules\.lock \]'; 
 
 # 18. docs/agents/lessons.md se fue (#288): las reglas viven en barrilete-rules. Quedan solo el historial (CHANGELOG, ADRs) y la migración de update.
 [ ! -e "$RAIZ/docs/agents/lessons.md" ]; tap_check $? "lessons: docs/agents/lessons.md ya no existe"
-[ ! -e "$RAIZ/docs/agents/lessons.es.md" ]; tap_check $? "lessons: docs/agents/lessons.es.md ya no existe"
 tap_run restos 0 python3 -I -c '
 import os, re, subprocess, sys
 raiz = sys.argv[1]

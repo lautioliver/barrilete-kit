@@ -74,7 +74,7 @@ Rules of the spec:
 
 **Agent branches with the type** (optional, lautioliver/barrilete-kit#330). With `"agent_branch_type": true` in `.agent-kit.json`, `.claude/skills/implement-issue/prepare.sh` names them `claude/<type>/<issue-no>-<description>` (example: `claude/fix/57-double-charge-retry`):
 - `<type>` comes from the issue's `type:` label: `feature` → `feat`, `bug` → `fix`, `task` → `chore`, `docs`, `audit`. Without a `type:` label the branch is `claude/<issue-no>-<description>`.
-- `<description>` comes from the title without the `Audit <area>:` prefix, the leading verb (titles are imperative; not in bugs and audits, which may start with the symptom) and filler words (the list of the installation's `language`), in 30 characters at most without cutting words. In Spanish only a leading word ending in -ar/-er/-ir counts as a verb.
+- `<description>` comes from the title without the `Audit <area>:` prefix, the leading verb (titles are imperative; not in bugs and audits, which may start with the symptom) and filler words (`the`, `of`, `in`…), in 30 characters at most without cutting words.
 - `prepare.sh --name <description>` picks it by hand in both formats (e.g. for the second PR of an issue; with `--worktree`, in `../<repo>-wt/<n>-<description>`).
 - An existing branch of the issue is resumed in either format, and every script and the CI read both: turning the option on does not orphan the old branches. Without the option nothing changes.
 
@@ -254,7 +254,7 @@ A proposal popularized as "Sane GitHub Labels": group by prefix and use one colo
 
 > `business-logic`: marks any issue/PR that touches rules already defined. It requires review by the whole team.
 
-**Labels are always in English**: they are identifiers, like commit types, and do not change with the installation language. `.github/labels.yml` can declare the old name of a renamed label under `aliases`: the sync renames it without losing the labels already set on issues and PRs.
+**Labels are always in English**: they are identifiers, like commit types. `.github/labels.yml` can declare the old name of a renamed label under `aliases`: the sync renames it without losing the labels already set on issues and PRs.
 
 ### Option C — Flat labels without a prefix
 `high`, `payments`, `blocked`.
@@ -320,14 +320,14 @@ A short `release/*` was chosen instead of a permanent `staging` branch: each ver
 
 | Option | Detail |
 |---|---|
-| A — All in English | International standard; better for tools and for bringing in outside people |
-| B — Types in English, descriptions in the team's language ⭐ | The types (`feat`, `fix`) are part of the standard and are not translated; the description is in the language the team and the business use |
+| A — All in English ⭐ | International standard; better for tools and for bringing in outside people |
+| B — Types in English, descriptions in the team's language | The types (`feat`, `fix`) are part of the standard and are not translated; the description is in the language the team and the business use |
 | C — All in the team's language | Breaks compatibility with tools (`funcionalidad:` is not a valid type) |
 
-> ✅ **DECIDED (<DATE>):** the description of commits and PR titles is written in <COMMIT_LANG> (the language chosen at install). Types and scopes stay in English.
+> ✅ **DECIDED (<DATE>):** the description of commits and PR titles is written in English, like the types and scopes (the kit is English-only).
 
 <!-- template:start -->
-> In this repo (the template itself) the descriptions are in Spanish.
+> In this repo (the template itself) commits and PR titles are in English too, since #456. The older history is in Spanish: do not imitate it.
 <!-- template:end -->
 
 **Always without accents or ñ in branch and label names** (`user-view`, `design`, not `diseño`).
@@ -380,7 +380,7 @@ Mark the option chosen by the team and the date:
 | 6 | Project fields | | | priority as a field or a label? |
 | 7 | Milestones | | | |
 | 8 | Versioning | | | |
-| 9 | Language | ✅ B — types in English, description in <COMMIT_LANG> | <DATE> | Comes decided from the installation language |
+| 9 | Language | ✅ A — all in English | <DATE> | Comes decided: the kit is English-only |
 
 ---
 

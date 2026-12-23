@@ -21,8 +21,7 @@
     "bin",
     "extensions",
     "lib",
-    "README.md",
-    "README.es.md"
+    "README.md"
   ],
   "engines": {
     "node": ">=20.6.0"

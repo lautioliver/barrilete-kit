@@ -389,16 +389,17 @@ export AGENT_BRANCH_TYPE=0
 tap_run out 0 "$PREPARAR" 82 --review
 es "$(rama_de "$out")" = "claude/82-add-the-back-side-to-the-ticket-design"; tap_check $? "AGENT_BRANCH_TYPE=0 apaga la opción"
 unset AGENT_BRANCH_TYPE
-# Desde .agent-kit.json, con el idioma de la instalación.
-issue_t 86 "Mostrar error 409: idempotency en checkout" "type:feature"; issue_t 87 "PR 1 mergeado" "type:feature"
-printf '{"language": "es", "agent_branch_type": true}\n' >"$TMP/proj/.agent-kit.json"
+# Desde .agent-kit.json. The kit is English-only (#456): a leftover "language" changes nothing.
+issue_t 86 "Mostrar the error 409: idempotency at checkout" "type:feature"; issue_t 87 "PR 1 merged" "type:feature"
+printf '{"agent_branch_type": true}\n' >"$TMP/proj/.agent-kit.json"
 tap_run out 0 "$PREPARAR" 86 --review
-es "$(rama_de "$out")" = "claude/feat/86-error-409-idempotency-checkout"; tap_check $? "con agent_branch_type en .agent-kit.json y language es, saca el verbo y el relleno en español"
+es "$(rama_de "$out")" = "claude/feat/86-error-409-idempotency-checkout"; tap_check $? "con agent_branch_type en .agent-kit.json, saca la primera palabra y el relleno"
+printf '{"language": "es", "agent_branch_type": true}\n' >"$TMP/proj/.agent-kit.json"
 tap_run out 0 "$PREPARAR" 87 --review
-es "$(rama_de "$out")" = "claude/feat/87-pr-1-mergeado"; tap_check $? "en español solo saca la primera palabra si es un verbo (-ar/-er/-ir)"
-printf '{"language": "es"}\n' >"$TMP/proj/.agent-kit.json"
+es "$(rama_de "$out")" = "claude/feat/87-1-merged"; tap_check $? "456: a language in .agent-kit.json does not change the branch name"
+printf '{}\n' >"$TMP/proj/.agent-kit.json"
 tap_run out 0 "$PREPARAR" 87 --review
-es "$(rama_de "$out")" = "claude/87-pr-1-mergeado"; tap_check $? "sin agent_branch_type en .agent-kit.json, la rama no lleva el tipo"
+es "$(rama_de "$out")" = "claude/87-pr-1-merged"; tap_check $? "sin agent_branch_type en .agent-kit.json, la rama no lleva el tipo"
 rm -f "$TMP/proj/.agent-kit.json"
 # Una rama del issue en cualquier formato se retoma, con la opción o sin ella.
 export AGENT_BRANCH_TYPE=1

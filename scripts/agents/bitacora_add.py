@@ -30,7 +30,6 @@ import argparse
 import datetime
 import difflib
 import html
-import json
 import os
 import re
 import subprocess
@@ -52,26 +51,15 @@ FUENTES = ("https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@60
            "&family=JetBrains+Mono:wght@400;500;700&display=swap")
 PARECIDO = 0.8   # SequenceMatcher.ratio() entre slugs desde el que dos temas se consideran parecidos
 
-TEXTOS = {
-    "en": {"title": "Project log", "contents": "Contents", "stamp": "PROJECT LOG",
-           "motto": "The agents fly.<br>You hold the line.",
-           "sub": "The ideas we think through in the chat, by topic and with drawings: where each one came from, what was "
-                  "dropped and what was decided. Each entry is added with <code>/bitacora &lt;topic&gt;</code> and nothing "
-                  "above it is rewritten.",
-           "since": "started on", "leash": ("talk", "decide", "log"),
-           "months": "Months", "cover": "Front page", "earlier": "earlier",
-           "footer": "Each section is a topic and each entry was written from a chat with <code>/bitacora</code>. "
-                     "Nothing above an entry is rewritten."},
-    "es": {"title": "Bitácora del proyecto", "contents": "Índice", "stamp": "BITÁCORA",
-           "motto": "Los agentes vuelan.<br>Vos tenés la rienda.",
-           "sub": "Las ideas que pensamos en el chat, por tema y con dibujos: de dónde salió cada una, qué se descartó y qué "
-                  "se decidió. Cada entrada se suma con <code>/bitacora &lt;tema&gt;</code> y no se reescribe nada de lo "
-                  "anterior.",
-           "since": "empezada el", "leash": ("charla", "decisión", "bitácora"),
-           "months": "Meses", "cover": "Portada", "earlier": "anterior",
-           "footer": "Cada sección es un tema y cada entrada se escribió desde un chat con <code>/bitacora</code>. "
-                     "Lo que está arriba de una entrada no se reescribe."},
-}
+TEXTOS = {"title": "Project log", "contents": "Contents", "stamp": "PROJECT LOG",
+          "motto": "The agents fly.<br>You hold the line.",
+          "sub": "The ideas we think through in the chat, by topic and with drawings: where each one came from, what was "
+                 "dropped and what was decided. Each entry is added with <code>/bitacora &lt;topic&gt;</code> and nothing "
+                 "above it is rewritten.",
+          "since": "started on", "leash": ("talk", "decide", "log"),
+          "months": "Months", "cover": "Front page", "earlier": "earlier",
+          "footer": "Each section is a topic and each entry was written from a chat with <code>/bitacora</code>. "
+                    "Nothing above an entry is rewritten."}
 
 MARCA_NAV = "<!-- bitacora:nav -->"
 MARCA_MAIN = "<!-- bitacora:main -->"
@@ -282,20 +270,10 @@ def temas(repo):
     return [("barrilete", leer_css(TEMA_BARRILETE))]
 
 
-def idioma(repo):
-    try:
-        with open(os.path.join(repo, ".agent-kit.json"), encoding="utf-8") as f:
-            valor = json.load(f).get("language")
-    except (OSError, ValueError, AttributeError):
-        valor = None
-    return valor if valor in TEXTOS else "en"
-
-
 def pagina(repo, mes=None, desde=None, anterior=False):
     """Una página sin temas todavía: la de un mes, o la portada si no se pasa el mes. En la portada, desde es la fecha
     de la primera entrada (si se sabe) y anterior dice si hay una bitácora de antes de #365 que enlazar."""
-    lang = idioma(repo)
-    tx = TEXTOS[lang]
+    tx = TEXTOS
     estilos = "".join(f'<style id="theme-{nombre}">\n{css}\n</style>\n' for nombre, css in temas(repo))
     nombre = html.escape(os.path.basename(os.path.abspath(repo)) or tx["title"])
     titulo = f'{html.escape(tx["title"])} · {nombre}'
@@ -309,7 +287,7 @@ def pagina(repo, mes=None, desde=None, anterior=False):
         lista = MARCA_MESES + (f'\n<li><a href="{HREF_ANTERIOR}">{html.escape(tx["earlier"])}</a></li>' if anterior else "")
     chip = f'<span class="chip">{chip}</span>' if chip else ""
     return f"""<!doctype html>
-<html lang="{lang}">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -328,7 +306,7 @@ def pagina(repo, mes=None, desde=None, anterior=False):
 <p class="lema">{tx["motto"]}</p>
 <p class="lead">{tx["sub"]}</p>
 <div class="leash"><span>{ini}</span><span class="knot"></span><span class="rope"></span><span class="mid">{medio}</span><span class="rope"></span><span class="knot"></span><span>{fin}</span></div>
-<div class="prompt"><b>&gt;_</b> /bitacora &lt;{"tema" if lang == "es" else "topic"}&gt;</div>
+<div class="prompt"><b>&gt;_</b> /bitacora &lt;topic&gt;</div>
 </div>
 <div class="art">{DRON}</div>
 </div>
@@ -566,7 +544,7 @@ def leer_bitacora(repo, desde=None):
     paginas = [(mes, texto) for mes, texto in paginas if texto is not None]
     # La fecha de inicio solo se sabe en una bitácora que nace ahora.
     portada = pagina(repo, desde=None if paginas else desde, anterior=anterior is not None)
-    tx = TEXTOS[idioma(repo)]
+    tx = TEXTOS
     vistos = set()
     for mes, texto in paginas:
         if mes:

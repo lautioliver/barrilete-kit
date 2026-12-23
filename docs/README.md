@@ -62,7 +62,7 @@ Rule: if a product document and the code do not match, [architecture.md](develop
 
 - [How to write an ADR](decisions/README.md)
 <!-- template:start -->
-- [ADR-001 (kit)](decisions/ADR-001-language-labels-and-names-in-english.md) — kit language: prose in two languages, labels and names in English (kit ADR: the init does not install it)
+- [ADR-001 (kit)](decisions/ADR-001-language-labels-and-names-in-english.md) — kit language: labels, names and prose in English, with a Spanish README (kit ADR: the init does not install it)
 <!-- template:end -->
 - [ADR-002](decisions/kit/ADR-002-structured-red-validation.md) — red tests are validated only with a structured report (JUnit XML)
 - [ADR-003](decisions/kit/ADR-003-minimal-ddd-glossary-and-contexts.md) — every project gets a domain glossary and a bounded-context map, with the rules the agents apply to them

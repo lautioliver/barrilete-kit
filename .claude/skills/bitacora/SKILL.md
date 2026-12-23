@@ -23,7 +23,7 @@ If no `<topic>` was given, propose one in a few words from the conversation and 
 
 ## 2. Write the entry
 
-A file with an HTML fragment (no `<html>`, `<head>` or `<body>`), in the language of the installation (`language` in `.agent-kit.json`; `en` without it). Do not repeat the date or the topic: the script writes them.
+A file with an HTML fragment (no `<html>`, `<head>` or `<body>`), in English, like the page the script writes. Do not repeat the date or the topic: the script writes them.
 
 How to write it:
 - **Drawings first.** Start with a drawing (steps, branches, map, comparison) and then the text that explains it. If something can be shown, do not tell it.

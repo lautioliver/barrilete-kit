@@ -168,42 +168,29 @@ tap_run out 0 "$LOCK" claim "$TMP/wt"
 grep -qx claimed <<<"$out"; tap_check $? "orquestador: soltado el candado, el subagente (mismo pid) lo toma"
 rm -f "$GDIR/agent-lock"
 
-# 7. Las docs dicen que el reviewer hace implementar en un worktree propio y qué hace el candado. Se busca por contenido
-# (un proyecto instalado en español tiene el texto en español en el archivo sin .es y no tiene los .es.md).
+# 7. Las docs dicen que el reviewer hace implementar en un worktree propio y qué hace el candado. Se busca por contenido.
 # Si falta el archivo, el caso falla (el último comando es la aserción [ -f ]): no es un crash ni un return 1.
-mencion() { # mencion <archivo> <texto en inglés> <texto en español>
+mencion() { # mencion <archivo> <texto>
   local f="$RAIZ/$1"
   if [ ! -f "$f" ]; then
     [ -f "$f" ]
-  elif grep -qF -- "$2" "$f"; then
-    :
   else
-    grep -qF -- "$3" "$f"
+    grep -qF -- "$2" "$f"
   fi
 }
 # Un proyecto chico (mode: small) no tiene agentes: el init no instala el contrato, el reviewer ni review-pr.
 CHICO=0
 if [ -f "$RAIZ/.agent-kit.json" ] && grep -q '"mode": *"small"' "$RAIZ/.agent-kit.json"; then CHICO=1; fi
 SIN="proyecto chico (mode: small): no tiene el contrato de subagentes, el reviewer ni review-pr"
-if [ "$CHICO" = 1 ]; then tap_skip "contrato: nombra el candado agent-lock" "$SIN"; else mencion docs/agents/subagent-contract.md agent-lock agent-lock; tap_check $? "contrato: nombra el candado agent-lock"; fi
-if [ "$CHICO" = 1 ]; then tap_skip "contrato: el implementer de un reviewer usa su worktree propio" "$SIN"; else mencion docs/agents/subagent-contract.md "own worktree" "worktree propio"; tap_check $? "contrato: el implementer de un reviewer usa su worktree propio"; fi
-if [ "$CHICO" = 1 ]; then tap_skip "reviewer: hace implementar en un worktree propio" "$SIN"; else mencion .claude/agents/reviewer.md "own worktree" "worktree propio"; tap_check $? "reviewer: hace implementar en un worktree propio"; fi
-if [ "$CHICO" = 1 ]; then tap_skip "review-pr: el implementer del reviewer usa un worktree propio" "$SIN"; else mencion .claude/skills/review-pr/SKILL.md "own worktree" "worktree propio"; tap_check $? "review-pr: el implementer del reviewer usa un worktree propio"; fi
-if [ "$CHICO" = 1 ]; then tap_skip "contrato: pide fijar WORKTREE_LOCK_AGENT a cada subagente" "$SIN"; else mencion docs/agents/subagent-contract.md WORKTREE_LOCK_AGENT WORKTREE_LOCK_AGENT; tap_check $? "contrato: pide fijar WORKTREE_LOCK_AGENT a cada subagente"; fi
+if [ "$CHICO" = 1 ]; then tap_skip "contrato: nombra el candado agent-lock" "$SIN"; else mencion docs/agents/subagent-contract.md agent-lock; tap_check $? "contrato: nombra el candado agent-lock"; fi
+if [ "$CHICO" = 1 ]; then tap_skip "contrato: el implementer de un reviewer usa su worktree propio" "$SIN"; else mencion docs/agents/subagent-contract.md "own worktree"; tap_check $? "contrato: el implementer de un reviewer usa su worktree propio"; fi
+if [ "$CHICO" = 1 ]; then tap_skip "reviewer: hace implementar en un worktree propio" "$SIN"; else mencion .claude/agents/reviewer.md "own worktree"; tap_check $? "reviewer: hace implementar en un worktree propio"; fi
+if [ "$CHICO" = 1 ]; then tap_skip "review-pr: el implementer del reviewer usa un worktree propio" "$SIN"; else mencion .claude/skills/review-pr/SKILL.md "own worktree"; tap_check $? "review-pr: el implementer del reviewer usa un worktree propio"; fi
+if [ "$CHICO" = 1 ]; then tap_skip "contrato: pide fijar WORKTREE_LOCK_AGENT a cada subagente" "$SIN"; else mencion docs/agents/subagent-contract.md WORKTREE_LOCK_AGENT; tap_check $? "contrato: pide fijar WORKTREE_LOCK_AGENT a cada subagente"; fi
 
-if [ "$CHICO" = 1 ]; then tap_skip "orchestrate: suelta el candado antes de lanzar al subagente" "$SIN"; else mencion .claude/skills/orchestrate/SKILL.md "worktree-lock.sh release" "worktree-lock.sh release"; tap_check $? "orchestrate: suelta el candado antes de lanzar al subagente"; fi
-if [ "$CHICO" = 1 ]; then tap_skip "orchestrate: pasa WORKTREE_LOCK_AGENT a prepare.sh" "$SIN"; else mencion .claude/skills/orchestrate/SKILL.md WORKTREE_LOCK_AGENT WORKTREE_LOCK_AGENT; tap_check $? "orchestrate: pasa WORKTREE_LOCK_AGENT a prepare.sh"; fi
-if [ "$CHICO" = 1 ]; then tap_skip "contrato: el orquestador suelta el candado de prepare.sh" "$SIN"; else mencion docs/agents/subagent-contract.md "orchestrator releases" "orquestador suelta"; tap_check $? "contrato: el orquestador suelta el candado de prepare.sh"; fi
-
-# Los hermanos en español existen solo en un proyecto instalado en inglés.
-if [ -f "$RAIZ/docs/agents/subagent-contract.es.md" ]; then grep -qF -- "agent-lock" "$RAIZ/docs/agents/subagent-contract.es.md"; tap_check $? "contrato (es): nombra el candado agent-lock"; else tap_skip "contrato (es): nombra el candado agent-lock" "no existe docs/agents/subagent-contract.es.md en este proyecto"; fi
-if [ -f "$RAIZ/docs/agents/subagent-contract.es.md" ]; then grep -qF -- "worktree propio" "$RAIZ/docs/agents/subagent-contract.es.md"; tap_check $? "contrato (es): el implementer de un reviewer usa su worktree propio"; else tap_skip "contrato (es): el implementer de un reviewer usa su worktree propio" "no existe docs/agents/subagent-contract.es.md en este proyecto"; fi
-if [ -f "$RAIZ/.claude/i18n/agents/reviewer.es.md" ]; then grep -qF -- "worktree propio" "$RAIZ/.claude/i18n/agents/reviewer.es.md"; tap_check $? "reviewer (es): hace implementar en un worktree propio"; else tap_skip "reviewer (es): hace implementar en un worktree propio" "no existe .claude/i18n/agents/reviewer.es.md en este proyecto"; fi
-if [ -f "$RAIZ/.claude/skills/review-pr/SKILL.es.md" ]; then grep -qF -- "worktree propio" "$RAIZ/.claude/skills/review-pr/SKILL.es.md"; tap_check $? "review-pr (es): el implementer del reviewer usa un worktree propio"; else tap_skip "review-pr (es): el implementer del reviewer usa un worktree propio" "no existe .claude/skills/review-pr/SKILL.es.md en este proyecto"; fi
-if [ -f "$RAIZ/docs/agents/subagent-contract.es.md" ]; then grep -qF -- "WORKTREE_LOCK_AGENT" "$RAIZ/docs/agents/subagent-contract.es.md"; tap_check $? "contrato (es): pide fijar WORKTREE_LOCK_AGENT a cada subagente"; else tap_skip "contrato (es): pide fijar WORKTREE_LOCK_AGENT a cada subagente" "no existe docs/agents/subagent-contract.es.md en este proyecto"; fi
-
-if [ -f "$RAIZ/.claude/skills/orchestrate/SKILL.es.md" ]; then grep -qF -- "worktree-lock.sh release" "$RAIZ/.claude/skills/orchestrate/SKILL.es.md"; tap_check $? "orchestrate (es): suelta el candado antes de lanzar al subagente"; else tap_skip "orchestrate (es): suelta el candado antes de lanzar al subagente" "no existe SKILL.es.md de orchestrate en este proyecto"; fi
-if [ -f "$RAIZ/docs/agents/subagent-contract.es.md" ]; then grep -qF -- "orquestador suelta" "$RAIZ/docs/agents/subagent-contract.es.md"; tap_check $? "contrato (es): el orquestador suelta el candado de prepare.sh"; else tap_skip "contrato (es): el orquestador suelta el candado de prepare.sh" "no existe docs/agents/subagent-contract.es.md en este proyecto"; fi
+if [ "$CHICO" = 1 ]; then tap_skip "orchestrate: suelta el candado antes de lanzar al subagente" "$SIN"; else mencion .claude/skills/orchestrate/SKILL.md "worktree-lock.sh release"; tap_check $? "orchestrate: suelta el candado antes de lanzar al subagente"; fi
+if [ "$CHICO" = 1 ]; then tap_skip "orchestrate: pasa WORKTREE_LOCK_AGENT a prepare.sh" "$SIN"; else mencion .claude/skills/orchestrate/SKILL.md WORKTREE_LOCK_AGENT; tap_check $? "orchestrate: pasa WORKTREE_LOCK_AGENT a prepare.sh"; fi
+if [ "$CHICO" = 1 ]; then tap_skip "contrato: el orquestador suelta el candado de prepare.sh" "$SIN"; else mencion docs/agents/subagent-contract.md "orchestrator releases"; tap_check $? "contrato: el orquestador suelta el candado de prepare.sh"; fi
 
 # 8. El candado tiene que cubrir el trabajo del subagente (#267, 2.ª review del PR #268): el orquestador lo suelta antes
 # de lanzar, así que el subagente lo toma con su propio nombre al empezar (worktree-lock.sh claim). Sin eso, el worktree
@@ -229,26 +216,17 @@ if [ "$CHICO" = 1 ]; then
   tap_skip "prepare.sh: la ayuda del release lleva WORKTREE_LOCK_AGENT con el nombre" "$SIN"
   tap_skip "implementer: ante held devuelve solo question" "$SIN"
 else
-  mencion .claude/agents/implementer.md "worktree-lock.sh claim" "worktree-lock.sh claim"; tap_check $? "implementer: toma el candado al empezar"
-  mencion .claude/agents/implementer-light.md "worktree-lock.sh claim" "worktree-lock.sh claim"; tap_check $? "implementer-light: toma el candado al empezar"
-  mencion .claude/skills/orchestrate/SKILL.md "worktree-lock.sh claim" "worktree-lock.sh claim"; tap_check $? "orchestrate: dice que el subagente toma el candado"
-  mencion docs/agents/subagent-contract.md "worktree-lock.sh claim" "worktree-lock.sh claim"; tap_check $? "contrato: el subagente toma el candado con su nombre"
-  mencion .claude/agents/implementer.md "worktree-lock.sh release" "worktree-lock.sh release"; tap_check $? "implementer: suelta el candado al terminar"
-  mencion .claude/agents/implementer-light.md "worktree-lock.sh release" "worktree-lock.sh release"; tap_check $? "implementer-light: suelta el candado al terminar"
-  mencion .claude/skills/orchestrate/SKILL.md "on its behalf" "en su nombre"; tap_check $? "orchestrate: suelta en nombre del subagente si no lo soltó"
-  mencion docs/agents/subagent-contract.md "WORKTREE_LOCK_AGENT=<name> scripts/agents/worktree-lock.sh release" "WORKTREE_LOCK_AGENT=<nombre> scripts/agents/worktree-lock.sh release"; tap_check $? "contrato: el release lleva WORKTREE_LOCK_AGENT con el nombre"
-  mencion .claude/skills/implement-issue/prepare.sh "WORKTREE_LOCK_AGENT=<name> worktree-lock.sh release" "WORKTREE_LOCK_AGENT=<nombre> worktree-lock.sh release"; tap_check $? "prepare.sh: la ayuda del release lleva WORKTREE_LOCK_AGENT con el nombre"
-  mencion .claude/agents/implementer.md "return \`question\` (" "devolvé \`question\` ("; tap_check $? "implementer: ante held devuelve solo question"
+  mencion .claude/agents/implementer.md "worktree-lock.sh claim"; tap_check $? "implementer: toma el candado al empezar"
+  mencion .claude/agents/implementer-light.md "worktree-lock.sh claim"; tap_check $? "implementer-light: toma el candado al empezar"
+  mencion .claude/skills/orchestrate/SKILL.md "worktree-lock.sh claim"; tap_check $? "orchestrate: dice que el subagente toma el candado"
+  mencion docs/agents/subagent-contract.md "worktree-lock.sh claim"; tap_check $? "contrato: el subagente toma el candado con su nombre"
+  mencion .claude/agents/implementer.md "worktree-lock.sh release"; tap_check $? "implementer: suelta el candado al terminar"
+  mencion .claude/agents/implementer-light.md "worktree-lock.sh release"; tap_check $? "implementer-light: suelta el candado al terminar"
+  mencion .claude/skills/orchestrate/SKILL.md "on its behalf"; tap_check $? "orchestrate: suelta en nombre del subagente si no lo soltó"
+  mencion docs/agents/subagent-contract.md "WORKTREE_LOCK_AGENT=<name> scripts/agents/worktree-lock.sh release"; tap_check $? "contrato: el release lleva WORKTREE_LOCK_AGENT con el nombre"
+  mencion .claude/skills/implement-issue/prepare.sh "WORKTREE_LOCK_AGENT=<name> worktree-lock.sh release"; tap_check $? "prepare.sh: la ayuda del release lleva WORKTREE_LOCK_AGENT con el nombre"
+  mencion .claude/agents/implementer.md "return \`question\` ("; tap_check $? "implementer: ante held devuelve solo question"
 fi
-if [ -f "$RAIZ/.claude/i18n/agents/implementer.es.md" ]; then grep -qF -- "worktree-lock.sh claim" "$RAIZ/.claude/i18n/agents/implementer.es.md"; tap_check $? "implementer (es): toma el candado al empezar"; else tap_skip "implementer (es): toma el candado al empezar" "no existe .claude/i18n/agents/implementer.es.md en este proyecto"; fi
-if [ -f "$RAIZ/.claude/i18n/agents/implementer-light.es.md" ]; then grep -qF -- "worktree-lock.sh claim" "$RAIZ/.claude/i18n/agents/implementer-light.es.md"; tap_check $? "implementer-light (es): toma el candado al empezar"; else tap_skip "implementer-light (es): toma el candado al empezar" "no existe .claude/i18n/agents/implementer-light.es.md en este proyecto"; fi
-if [ -f "$RAIZ/.claude/skills/orchestrate/SKILL.es.md" ]; then grep -qF -- "worktree-lock.sh claim" "$RAIZ/.claude/skills/orchestrate/SKILL.es.md"; tap_check $? "orchestrate (es): dice que el subagente toma el candado"; else tap_skip "orchestrate (es): dice que el subagente toma el candado" "no existe .claude/skills/orchestrate/SKILL.es.md en este proyecto"; fi
-if [ -f "$RAIZ/docs/agents/subagent-contract.es.md" ]; then grep -qF -- "worktree-lock.sh claim" "$RAIZ/docs/agents/subagent-contract.es.md"; tap_check $? "contrato (es): el subagente toma el candado con su nombre"; else tap_skip "contrato (es): el subagente toma el candado con su nombre" "no existe docs/agents/subagent-contract.es.md en este proyecto"; fi
-if [ -f "$RAIZ/.claude/i18n/agents/implementer.es.md" ]; then grep -qF -- "worktree-lock.sh release" "$RAIZ/.claude/i18n/agents/implementer.es.md"; tap_check $? "implementer (es): suelta el candado al terminar"; else tap_skip "implementer (es): suelta el candado al terminar" "no existe .claude/i18n/agents/implementer.es.md en este proyecto"; fi
-if [ -f "$RAIZ/.claude/i18n/agents/implementer-light.es.md" ]; then grep -qF -- "worktree-lock.sh release" "$RAIZ/.claude/i18n/agents/implementer-light.es.md"; tap_check $? "implementer-light (es): suelta el candado al terminar"; else tap_skip "implementer-light (es): suelta el candado al terminar" "no existe .claude/i18n/agents/implementer-light.es.md en este proyecto"; fi
-if [ -f "$RAIZ/.claude/skills/orchestrate/SKILL.es.md" ]; then grep -qF -- "en su nombre" "$RAIZ/.claude/skills/orchestrate/SKILL.es.md"; tap_check $? "orchestrate (es): suelta en nombre del subagente si no lo soltó"; else tap_skip "orchestrate (es): suelta en nombre del subagente si no lo soltó" "no existe .claude/skills/orchestrate/SKILL.es.md en este proyecto"; fi
-if [ -f "$RAIZ/docs/agents/subagent-contract.es.md" ]; then grep -qF -- "WORKTREE_LOCK_AGENT=<nombre> scripts/agents/worktree-lock.sh release" "$RAIZ/docs/agents/subagent-contract.es.md"; tap_check $? "contrato (es): el release lleva WORKTREE_LOCK_AGENT con el nombre"; else tap_skip "contrato (es): el release lleva WORKTREE_LOCK_AGENT con el nombre" "no existe docs/agents/subagent-contract.es.md en este proyecto"; fi
-if [ -f "$RAIZ/.claude/i18n/agents/implementer.es.md" ]; then grep -qF -- "devolvé \`question\` (" "$RAIZ/.claude/i18n/agents/implementer.es.md"; tap_check $? "implementer (es): ante held devuelve solo question"; else tap_skip "implementer (es): ante held devuelve solo question" "no existe .claude/i18n/agents/implementer.es.md en este proyecto"; fi
 
 # 9. Una sesión de review que hace implementar los arreglos (review-pr, #262) hace lo mismo que el orquestador: toma el
 # candado con su nombre, lo suelta antes de lanzar, y el implementer (mismo pid, otro nombre) lo toma y lo suelta al terminar.
@@ -275,17 +253,12 @@ if [ "$CHICO" = 1 ]; then
   tap_skip "contrato: la sesión de revisión suelta el candado como el orquestador" "$SIN"
   tap_skip "reviewer: el implementer del arreglo lleva su WORKTREE_LOCK_AGENT" "$SIN"
 else
-  mencion .claude/skills/review-pr/SKILL.md "WORKTREE_LOCK_AGENT=<your name> .claude/skills/implement-issue/prepare.sh" "WORKTREE_LOCK_AGENT=<tu nombre> .claude/skills/implement-issue/prepare.sh"; tap_check $? "review-pr: la sesión fija WORKTREE_LOCK_AGENT al correr prepare.sh"
-  mencion .claude/skills/review-pr/SKILL.md "before launching the \`implementer\`" "antes de lanzar al \`implementer\`"; tap_check $? "review-pr: la sesión suelta antes de lanzar al implementer, no después"
-  mencion .claude/skills/review-pr/SKILL.md "worktree-lock.sh release" "worktree-lock.sh release"; tap_check $? "review-pr: la sesión suelta el candado antes de lanzar al implementer"
-  mencion docs/agents/subagent-contract.md "review session releases" "sesión de revisión suelta"; tap_check $? "contrato: la sesión de revisión suelta el candado como el orquestador"
-  mencion .claude/agents/reviewer.md "WORKTREE_LOCK_AGENT" "WORKTREE_LOCK_AGENT"; tap_check $? "reviewer: el implementer del arreglo lleva su WORKTREE_LOCK_AGENT"
+  mencion .claude/skills/review-pr/SKILL.md "WORKTREE_LOCK_AGENT=<your name> .claude/skills/implement-issue/prepare.sh"; tap_check $? "review-pr: la sesión fija WORKTREE_LOCK_AGENT al correr prepare.sh"
+  mencion .claude/skills/review-pr/SKILL.md "before launching the \`implementer\`"; tap_check $? "review-pr: la sesión suelta antes de lanzar al implementer, no después"
+  mencion .claude/skills/review-pr/SKILL.md "worktree-lock.sh release"; tap_check $? "review-pr: la sesión suelta el candado antes de lanzar al implementer"
+  mencion docs/agents/subagent-contract.md "review session releases"; tap_check $? "contrato: la sesión de revisión suelta el candado como el orquestador"
+  mencion .claude/agents/reviewer.md "WORKTREE_LOCK_AGENT"; tap_check $? "reviewer: el implementer del arreglo lleva su WORKTREE_LOCK_AGENT"
 fi
-if [ -f "$RAIZ/.claude/skills/review-pr/SKILL.es.md" ]; then grep -qF -- "WORKTREE_LOCK_AGENT=<tu nombre> .claude/skills/implement-issue/prepare.sh" "$RAIZ/.claude/skills/review-pr/SKILL.es.md"; tap_check $? "review-pr (es): la sesión fija WORKTREE_LOCK_AGENT al correr prepare.sh"; else tap_skip "review-pr (es): la sesión fija WORKTREE_LOCK_AGENT al correr prepare.sh" "no existe .claude/skills/review-pr/SKILL.es.md en este proyecto"; fi
-if [ -f "$RAIZ/.claude/skills/review-pr/SKILL.es.md" ]; then grep -qF -- "antes de lanzar al \`implementer\`" "$RAIZ/.claude/skills/review-pr/SKILL.es.md"; tap_check $? "review-pr (es): la sesión suelta antes de lanzar al implementer, no después"; else tap_skip "review-pr (es): la sesión suelta antes de lanzar al implementer, no después" "no existe .claude/skills/review-pr/SKILL.es.md en este proyecto"; fi
-if [ -f "$RAIZ/.claude/skills/review-pr/SKILL.es.md" ]; then grep -qF -- "worktree-lock.sh release" "$RAIZ/.claude/skills/review-pr/SKILL.es.md"; tap_check $? "review-pr (es): la sesión suelta el candado antes de lanzar al implementer"; else tap_skip "review-pr (es): la sesión suelta el candado antes de lanzar al implementer" "no existe .claude/skills/review-pr/SKILL.es.md en este proyecto"; fi
-if [ -f "$RAIZ/docs/agents/subagent-contract.es.md" ]; then grep -qF -- "sesión de revisión suelta" "$RAIZ/docs/agents/subagent-contract.es.md"; tap_check $? "contrato (es): la sesión de revisión suelta el candado como el orquestador"; else tap_skip "contrato (es): la sesión de revisión suelta el candado como el orquestador" "no existe docs/agents/subagent-contract.es.md en este proyecto"; fi
-if [ -f "$RAIZ/.claude/i18n/agents/reviewer.es.md" ]; then grep -qF -- "WORKTREE_LOCK_AGENT" "$RAIZ/.claude/i18n/agents/reviewer.es.md"; tap_check $? "reviewer (es): el implementer del arreglo lleva su WORKTREE_LOCK_AGENT"; else tap_skip "reviewer (es): el implementer del arreglo lleva su WORKTREE_LOCK_AGENT" "no existe .claude/i18n/agents/reviewer.es.md en este proyecto"; fi
 
 # 10. La hora de inicio del dueño no depende de la zona horaria de quien mira: dos agentes con TZ distinto ven el mismo
 # candado vivo (ps -o lstart sale en la hora local), no uno stale que se reemplaza.
@@ -348,19 +321,14 @@ if [ "$CHICO" = 1 ]; then
   tap_skip "orchestrate: bk run suelta el candado" "$SIN"
   tap_skip "review-pr: un worktree creado por bk run lo tiene el agente de bk" "$SIN"
 else
-  mencion docs/agents/subagent-contract.md "\`bk run\` releases the worktree lock" "\`bk run\` suelta el candado del worktree"; tap_check $? "contrato: bk run suelta el candado antes de lanzar al agente de bk"
-  mencion docs/agents/subagent-contract.md "first step is to take it with \`scripts/agents/worktree-lock.sh claim" "primer paso es tomarlo con \`scripts/agents/worktree-lock.sh claim"; tap_check $? "contrato: el agente de bk toma el candado como primer paso"
-  mencion docs/agents/subagent-contract.md "\`bk done\` releases it" "\`bk done\` lo suelta"; tap_check $? "contrato: bk done suelta el candado"
-  mencion .claude/skills/orchestrate/SKILL.md "\`bk run\` releases the lock" "\`bk run\` suelta el candado"; tap_check $? "orchestrate: bk run suelta el candado"
-  mencion .claude/skills/review-pr/SKILL.md "created by \`bk run\`" "creado por \`bk run\`"; tap_check $? "review-pr: un worktree creado por bk run lo tiene el agente de bk"
+  mencion docs/agents/subagent-contract.md "\`bk run\` releases the worktree lock"; tap_check $? "contrato: bk run suelta el candado antes de lanzar al agente de bk"
+  mencion docs/agents/subagent-contract.md "first step is to take it with \`scripts/agents/worktree-lock.sh claim"; tap_check $? "contrato: el agente de bk toma el candado como primer paso"
+  mencion docs/agents/subagent-contract.md "\`bk done\` releases it"; tap_check $? "contrato: bk done suelta el candado"
+  mencion .claude/skills/orchestrate/SKILL.md "\`bk run\` releases the lock"; tap_check $? "orchestrate: bk run suelta el candado"
+  mencion .claude/skills/review-pr/SKILL.md "created by \`bk run\`"; tap_check $? "review-pr: un worktree creado por bk run lo tiene el agente de bk"
 fi
 if [ "$CHICO" = 1 ]; then tap_skip "implement-issue: el agente de bk toma el candado al empezar" "proyecto chico (mode: small): su implement-issue no trae la parte de bk"
-else mencion .claude/skills/implement-issue/SKILL.md "scripts/agents/worktree-lock.sh claim" "scripts/agents/worktree-lock.sh claim"; tap_check $? "implement-issue: el agente de bk toma el candado al empezar"; fi
-if [ -f "$RAIZ/docs/agents/subagent-contract.es.md" ]; then grep -qF -- "primer paso es tomarlo con \`scripts/agents/worktree-lock.sh claim" "$RAIZ/docs/agents/subagent-contract.es.md"; tap_check $? "contrato (es): el agente de bk toma el candado como primer paso"; else tap_skip "contrato (es): el agente de bk toma el candado como primer paso" "no existe docs/agents/subagent-contract.es.md en este proyecto"; fi
-if [ -f "$RAIZ/.claude/skills/orchestrate/SKILL.es.md" ]; then grep -qF -- "\`bk run\` suelta el candado" "$RAIZ/.claude/skills/orchestrate/SKILL.es.md"; tap_check $? "orchestrate (es): bk run suelta el candado"; else tap_skip "orchestrate (es): bk run suelta el candado" "no existe .claude/skills/orchestrate/SKILL.es.md en este proyecto"; fi
-if [ -f "$RAIZ/.claude/skills/review-pr/SKILL.es.md" ]; then grep -qF -- "creado por \`bk run\`" "$RAIZ/.claude/skills/review-pr/SKILL.es.md"; tap_check $? "review-pr (es): un worktree creado por bk run lo tiene el agente de bk"; else tap_skip "review-pr (es): un worktree creado por bk run lo tiene el agente de bk" "no existe .claude/skills/review-pr/SKILL.es.md en este proyecto"; fi
-if [ "$CHICO" = 1 ]; then tap_skip "implement-issue (es): el agente de bk toma el candado al empezar" "proyecto chico (mode: small): su implement-issue no trae la parte de bk"
-elif [ -f "$RAIZ/.claude/skills/implement-issue/SKILL.es.md" ]; then grep -qF -- "scripts/agents/worktree-lock.sh claim" "$RAIZ/.claude/skills/implement-issue/SKILL.es.md"; tap_check $? "implement-issue (es): el agente de bk toma el candado al empezar"; else tap_skip "implement-issue (es): el agente de bk toma el candado al empezar" "no existe .claude/skills/implement-issue/SKILL.es.md en este proyecto"; fi
+else mencion .claude/skills/implement-issue/SKILL.md "scripts/agents/worktree-lock.sh claim"; tap_check $? "implement-issue: el agente de bk toma el candado al empezar"; fi
 
 # 13. #350: el mensaje held nombra la sesión dueña (el pid cruzado con <sesiones>/<pid>.json de Claude Code), así quien lo
 # recibe sabe a quién pedirle que lo suelte. Sin ese archivo, el mensaje queda como antes.
@@ -410,9 +378,8 @@ rm -f "$GDIR/agent-lock"
 
 # 14. #350: una sesión común que siguió implement-issue en un worktree suelta el candado al entregar (paso 9) y al soltar
 # el issue. Si no, la sesión queda abierta con el worktree held (los casos de #346 y #347).
-# Un proyecto instalado con --lang es tiene SKILL.md en español: los casos de SKILL.md aceptan la frase en cualquiera de los dos.
-# seccion <archivo> <encabezado> [<otro encabezado>]: deja en $out la sección desde ese encabezado hasta el siguiente "## ".
-seccion() { tap_run out 0 awk -v a="$2" -v b="${3:-$2}" 'index($0, a) == 1 || index($0, b) == 1 {on=1; print; next} on && /^## / {exit} on {print}' "$RAIZ/$1"; }
+# seccion <archivo> <encabezado>: deja en $out la sección desde ese encabezado hasta el siguiente "## ".
+seccion() { tap_run out 0 awk -v a="$2" 'index($0, a) == 1 {on=1; print; next} on && /^## / {exit} on {print}' "$RAIZ/$1"; }
 SK=.claude/skills/implement-issue/SKILL.md
 if [ "$CHICO" = 1 ]; then
   for c in "el paso 9 suelta el candado del worktree" "soltar el issue suelta el candado del worktree" "el candado se suelta al final, después de la retro" "un subagente no sigue el paso sin su nombre" "otra ronda toma el candado antes de editar" "al pasar el trabajo a otra sesión, se suelta antes"; do
@@ -422,30 +389,13 @@ if [ "$CHICO" = 1 ]; then
 else
   seccion "$SK" "## 9."
   grep -qF -- "scripts/agents/worktree-lock.sh release <worktree>" <<<"$out"; tap_check $? "implement-issue: el paso 9 suelta el candado del worktree"
-  grep -qF -e "after the retro" -e "después de la retro" <<<"$out"; tap_check $? "implement-issue: el candado se suelta al final, después de la retro"
-  grep -qF -e "you are not a subagent" -e "no sos un subagente" <<<"$out"; tap_check $? "implement-issue: un subagente no sigue el paso sin su nombre"
-  grep -qF -e "before editing anything" -e "antes de editar nada" <<<"$out"; tap_check $? "implement-issue: otra ronda toma el candado antes de editar"
-  grep -qF -e "release the lock before handing off" -e "soltá el candado antes de pasarlo" <<<"$out"; tap_check $? "implement-issue: al pasar el trabajo a otra sesión, se suelta antes"
-  mencion docs/agents/subagent-contract.md "the session to ask to release it" "la sesión a la que pedirle que lo suelte"; tap_check $? "contrato: held nombra la sesión a la que pedirle que lo suelte"
-  seccion "$SK" "## If you have to drop" "## Si hay que soltar"
+  grep -qF -- "after the retro" <<<"$out"; tap_check $? "implement-issue: el candado se suelta al final, después de la retro"
+  grep -qF -- "you are not a subagent" <<<"$out"; tap_check $? "implement-issue: un subagente no sigue el paso sin su nombre"
+  grep -qF -- "before editing anything" <<<"$out"; tap_check $? "implement-issue: otra ronda toma el candado antes de editar"
+  grep -qF -- "release the lock before handing off" <<<"$out"; tap_check $? "implement-issue: al pasar el trabajo a otra sesión, se suelta antes"
+  mencion docs/agents/subagent-contract.md "the session to ask to release it"; tap_check $? "contrato: held nombra la sesión a la que pedirle que lo suelte"
+  seccion "$SK" "## If you have to drop"
   grep -qF -- "scripts/agents/worktree-lock.sh release <worktree>" <<<"$out"; tap_check $? "implement-issue: soltar el issue suelta el candado del worktree"
-fi
-SK=.claude/skills/implement-issue/SKILL.es.md
-if [ "$CHICO" = 0 ] && [ -f "$RAIZ/$SK" ]; then
-  seccion "$SK" "## 9."
-  grep -qF -- "scripts/agents/worktree-lock.sh release <worktree>" <<<"$out"; tap_check $? "implement-issue (es): el paso 9 suelta el candado del worktree"
-  grep -qF -- "después de la retro" <<<"$out"; tap_check $? "implement-issue (es): el candado se suelta al final, después de la retro"
-  grep -qF -- "no sos un subagente" <<<"$out"; tap_check $? "implement-issue (es): un subagente no sigue el paso sin su nombre"
-  grep -qF -- "antes de editar nada" <<<"$out"; tap_check $? "implement-issue (es): otra ronda toma el candado antes de editar"
-  grep -qF -- "soltá el candado antes de pasarlo" <<<"$out"; tap_check $? "implement-issue (es): al pasar el trabajo a otra sesión, se suelta antes"
-  grep -qF -- "la sesión a la que pedirle que lo suelte" "$RAIZ/docs/agents/subagent-contract.es.md"; tap_check $? "contrato (es): held nombra la sesión a la que pedirle que lo suelte"
-  seccion "$SK" "## Si hay que soltar"
-  grep -qF -- "scripts/agents/worktree-lock.sh release <worktree>" <<<"$out"; tap_check $? "implement-issue (es): soltar el issue suelta el candado del worktree"
-else
-  for c in "el paso 9 suelta el candado del worktree" "el candado se suelta al final, después de la retro" "un subagente no sigue el paso sin su nombre" "otra ronda toma el candado antes de editar" "soltar el issue suelta el candado del worktree" "al pasar el trabajo a otra sesión, se suelta antes"; do
-    tap_skip "implement-issue (es): $c" "no existe SKILL.es.md o proyecto chico"
-  done
-  tap_skip "contrato (es): held nombra la sesión a la que pedirle que lo suelte" "no existe SKILL.es.md o proyecto chico"
 fi
 # 15. #356: traspaso explícito. El dueño pasa el candado con handoff: queda reservado para la sesión que recibe el token
 # mientras el dueño viva; sin el token, held. El dueño lo puede retomar (claim) o cancelar (release). Sin timeout: un dueño
@@ -618,21 +568,9 @@ else
   seccion .claude/skills/implement-issue/SKILL.md "## 9."
   grep -qF -- "scripts/agents/worktree-lock.sh handoff <worktree>" <<<"$out"; tap_check $? "implement-issue: al pasar el trabajo, handoff pasa el candado"
   grep -qF -- "WORKTREE_LOCK_HANDOFF=<token> scripts/agents/worktree-lock.sh claim <worktree>" <<<"$out"; tap_check $? "implement-issue: la sesión que sigue lo toma con el token"
-  grep -qF -e "do not release it at the end" -e "no lo sueltes al final" <<<"$out"; tap_check $? "implement-issue: después de un handoff no se suelta al final"
+  grep -qF -- "do not release it at the end" <<<"$out"; tap_check $? "implement-issue: después de un handoff no se suelta al final"
   grep -qF -- "handed over" "$RAIZ/.claude/skills/review-pr/SKILL.md"; tap_check $? "review-pr: un worktree pasado no se toma sin el token"
   grep -qF -- "worktree-lock.sh handoff" "$RAIZ/docs/agents/subagent-contract.md"; tap_check $? "contrato: handoff pasa el candado"
-fi
-if [ "$CHICO" = 0 ] && [ -f "$RAIZ/.claude/skills/implement-issue/SKILL.es.md" ]; then
-  seccion .claude/skills/implement-issue/SKILL.es.md "## 9."
-  grep -qF -- "scripts/agents/worktree-lock.sh handoff <worktree>" <<<"$out"; tap_check $? "implement-issue (es): al pasar el trabajo, handoff pasa el candado"
-  grep -qF -- "WORKTREE_LOCK_HANDOFF=<token> scripts/agents/worktree-lock.sh claim <worktree>" <<<"$out"; tap_check $? "implement-issue (es): la sesión que sigue lo toma con el token"
-  grep -qF -- "no lo sueltes al final" <<<"$out"; tap_check $? "implement-issue (es): después de un handoff no se suelta al final"
-  grep -qF -- "handed over" "$RAIZ/.claude/skills/review-pr/SKILL.es.md"; tap_check $? "review-pr (es): un worktree pasado no se toma sin el token"
-  grep -qF -- "worktree-lock.sh handoff" "$RAIZ/docs/agents/subagent-contract.es.md"; tap_check $? "contrato (es): handoff pasa el candado"
-else
-  for c in "implement-issue (es): al pasar el trabajo, handoff pasa el candado" "implement-issue (es): la sesión que sigue lo toma con el token" "implement-issue (es): después de un handoff no se suelta al final" "review-pr (es): un worktree pasado no se toma sin el token" "contrato (es): handoff pasa el candado"; do
-    tap_skip "$c" "no existe SKILL.es.md o proyecto chico"
-  done
 fi
 
 # 8. El modelo de worktrees de ADR-008 (#378): el reviewer crea su worktree en <repo>-wt/review-<pr>-<sufijo> y lo borra con
@@ -659,19 +597,12 @@ fuera_del_modelo() {
   out=$(find "$1" \( -name .git -o -path '*/docs/decisions' \) -prune -o -type f ! -name 'test-*' ! -name 'test_*' ! -name '*.pyc' -exec env LC_ALL=C awk "$AWK_MODELO" {} +)
 }
 if [ "$CHICO" = 1 ]; then
-  for c in "reviewer: el worktree de revisión va en <repo>-wt/review-<pr>-<sufijo>" "reviewer: borra su worktree de revisión con git worktree remove" "reviewer (es): el worktree de revisión va en <repo>-wt/review-<pr>-<sufijo>" "reviewer (es): borra su worktree de revisión con git worktree remove"; do
+  for c in "reviewer: el worktree de revisión va en <repo>-wt/review-<pr>-<sufijo>" "reviewer: borra su worktree de revisión con git worktree remove"; do
     tap_skip "$c" "$SIN"
   done
 else
-  mencion .claude/agents/reviewer.md "-wt/review-<pr>-<suffix>" "-wt/review-<pr>-<sufijo>"; tap_check $? "reviewer: el worktree de revisión va en <repo>-wt/review-<pr>-<sufijo>"
-  mencion .claude/agents/reviewer.md "git worktree remove" "git worktree remove"; tap_check $? "reviewer: borra su worktree de revisión con git worktree remove"
-  if [ -f "$RAIZ/.claude/i18n/agents/reviewer.es.md" ]; then
-    grep -qF -- "-wt/review-<pr>-<sufijo>" "$RAIZ/.claude/i18n/agents/reviewer.es.md"; tap_check $? "reviewer (es): el worktree de revisión va en <repo>-wt/review-<pr>-<sufijo>"
-    grep -qF -- "git worktree remove" "$RAIZ/.claude/i18n/agents/reviewer.es.md"; tap_check $? "reviewer (es): borra su worktree de revisión con git worktree remove"
-  else
-    tap_skip "reviewer (es): el worktree de revisión va en <repo>-wt/review-<pr>-<sufijo>" "no existe .claude/i18n/agents/reviewer.es.md en este proyecto"
-    tap_skip "reviewer (es): borra su worktree de revisión con git worktree remove" "no existe .claude/i18n/agents/reviewer.es.md en este proyecto"
-  fi
+  mencion .claude/agents/reviewer.md "-wt/review-<pr>-<suffix>"; tap_check $? "reviewer: el worktree de revisión va en <repo>-wt/review-<pr>-<sufijo>"
+  mencion .claude/agents/reviewer.md "git worktree remove"; tap_check $? "reviewer: borra su worktree de revisión con git worktree remove"
 fi
 fuera_del_modelo "$RAIZ"
 [ -z "$out" ]; tap_check $? "kit: ningún skill, agente ni script crea un worktree fuera de <repo>-wt"
@@ -704,10 +635,5 @@ if [ "$CHICO" = 1 ]; then
   tap_skip "review-pr: halla el checkout principal con worktree list --porcelain" "$SIN"
 else
   grep -qF -- "worktree list --porcelain" "$RAIZ/.claude/skills/review-pr/SKILL.md"; tap_check $? "review-pr: halla el checkout principal con worktree list --porcelain"
-fi
-if [ -f "$RAIZ/.claude/skills/review-pr/SKILL.es.md" ]; then
-  grep -qF -- "worktree list --porcelain" "$RAIZ/.claude/skills/review-pr/SKILL.es.md"; tap_check $? "review-pr (es): halla el checkout principal con worktree list --porcelain"
-else
-  tap_skip "review-pr (es): halla el checkout principal con worktree list --porcelain" "no existe .claude/skills/review-pr/SKILL.es.md en este proyecto"
 fi
 tap_done

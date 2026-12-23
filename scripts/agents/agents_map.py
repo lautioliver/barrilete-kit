@@ -101,47 +101,16 @@ def archivos_cambiados(args):
     return sorted(n for n in nombres if n)
 
 
-# Claude Code loads every .md in .claude/agents/ as an agent, so the Spanish sibling of an agent cannot live
-# next to it (two agents with the same name): it lives in .claude/i18n/agents/<name>.es.md (ADR-001, R-1).
-AGENTES_EN, AGENTES_ES = ".claude/agents/", ".claude/i18n/agents/"
-LLMS = re.compile(r"^(profiles/small/)?(docs/)?llms(\.es)?\.txt$")
-# GitHub offers every .yml of .github/ISSUE_TEMPLATE as a form: the same rule as the agents (R-1). config.yml has no prose.
-FORMS_EN, FORMS_ES = ".github/ISSUE_TEMPLATE/", ".github/i18n/ISSUE_TEMPLATE/"
-
-
-def hermano_de_idioma(ruta):
-    """X.md ↔ X.es.md (ADR-001; llms.txt ↔ llms.es.txt), or None if it is not a prose file. The agents are the exception:
-    .claude/agents/<name>.md ↔ .claude/i18n/agents/<name>.es.md, and so are the issue forms (.yml):
-    .github/ISSUE_TEMPLATE/<name>.yml ↔ .github/i18n/ISSUE_TEMPLATE/<name>.es.yml."""
-    if LLMS.match(ruta):  # llms.txt is not Markdown: its sibling is llms.es.txt
-        if ruta.endswith(".es.txt"):
-            return ruta[:-len(".es.txt")] + ".txt"
-        return ruta[:-len(".txt")] + ".es.txt"
-    m = re.match(r"^((?:profiles/small/)?\.github/labels)(\.es)?\.yml$", ruta)  # the labels: same descriptions, other language
-    if m:
-        return m.group(1) + (".yml" if m.group(2) else ".es.yml")
-    if ruta.endswith(".yml") and ruta.startswith((FORMS_EN, FORMS_ES)) and "/" not in ruta.rsplit("ISSUE_TEMPLATE/", 1)[1]:
-        nombre = ruta.rsplit("/", 1)[1]
-        if ruta.startswith(FORMS_ES):
-            return FORMS_EN + nombre[:-len(".es.yml")] + ".yml" if nombre.endswith(".es.yml") else None
-        return None if nombre == "config.yml" or nombre.endswith(".es.yml") else FORMS_ES + nombre[:-len(".yml")] + ".es.yml"
-    if ruta.endswith(".es.md"):
-        if ruta.startswith(AGENTES_ES) and "/" not in ruta[len(AGENTES_ES):]:
-            return AGENTES_EN + ruta[len(AGENTES_ES):-len(".es.md")] + ".md"
-        return ruta[:-len(".es.md")] + ".md"
-    if ruta.endswith(".md"):
-        if ruta.startswith(AGENTES_EN) and "/" not in ruta[len(AGENTES_EN):]:
-            return AGENTES_ES + ruta[len(AGENTES_EN):-len(".md")] + ".es.md"
-        return ruta[:-len(".md")] + ".es.md"
-    return None
+# The kit is English-only (ADR-001, amendment of 2026-12-22): the README is the only document in two languages.
+HERMANOS = {"README.md": "README.es.md", "README.es.md": "README.md"}
 
 
 def pares_sin_actualizar(cambiados):
-    """(changed, sibling) for each X.md / X.es.md that exists and changed without its sibling:
-    one language went ahead of the other (check-docs.py only compares the structure)."""
+    """(changed, sibling) if README.md or README.es.md changed without the other, and both exist: one language went ahead of
+    the other (check-docs.py only compares the structure)."""
     pares = []
     for a in cambiados:
-        h = hermano_de_idioma(a)
+        h = HERMANOS.get(a)
         if h and h not in cambiados and os.path.exists(os.path.join(RAIZ, a)) and os.path.exists(os.path.join(RAIZ, h)):
             pares.append((a, h))
     return pares
@@ -204,7 +173,7 @@ def main():
         print(f"- {nombre}: {', '.join(tocados[:5])}")
     print("\n## Language siblings")
     if not sin_par:
-        print("_Every X.md / X.es.md that changed has its sibling in this change._")
+        print("_README.md and README.es.md: neither changed without the other._")
     for a, h in sin_par:
         print(f"- {a} changed but its sibling {h} did not (UNPAIRED): update it or say in the PR why it can wait.")
     print("\n## Sensitive paths touched")

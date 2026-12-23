@@ -149,29 +149,12 @@ grep -q msg_q9 <<<"$acked"; tap_check $? "una pregunta por un run con una respue
 grep -q msg_qj <<<"$acked"; tap_check $? "any: una pregunta con acuse del destinatario y respuesta de otro va aparte"
 grep -qF 'Recibido, espero a la persona.' <<<"$acked"; tap_check $? "any: muestra la última respuesta del destinatario, no la del otro"
 grep -q 'and 1 more from others in its thread' <<<"$acked"; tap_check $? "any: avisa cuántas respuestas más hay de otros"
-# La skill dice qué hacer con ellas en el chat viejo (paso 1.3) y en el nuevo. Solo en la plantilla, donde conviven
-# X.md (en) y X.es.md (es): en un proyecto con --lang el init deja un solo idioma.
+# La skill dice qué hacer con ellas en el chat viejo (paso 1.3) y en el nuevo.
 SK="$RAIZ/.claude/skills/rotate-room-chat"
-if [ -f "$SK/SKILL.es.md" ]; then
-  grep -qF "if the last reply is an acknowledgement" "$SK/SKILL.md"; tap_check $? "skill: el chat viejo lee la última respuesta de las contestadas por su destinatario (en)"
-  grep -qF "si la última respuesta es un acuse" "$SK/SKILL.es.md"; tap_check $? "skill: el chat viejo lee la última respuesta de las contestadas por su destinatario (es)"
-  grep -qF "An acknowledged one the rotation item says you are still waiting on" "$SK/SKILL.md"; tap_check $? "skill: el chat nuevo espera el resultado de una con acuse (en)"
-  grep -qF "Una con acuse que el item de la rotación marca como esperada" "$SK/SKILL.es.md"; tap_check $? "skill: el chat nuevo espera el resultado de una con acuse (es)"
-  grep -qF "any reply from its recipient" "$SK/SKILL.md"; tap_check $? "skill: anota la regla any (en)"
-  grep -qF "alguna respuesta de su destinatario" "$SK/SKILL.es.md"; tap_check $? "skill: anota la regla any (es)"
-  grep -qF "check that it is the bot you asked" "$SK/SKILL.md"; tap_check $? "skill: el chat nuevo comprueba el bot de una por un run (en)"
-  grep -qF "comprobá que sea el bot al que le preguntaste" "$SK/SKILL.es.md"; tap_check $? "skill: el chat nuevo comprueba el bot de una por un run (es)"
-else
-  for c in "skill: el chat viejo lee la última respuesta de las contestadas por su destinatario (en)" \
-           "skill: el chat viejo lee la última respuesta de las contestadas por su destinatario (es)" \
-           "skill: el chat nuevo espera el resultado de una con acuse (en)" \
-           "skill: el chat nuevo espera el resultado de una con acuse (es)" \
-           "skill: anota la regla any (en)" "skill: anota la regla any (es)" \
-           "skill: el chat nuevo comprueba el bot de una por un run (en)" \
-           "skill: el chat nuevo comprueba el bot de una por un run (es)"; do
-    tap_skip "$c" "no existe SKILL.es.md de rotate-room-chat en este proyecto (un solo idioma)"
-  done
-fi
+grep -qF "if the last reply is an acknowledgement" "$SK/SKILL.md"; tap_check $? "skill: el chat viejo lee la última respuesta de las contestadas por su destinatario"
+grep -qF "An acknowledged one the rotation item says you are still waiting on" "$SK/SKILL.md"; tap_check $? "skill: el chat nuevo espera el resultado de una con acuse"
+grep -qF "any reply from its recipient" "$SK/SKILL.md"; tap_check $? "skill: anota la regla any"
+grep -qF "check that it is the bot you asked" "$SK/SKILL.md"; tap_check $? "skill: el chat nuevo comprueba el bot de una por un run"
 # El aviso de Orca se reconoce también por el texto: un run sin payload que contesta otra cosa es una respuesta.
 [[ $pend != *msg_q9* ]]; tap_check $? "una respuesta de un run sin payload y sin el aviso cuenta"
 grep -q msg_qc <<<"$pend"; tap_check $? "el aviso «stopped without answering» no cuenta como respuesta"

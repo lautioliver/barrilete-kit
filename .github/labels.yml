@@ -1,7 +1,6 @@
 # .github/labels.yml — <PROJECT>
 # Source of truth for the repo labels. See docs/github-naming-convention.md §5
 # Format compatible with EndBug/label-sync and crazy-max/ghaction-github-labeler.
-# The Spanish descriptions live in labels.es.yml (the init picks one, ADR-001).
 
 # ── type: ────────────────────────────────────────────
 - name: "type:feature"
