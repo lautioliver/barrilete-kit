@@ -54,7 +54,8 @@ EVL="$P/.barrilete/learning/events.jsonl"
 python3 "$TMP/ev.py" "$EVL" 1:finding:stale-docs 3:finding:stale-docs 3:finding:stale-docs \
   2:finding:unhandled-input 2:finding:unhandled-input 5:deviation:user-correction \
   1:finding:wrong-command 2:finding:wrong-command 20:finding:wrong-command 3:deviation:user-denied \
-  1:finding:other 1:finding:other 1:finding:other
+  1:finding:other 1:finding:other 1:finding:other \
+  1:finding:no-listed 2:finding:no-listed 3:finding:no-listed
 ANTES=$(python3 -c 'import sys; print(sum(1 for _ in open(sys.argv[1])))' "$EVL")
 tap_run out 0 python3 "$P/scripts/agents/learning.py" propose
 tap_check $? "propose exits 0"
@@ -63,6 +64,7 @@ R="$P/.barrilete/rules"
 [ -f "$R/unhandled-input-observed.md" ]; tap_check $? "2 findings and a deviation mapped to their class in 14 days count as 3"
 [ ! -e "$R/wrong-command-observed.md" ]; tap_check $? "2 findings in 14 days and one 20 days old do not repeat the class"
 [ ! -e "$R/other-observed.md" ]; tap_check $? "the reserved class other is never proposed"
+[ ! -e "$R/no-listed-observed.md" ]; tap_check $? "a class that classes.yml does not list is never proposed, whatever its findings say"
 linea "$R/stale-docs-observed.md" "status: proposed"; tap_check $? "the proposal has status: proposed"
 linea "$R/stale-docs-observed.md" "id: stale-docs-observed"; tap_check $? "the proposal id is <class>-observed, the same as its file name"
 linea "$R/stale-docs-observed.md" "classes: [stale-docs]"; tap_check $? "the proposal names its class in classes"
