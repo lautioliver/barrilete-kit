@@ -170,3 +170,9 @@ By lautioliver/barrilete-kit#438, in [ADR-012](ADR-012-agent-memory-and-learning
 - **Consequences, the `bk` issue (phases 0 and 3):** it was moved to the kit as #437 and is rewritten without `bk` after ADR-012 D10.
 
 The accepted text above is not rewritten.
+
+## Amendment (proposed) 2026-12-23 (#433)
+
+By lautioliver/barrilete-kit#433, **proposed**: it takes effect when @lautioliver accepts it by merging its PR. Decided by the person on 2026-12-23 ([on the issue](https://github.com/lautioliver/barrilete-kit/issues/433#issuecomment-7999038210)).
+
+- **D3.** An optional field, `origin_ref`: the PR number or commit sha of the task where the rule's deviation happened. `origin` does not change. The kit reads it (`sync-rules` checks its form, `learning.py ab` uses it); the validator of `barrilete-rules` has to accept it before a rule there carries it.
