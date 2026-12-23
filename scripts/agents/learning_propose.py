@@ -31,8 +31,9 @@ def fecha(ts):
     return dt.datetime.strptime(ts[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=dt.timezone.utc)
 
 
-def repetidas(eventos, mapeo, ahora):
-    """{class id: [its events in the window]} for the classes that repeat. `mapeo` is {deviation type: class id}."""
+def repetidas(eventos, mapeo, ahora, validas):
+    """{class id: [its events in the window]} for the classes that repeat. `mapeo` is {deviation type: class id}; `validas` the
+    ids of classes.yml: the store only checks the form of a class, so a finding can name one the project does not list."""
     desde = ahora - dt.timedelta(days=VENTANA_DIAS)
     por_clase = {}
     for ev in eventos:
@@ -44,7 +45,7 @@ def repetidas(eventos, mapeo, ahora):
             clase = mapeo.get(ev.get("class"))
         else:
             continue
-        if clase and clase != "other":
+        if clase in validas and clase != "other":
             por_clase.setdefault(clase, []).append(ev)
     return {c: sorted(evs, key=lambda e: e["ts"]) for c, evs in por_clase.items() if len(evs) >= UMBRAL}
 
@@ -80,12 +81,12 @@ def contenido(clase, evs):
     ])
 
 
-def proponer(eventos, mapeo, ahora, carpeta):
+def proponer(eventos, mapeo, ahora, carpeta, validas):
     """Writes the proposals of the classes that repeat into `carpeta` (.barrilete/rules). Returns [(id, path, state)], with state
     `proposed` for a new file and `already there` for one that was not overwritten."""
     os.makedirs(carpeta, exist_ok=True)
     hechas = []
-    for clase, evs in sorted(repetidas(eventos, mapeo, ahora).items()):
+    for clase, evs in sorted(repetidas(eventos, mapeo, ahora, validas).items()):
         rid = f"{clase}-observed"
         ruta = os.path.join(carpeta, rid + ".md")
         try:

@@ -49,8 +49,8 @@ Usage:
   learning.py propose                    # the rules a class that repeats proposes (3 times in 14 days, kit/ADR-012 D10): writes
                                          # .barrilete/rules/<class>-observed.md with status: proposed in the main checkout, never
                                          # over a file that is there; and the silent-stream alert (commits in the last 3 days and
-                                         # no event in that span). Writes no event; the PR is the weekly automation's
-                                         # See scripts/agents/learning_propose.py
+                                         # no event in that span). Writes no event; the PR is the weekly automation's job
+                                         # (ADR-012 D10). See scripts/agents/learning_propose.py
   learning.py rules-ref [role]           # prints the rules_ref of that role (1 without rules.lock)
 Exit status: 0 ok; 1 nothing to print (rules-ref without lock) or a git failure in push; 3 an invalid event or
 learning.json; 64 invalid usage.
@@ -601,7 +601,11 @@ def propuesta(args):
     ahora = lp.ahora_utc()
     r = _git("log", f"--since={lp.inicio_silencio(ahora)}", "--format=%H", cwd=principal)
     commits = len(r.stdout.split()) if r.returncode == 0 else 0   # a repo without commits has none
-    hechas = lp.proponer(eventos, mapeo, ahora, os.path.join(principal, ".barrilete", "rules"))
+    try:
+        validas = clases()
+    except (OSError, ValueError) as e:
+        raise UsoError(f"cannot read docs/agents/classes.yml: {e.__class__.__name__}")
+    hechas = lp.proponer(eventos, mapeo, ahora, os.path.join(principal, ".barrilete", "rules"), validas)
     for _rid, ruta, estado in hechas:
         print(f"{estado}: {os.path.relpath(ruta, principal)}")
     if not hechas:
