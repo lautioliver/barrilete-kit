@@ -294,7 +294,7 @@ if [ -n "$hay_es" ]; then
   es "$(leer "$D/.claude/skills/debug/SKILL.md")" = "$(leer "$TMP/debug-9.0.1.md")"; tap_check $? "456: grow.py brings in English what the project in Spanish did not touch"
   es "$(leer "$D/AGENTS.md")" = "$(leer "$D.agents")"; tap_check $? "456: grow.py leaves what the project in Spanish edited as it was"
   grep -q '^## Agent autonomy' <<<"$(leer "$D/.agent-kit/pending/AGENTS.md")"; tap_check $? "456: grow.py leaves the English version of what the project in Spanish edited in pending"
-  es "$(dato "$D" language)" = en; tap_check $? "456: grow.py records the project in Spanish as English"
+  ! grep -q '"language"' "$D/.agent-kit.json"; tap_check $? "456: grow.py drops the language field of the project in Spanish it moves to English"
   grep -q '^Language: .*moved to English' <<<"$s"; tap_check $? "456: the summary of grow.py says that the project moved to English"
   D="$TMP/es-crece-installed"
   proyecto_real "$D" chico es
@@ -304,7 +304,13 @@ if [ -n "$hay_es" ]; then
   correr "$D" scripts/update.py
   integrar "$D"
   correr "$D" scripts/grow.py
-  es "$c $(dato "$D" mode) $(dato "$D" language)" = "0 full en"; tap_check $? "456: after that update, the project in Spanish grows with its own grow.py" "456: after that update, the project in Spanish grows with its own grow.py (status $c: $(tail -3 <<<"$s"))"
+  es "$c $(dato "$D" mode) $(dato "$D" language)" = "0 full None"; tap_check $? "456: after that update, the project in Spanish grows with its own grow.py and no language is left" "456: after that update, the project in Spanish grows with its own grow.py and no language is left (status $c: $(tail -3 <<<"$s"))"
+  # A small project in English ("language": "en") grows, and grow.py drops the field too, as update.py does.
+  D="$TMP/en-crece"
+  proyecto_real "$D" chico en
+  correr "$D" "$RAIZ/scripts/grow.py"
+  es "$c $(dato "$D" mode)" = "0 full"; tap_check $? "456: grow.py grows a small project in English of v2.3.0" "456: grow.py grows a small project in English of v2.3.0 (status $c: $(tail -3 <<<"$s"))"
+  ! grep -q '"language"' "$D/.agent-kit.json"; tap_check $? "456: grow.py drops the language field of a project in English"
   # Installed from a commit (install.py) newer than the last version with Spanish: the merge starts from that commit, in Spanish.
   D="$TMP/es-ref"
   proyecto_real "$D" completo es
