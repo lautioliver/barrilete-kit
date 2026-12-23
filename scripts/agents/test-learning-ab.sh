@@ -81,6 +81,7 @@ trabaja() {
     for f in "$@"; do printf 'x\n' >"$w/$f"; done
     git -C "$w" add -A && git -C "$w" commit -qm trabajo
   fi
+  : >"$g/barrilete-ab-done"
   slug=$(python3 -c 'import re, sys; print(re.sub(r"[^A-Za-z0-9]", "-", sys.argv[1]))' "$w")
   mkdir -p "$CLAUDE_CONFIG_DIR/projects/$slug"
   # el mismo mensaje dos veces (así lo escribe Claude Code) y uno anterior a la corrida, que no cuenta
@@ -238,5 +239,91 @@ PY
 tap_run out 0 python3 "$L" report --url "$R"
 l=$(awk '$1 == "r-check" && $2 == "m-ab"' <<<"$out")
 [[ "$l" == *"0/1"* ]]; tap_check $? "433 report: los check_run de una corrida A/B no cuentan"
+
+# --- 8. vuelta de /code-review ---
+# una corrida sin la marca de fin no se lee: el worker puede estar trabajando
+vaciar
+spec r-juez 11 12 13 --judge true
+trabaja "$WT/ab-r-juez-11-with" task_r1 bien
+trabaja "$WT/ab-r-juez-11-without" task_r2
+rm -f "$(dir_git "$WT/ab-r-juez-11-without")/barrilete-ab-done"
+ab64 read r-juez
+[[ "$out" == *"not finished"* && -d "$WT/ab-r-juez-11-without" ]]; tap_check $? "433 ab read: una corrida sin la marca de fin no se lee ni se borra"
+s=""
+for f in "$TMP"/specs/*11-without*; do s+=$(contenido "$f"); done
+[[ "$s" == *barrilete-ab-done* ]]; tap_check $? "433 ab spec: la spec pide dejar la marca de fin antes de worker_done"
+ab discard r-juez
+
+# nada se juzga si una corrida no se puede leer
+printf '{"verify": [{"name": "tests", "always": true, "run": "echo corrio >>%s/verify-corridas"}]}\n' "$TMP" >"$TMP/mapa-marca.json"
+rm -f "$TMP/verify-corridas"
+spec r-juez 11 12 13 --judge true
+for w in "$WT/ab-r-juez-11-with" "$WT/ab-r-juez-11-without"; do
+  if [ -d "$w" ]; then cp "$TMP/mapa-marca.json" "$w/docs/agents-map.json"; fi
+done
+trabaja "$WT/ab-r-juez-11-with" task_r3 bien
+trabaja "$WT/ab-r-juez-11-without" task_r4 bien
+if [ -d "$WT/ab-r-juez-11-without" ]; then printf 'sin commit\n' >>"$WT/ab-r-juez-11-without/bien"; fi
+ab64 read r-juez
+[[ "$out" == *uncommitted* && ! -e "$TMP/verify-corridas" ]]; tap_check $? "433 ab read: con una corrida que no se puede leer no juzga ninguna"
+ab discard r-juez
+
+# el entorno de quien lee no se le pega a la corrida
+vaciar
+spec r-juez 11 12 13 --judge true
+trabaja "$WT/ab-r-juez-11-with" task_r5 bien
+trabaja "$WT/ab-r-juez-11-without" task_r6 bien
+mkdir -p "$TMP/bk"
+printf '{"id": "1-implementer", "role": "implementer", "pr": 99}\n' >"$TMP/bk/task.json"
+tap_run out 0 env BARRILETE_MODEL=opus BK_TASK_DIR="$TMP/bk" python3 "$L" ab read r-juez
+[ "$(evs 'e["kind"]=="ab_run" and e["model"]=="sonnet" and e["harness"]=="claude-code" and e["pr"]==11')" = 2 ]
+tap_check $? "433 ab read: el modelo y la tarea de quien lee no van a las corridas"
+
+# el brazo sin la regla no recibe su mensaje por checks.json
+printf '{"checks": [{"id": "falso", "rule": "r-check", "fail_message": "arreglalo"}]}\n' >"$P/.barrilete/checks.json"
+git -C "$P" add -A .barrilete/checks.json && git -C "$P" commit -qm checks
+printf 'x\n' >"$P/hecho-14" && git -C "$P" add -A hecho-14 && git -C "$P" commit -qm "tarea 14"
+M=$(git -C "$P" rev-parse HEAD)
+printf '{"state": "MERGED", "mergeCommit": {"oid": "%s"}, "closingIssuesReferences": [{"number": 111}], "commits": [{"oid": "%s", "messageHeadline": "tarea 14"}]}\n' "$M" "$M" >"$TMP/gh/pr-14.json"
+spec r-check 14 12 13
+a=$(contenido "$WT/ab-r-check-14-without/.barrilete/checks.json")
+[[ "$a" == *'"checks"'* && "$a" != *r-check* ]]; tap_check $? "433 ab spec: checks.json de la corrida no trae el check de la regla"
+ab discard r-check
+
+# rebase and merge: la base es la anterior al primer commit del PR
+ANTES=$(git -C "$P" rev-parse HEAD)
+printf 'x\n' >"$P/parte-1" && git -C "$P" add -A parte-1 && git -C "$P" commit -qm "parte uno"
+C1=$(git -C "$P" rev-parse HEAD)
+printf 'x\n' >"$P/parte-2" && git -C "$P" add -A parte-2 && git -C "$P" commit -qm "parte dos"
+C2=$(git -C "$P" rev-parse HEAD)
+printf '{"state": "MERGED", "mergeCommit": {"oid": "%s"}, "closingIssuesReferences": [{"number": 111}], "commits": [{"oid": "%s", "messageHeadline": "parte uno"}, {"oid": "%s", "messageHeadline": "parte dos"}]}\n' "$C2" "$C1" "$C2" >"$TMP/gh/pr-15.json"
+spec r-juez 15 12 13 --judge true
+w="$WT/ab-r-juez-15-with"
+[[ -d "$w" && ! -e "$w/parte-1" && ! -e "$w/parte-2" ]]; tap_check $? "433 ab spec: con rebase and merge la base no tiene ningún commit del PR"
+p=""
+[ ! -d "$w" ] || p=$(git -C "$w" rev-parse HEAD^)
+[[ "$p" == "$ANTES" ]]; tap_check $? "433 ab spec: con rebase and merge el padre del setup es la punta anterior al PR"
+ab discard r-juez
+
+# un check que no puede verificar en la corrida no sirve de detector: se dice antes de lanzar workers
+printf '#!/usr/bin/env bash\nexit 4\n' >"$P/scripts/agents/checks/mudo"
+chmod +x "$P/scripts/agents/checks/mudo"
+mkdir -p "$P/.barrilete/rules"
+printf -- '---\nid: r-mudo\nstatus: accepted\napplies_to: implementer\nscope: "*"\ncheck: mudo\nfail_message: x\n---\nTexto.\n' >"$P/.barrilete/rules/r-mudo.md"
+ab64 spec r-mudo 11 12 13 --url "$R"
+[[ "$out" == *"could not verify"* && ! -e "$WT/ab-r-mudo-11-with" ]]; tap_check $? "433 ab spec: un check que no puede verificar, sin otro detector, se rechaza antes de crear corridas"
+
+# una tarea cuya base tiene un learning.py anterior a barrilete-task-id recibe el actual, para que sus eventos lleven el task_id
+cp "$P/scripts/agents/learning.py" "$TMP/learning-actual.py"
+printf '# learning viejo\n' >"$P/scripts/agents/learning.py"
+git -C "$P" add -A scripts/agents/learning.py && git -C "$P" commit -qm viejo
+printf 'x\n' >"$P/hecho-16" && git -C "$P" add -A hecho-16 && git -C "$P" commit -qm "tarea 16"
+M=$(git -C "$P" rev-parse HEAD)
+printf '{"state": "MERGED", "mergeCommit": {"oid": "%s"}, "closingIssuesReferences": [{"number": 111}], "commits": [{"oid": "%s", "messageHeadline": "tarea 16"}]}\n' "$M" "$M" >"$TMP/gh/pr-16.json"
+cp "$TMP/learning-actual.py" "$P/scripts/agents/learning.py"
+git -C "$P" add -A scripts/agents/learning.py && git -C "$P" commit -qm actual
+spec r-juez 16 12 13 --judge true
+[[ "$(contenido "$WT/ab-r-juez-16-with/scripts/agents/learning.py")" == *barrilete-task-id* ]]; tap_check $? "433 ab spec: una base con un learning.py viejo recibe el actual"
+ab discard r-juez
 
 tap_done
