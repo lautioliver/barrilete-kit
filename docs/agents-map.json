@@ -406,6 +406,7 @@
         "scripts/agents/install-role-bot.sh",
         "scripts/agents/test-install-role-bot.sh",
         "scripts/agents/sync-rules",
+        ".claude/skills/implement-issue/prepare.sh",
         ".claude/skills/rotate-room-chat/**"
       ],
       "run": "bash scripts/agents/test-install-role-bot.sh"
