@@ -451,7 +451,7 @@
       "name": "init",
       "when": [
         "scripts/agents/git-quiet.sh",
-        "scripts/init-template.sh",
+        "?scripts/init-template.sh",
         "?scripts/test-init.sh"
       ],
       "run": "bash scripts/test-init.sh"
