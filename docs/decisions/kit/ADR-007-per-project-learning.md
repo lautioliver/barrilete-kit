@@ -143,3 +143,14 @@ By lautioliver/barrilete-kit#438, in [ADR-012](ADR-012-agent-memory-and-learning
 - **Consequences, issues:** lautioliver/barrilete-workspace#12, #13 and #14 are now lautioliver/barrilete-kit#431, #432 and #433; lautioliver/barrilete-workspace#20 is #434. Their text names `bk learn` and has to be rewritten without `bk`, following ADR-012 D10 to D12.
 
 The accepted text above is not rewritten.
+
+## Amendment (proposed) 2026-12-23 (#433)
+
+By lautioliver/barrilete-kit#433, **proposed**: it takes effect when @lautioliver accepts it by merging its PR. Decided by the person on 2026-12-23 ([on the issue](https://github.com/lautioliver/barrilete-kit/issues/433#issuecomment-7999038210)).
+
+- **D3.** Two more kinds, `ab_run` (one per run of the A/B of a rule, outcome `pass` or `fail`) and `ab_test` (one per test that concludes, outcome `signal` or `no-signal`), and three fields that only `ab_run` carries: `arm` (`with` or `without`), `tokens_in` and `tokens_out`. Only metadata, as before.
+- **D5.** The `check_run` events of the runs of an A/B do not count in the per-cell report.
+- **D4.** The `finding` and `deviation` events of the runs of an A/B do not count towards a proposal: they are experiments. Decided by the person on 2026-12-23, relayed by the coordinator.
+- **Limit of the A/B:** on a machine where the person's `~/.claude/CLAUDE.md` still imports `~/.claude/barrilete-lessons.md`, the arm without the rule gets most of the rules anyway.
+
+Details in the learning event page (docs/agents).

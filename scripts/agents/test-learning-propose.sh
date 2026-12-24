@@ -168,4 +168,24 @@ cd "$V" || exit 2
 tap_run out 0 python3 "$V/scripts/agents/learning.py" propose
 [[ "$out" != *"silent stream"* ]]; tap_check $? "no commit in the last 3 days and no event: no alert"
 
+# the events of an A/B run (#433: their task_id is in an ab_run) are an experiment: they do not count towards a proposal
+A="$TMP/experimento"
+proyecto experimento 0
+cd "$A" || exit 2
+EVL="$A/.barrilete/learning/events.jsonl"
+python3 "$TMP/ev.py" "$EVL" 1:deviation:user-correction:task_ab1 1:deviation:user-correction:task_ab2 1:deviation:user-correction:task_ab3 \
+  1:finding:stale-docs:task_ab4 1:finding:stale-docs:task_ab5 1:finding:stale-docs:task_ab6 \
+  1:finding:wrong-command:1 1:finding:wrong-command:2 1:finding:wrong-command:3
+python3 - "$EVL" <<'PY2'
+import json, sys
+with open(sys.argv[1], "a") as f:
+    for n in range(1, 7):
+        f.write(json.dumps({"v": 1, "ts": "2026-01-01T00:00:00Z", "project": "p", "kind": "ab_run", "model": "sonnet", "harness": "claude-code",
+                            "rule_id": "r", "arm": "with", "outcome": "pass", "pr": 9, "task_id": "task_ab%d" % n}) + "\n")
+PY2
+OA="$TMP/salida-ab"
+tap_run out 0 python3 "$A/scripts/agents/learning.py" propose --out "$OA"
+[[ -f "$OA/wrong-command-observed.md" && ! -e "$OA/unhandled-input-observed.md" ]]; tap_check $? "deviations of A/B runs do not count towards a proposal"
+[[ -f "$OA/wrong-command-observed.md" && ! -e "$OA/stale-docs-observed.md" ]]; tap_check $? "findings of A/B runs do not count towards a proposal"
+
 tap_done
