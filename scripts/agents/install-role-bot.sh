@@ -12,7 +12,8 @@
 # What it writes, all inside the home, and nothing else (no guardrails hook, no other skill):
 #   skills/rotate-room-chat/  a copy of .claude/skills/rotate-room-chat of the kit: how the bot rotates its room chat (#426).
 #                          Orca links .claude/skills to skills/.
-#   SOUL.md                a section between <!-- <role>:begin --> and <!-- <role>:end --> (project, never merge or publish) and,
+#   SOUL.md                a section between <!-- <role>:begin --> and <!-- <role>:end --> (project, never merge or publish; for the
+#                          implementer, the first step of every worker spec, which fixes its branch as claude/<n>-…, #428) and,
 #                          inside it, the rules of the role (kit/ADR-012 D7, #441): the block that
 #                          `scripts/agents/sync-rules --role <role>` prints for the `rules.lock` of the kit checkout this script lives in
 #                          (the `*` rules, those of the role and the checkout's own). What was there is kept; the section is
@@ -48,7 +49,7 @@ while [ $# -gt 0 ]; do
     --rules-url) need $# "$1" "${2:-}"; rules_url=$2; shift 2 ;;
     --memory-url) need $# "$1" "${2:-}"; memory_url=$2; shift 2 ;;
     --dry-run) dry=yes; shift ;;
-    -h|--help) sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,37p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) usage "unknown argument $1" ;;
   esac
 done
@@ -133,6 +134,19 @@ def fail(code, msg):
     sys.exit(code)
 
 
+# The branch of a room worker (#428): Orca names the one of a worktree it creates, so the worker's spec has to fix it.
+branch_step = [
+    "Every worker spec I write to implement an issue `#<n>` gives this as its first step, before any code, in the worker's worktree:",
+    "",
+    "    .claude/skills/implement-issue/prepare.sh <n>",
+    "",
+    "with `--hotfix` for a hotfix and `--name <desc>` for a second PR of the issue. It leaves the worktree on the issue's branch,",
+    "`claude/<n>-<description>` (or the project's variant with the type), whatever name Orca gave it. The worker checks that",
+    "`git branch --show-current` is the branch it printed, after that step and again before opening the PR; if `prepare.sh` fails it asks",
+    "me and does not work on Orca's branch. A worker that continues an open PR does not run it: it switches to that PR's branch first",
+    "(`gh pr view <pr> --json headRefName -q .headRefName`) if its worktree is on another one, and asks me if it cannot.",
+]
+
 # SOUL.md: keep what was there, replace the section if it exists.
 section = "\n".join([
     BEGIN,
@@ -141,6 +155,7 @@ section = "\n".join([
     f"I am the {role} bot of the project **{project}** (kit/ADR-011): I work on the issues and PRs of its room, I rotate my room chat",
     "with the `rotate-room-chat` skill when it gets heavy, and I never merge, approve or publish on a PR without a person's yes.",
     "This section is written by `scripts/agents/install-role-bot.sh`: run it again instead of editing it.",
+    *(["", *branch_step] if role == "implementer" else []),
     *(["", rules_block] if rules_block else []),
     *(["", memory_block] if memory_block else []),
     END,

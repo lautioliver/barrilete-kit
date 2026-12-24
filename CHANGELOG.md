@@ -11,6 +11,10 @@ Cambios de la plantilla por versión. `scripts/update.py` muestra las secciones 
 - **Los instaladores copian el índice de la memoria compartida al `SOUL.md` de cada bot** (#443, ADR-012 D7 y D8; diseño e índice decididos por @lautioliver). `.barrilete/memory.lock` (`repo=`, `sha=`, `project=`) fija la versión del repo de memoria y la carpeta del proyecto; `scripts/agents/memory-index` lo clona en ese SHA y los tres instaladores escriben una línea por hecho (id, tipo y primera línea) y dejan la copia en `memory-repo/`, dentro de la casa del bot, con las credenciales git de la máquina. Sin lock, la sección va sin índice y avisa; con un lock o un hecho que no se puede leer, no se escribe nada. `init` no deja el lock del kit en el proyecto nuevo, y `--small` borra `memory-index`.
   - Para activarlo en un proyecto: agregar su `.barrilete/memory.lock` por un PR y volver a correr los instaladores.
 
+### Corregido
+
+- **La rama de un worker de sala es `claude/<n>-…`** (#428). Orca le pone nombre a la rama del workspace que crea, y los PRs de las salas salían de ramas como `usuario/claude-423-…`. `install-role-bot.sh --role implementer` escribe ahora en el `SOUL.md` que toda spec de worker para un issue empieza con `.claude/skills/implement-issue/prepare.sh <n>`; quien continúa un PR abierto trabaja en la rama de ese PR. La skill `implement-issue` dice lo mismo. Qué hacer en un proyecto: si tiene sala de grupo, actualizar y correr de nuevo `install-role-bot.sh --role implementer --home <casa del bot>` por cada bot implementer; si no, nada.
+
 ## [3.0.0] - 2026-12-23
 
 ### Agregado
