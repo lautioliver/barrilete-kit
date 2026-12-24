@@ -505,16 +505,16 @@ grep -qF '/casa/memory-repo/barrilete/<id>.md' <<<"$out"; tap_check $? "443 índ
 [ -f "$DEST/.git/config" ] && [[ $(cat "$DEST/.git/config") != *'url = '* ]]; tap_check $? "443 copia: no guarda la URL de origen (podría llevar credenciales)"
 
 # Todo lo que no se puede leer falla con 3 y no imprime un bloque.
-# falla <caso>: deja en $out la salida y en $TAP_RC el estado de correr memory-index sobre $PROY.
-falla() { rm -rf "$TMP/copia-$1"; tap_run out 3 "$MI" --root "$PROY" --dest "$TMP/copia-$1" --url "$MEM"; }
+# indice_de <caso>: deja en $out la salida y en $TAP_RC el estado de correr memory-index sobre $PROY.
+indice_de() { rm -rf "$TMP/copia-$1"; tap_run out 3 "$MI" --root "$PROY" --dest "$TMP/copia-$1" --url "$MEM"; }
 rm "$PROY/.barrilete/memory.lock"
-falla sin-lock
+indice_de sin-lock
 [ "$TAP_RC" = 3 ]; tap_check $? "443 sin memory.lock: termina con 3" "status $TAP_RC: $out"
 for caso in "repo=sin-barra|sha=$MEM1|project=barrilete" "repo=o/memoria|sha=abc123|project=barrilete" \
   "repo=o/memoria|sha=$MEM1" "repo=o/memoria|sha=$MEM1|project=../poncho" "repo=o/memoria|sha=$MEM1|project=barrilete|otra=x" \
   "repo=o/memoria|sha=0000000000000000000000000000000000000000|project=barrilete" "repo=o/memoria|sha=$MEM1|project=no-existe"; do
   tr '|' '\n' <<<"$caso" >"$PROY/.barrilete/memory.lock"
-  falla lock
+  indice_de lock
   [ "$TAP_RC" = 3 ]; tap_check $? "443 un memory.lock que no se puede leer: termina con 3" "$caso"
   [[ $out != *'memory:begin'* ]]; tap_check $? "443 un memory.lock que no se puede leer: no imprime bloque" "$caso"
 done
@@ -529,7 +529,7 @@ malo() {
   tap_run SHAM 0 git -C "$MEM" rev-parse HEAD
   tap_run out 0 git -C "$MEM" checkout -q main
   candado "$PROY" "$SHAM"
-  falla "$1"
+  indice_de "$1"
 }
 printf -- '---\nid: secreto\ntype: lesson\ndate: 2026-12-01\nsource: x\n---\nDato de fuera del repo.\n' >"$TMP/afuera.md"
 malo_enlace() { ln -s "$TMP/afuera.md" "$MEM/barrilete/secreto.md"; }
