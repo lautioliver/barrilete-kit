@@ -253,6 +253,13 @@ C52="$TMP/casa-memoria-dry"; nueva_casa "$C52"
 inst443 0 "$C52" --dry-run
 grep -qF "(o/memoria@$MEM1)" <<<"$out"; tap_check $? "443 rol: dry-run nombra la versión de la memoria" "$out"
 [ ! -e "$C52/memory-repo" ]; tap_check $? "443 rol: dry-run no copia el repo"
+# Trabajo local en memory-repo/: el instalador no lo borra.
+CL="$TMP/casa-local"; nueva_casa "$CL"
+inst443 0 "$CL"
+printf 'mío\n' >"$CL/memory-repo/barrilete/nota.md"
+inst443 65 "$CL"
+[ "$TAP_RC" = 65 ]; tap_check $? "443 rol: una copia con trabajo local no se reemplaza" "status $TAP_RC: $out"
+[ -f "$CL/memory-repo/barrilete/nota.md" ]; tap_check $? "443 rol: el archivo local sigue ahí"
 rm "$CON/.barrilete/memory.lock"
 inst443 0 "$C51"
 grep -qF 'memory.lock' <<<"$out"; tap_check $? "443 rol sin memory.lock: avisa" "$out"

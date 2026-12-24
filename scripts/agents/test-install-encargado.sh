@@ -581,6 +581,11 @@ if [ "$plantilla" = True ]; then
     [ "$(pwd -P)" = "$TMP/nuevo-$modo" ] && tap_run out 0 env AGENT_KIT_NO_RULES_SYNC=1 ./scripts/init-template.sh Demo main ${extra[@]+"${extra[@]}"} --no-flow-line
     popd >/dev/null || exit 1
     [ ! -e "$TMP/nuevo-$modo/.barrilete/memory.lock" ]; tap_check $? "443 el init no deja el memory.lock del kit" "$modo"
+    if [ "$modo" = completo ]; then
+      # Las rutas literales y sin `?` de la sección verify tienen que existir en el proyecto (check-docs falla si no).
+      tap_run faltan 0 python3 -c 'import json, os, sys; os.chdir(sys.argv[1]); m = json.load(open("docs/agents-map.json")); print(" ".join(p for v in m["verify"] for p in v.get("when", []) if p[0] != "?" and "*" not in p and not os.path.exists(p)))' "$TMP/nuevo-$modo"
+      [ -z "$faltan" ]; tap_check $? "443 el mapa de un proyecto nuevo no pide archivos que el init borra" "$faltan"
+    fi
     [ "$modo" != chico ] || [ ! -e "$TMP/nuevo-$modo/scripts/agents/memory-index" ]; tap_check $? "443 el init --small borra memory-index con los instaladores" "$modo"
   done
   grep -qxF 'repo=lautioliver/barrilete-memory' <<<"$lock"; tap_check $? "443 el kit fija el repo de memoria"
@@ -631,6 +636,30 @@ CASA53="$TMP/casa-memoria-ajena"; nueva_casa "$CASA53"; mkdir "$CASA53/memory-re
 inst443 65 "$CASA53"
 [ "$TAP_RC" = 65 ]; tap_check $? "443 encargado: una carpeta memory-repo que no es una copia no se pisa" "status $TAP_RC: $out"
 [ -f "$CASA53/memory-repo/nota" ]; tap_check $? "443 encargado: la carpeta ajena sigue ahí"
+# Trabajo local en memory-repo/: el instalador no lo borra (65) y no escribe nada.
+ajeno443() { # ajeno443 <casa> <cómo ensuciar la copia>
+  nueva_casa "$1"
+  inst443 0 "$1"
+  "$2" "$1/memory-repo"
+  inst443 65 "$1"
+}
+toca_editado() { printf 'mío\n' >>"$1/barrilete/uno.md"; }
+toca_nuevo() { printf 'mío\n' >"$1/barrilete/nota.md"; }
+toca_commit() { tap_run out 0 git -C "$1" commit -q --allow-empty -m mio; }
+toca_rama() { tap_run out 0 git -C "$1" branch mia; }
+for toque in editado nuevo commit rama; do
+  ajeno443 "$TMP/casa-local-$toque" "toca_$toque"
+  [ "$TAP_RC" = 65 ]; tap_check $? "443 encargado: una copia con trabajo local no se reemplaza" "$toque: status $TAP_RC: $out"
+done
+[ -f "$TMP/casa-local-nuevo/memory-repo/barrilete/nota.md" ]; tap_check $? "443 encargado: el archivo local sigue ahí"
+# Un corte durante el clon no deja la copia temporal.
+cp "$CON/scripts/agents/memory-index" "$TMP/memory-index-bueno"
+printf '#!/usr/bin/env python3\nimport os, signal, sys\nif "--dest" in sys.argv:\n    os.makedirs(sys.argv[sys.argv.index("--dest") + 1])\n    os.kill(os.getppid(), signal.SIGTERM)\n' >"$CON/scripts/agents/memory-index"
+CASA55="$TMP/casa-corte"; nueva_casa "$CASA55"; mkdir -p "$TMP/tmp-corte"
+tap_run out 143 env TMPDIR="$TMP/tmp-corte" "$INST" --home "$CASA55" --root "$CON" --project demo --rules-url "$TMP/reglas"
+tap_run n 0 find "$TMP/tmp-corte" -name 'bot-memory-*'
+[ -z "$n" ]; tap_check $? "443 encargado: un corte durante el clon no deja la copia temporal" "status $TAP_RC: $n"
+cp "$TMP/memory-index-bueno" "$CON/scripts/agents/memory-index"
 rm "$CON/scripts/agents/memory-index"
 inst443 66 "$CASA52"
 [ "$TAP_RC" = 66 ]; tap_check $? "443 encargado: memory.lock sin memory-index termina con 66" "status $TAP_RC: $out"
