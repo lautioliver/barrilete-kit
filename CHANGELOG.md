@@ -6,6 +6,11 @@ Cambios de la plantilla por versión. `scripts/update.py` muestra las secciones 
 
 ## [Sin publicar]
 
+### Agregado
+
+- **Los instaladores copian el índice de la memoria compartida al `SOUL.md` de cada bot** (#443, ADR-012 D7 y D8; diseño e índice decididos por @lautioliver). `.barrilete/memory.lock` (`repo=`, `sha=`, `project=`) fija la versión del repo de memoria y la carpeta del proyecto; `scripts/agents/memory-index` lo clona en ese SHA y los tres instaladores escriben una línea por hecho (id, tipo y primera línea) y dejan la copia en `memory-repo/`, dentro de la casa del bot, con las credenciales git de la máquina. Sin lock, la sección va sin índice y avisa; con un lock o un hecho que no se puede leer, no se escribe nada. `init` no deja el lock del kit en el proyecto nuevo, y `--small` borra `memory-index`.
+  - Para activarlo en un proyecto: agregar su `.barrilete/memory.lock` por un PR y volver a correr los instaladores.
+
 ## [3.0.0] - 2026-12-23
 
 ### Agregado

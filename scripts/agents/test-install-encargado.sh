@@ -577,9 +577,9 @@ if [ "$plantilla" = True ]; then
     rm -rf "$TMP/nuevo-$modo"; cp -R "$NUEVO" "$TMP/nuevo-$modo"
     extra=(); [ "$modo" = chico ] && extra=(--small)
     # init-template.sh trabaja sobre el repo del directorio actual: hay que entrar a la copia, o reescribe este checkout.
-    pushd "$TMP/nuevo-$modo" >/dev/null
+    pushd "$TMP/nuevo-$modo" >/dev/null || exit 1
     [ "$(pwd -P)" = "$TMP/nuevo-$modo" ] && tap_run out 0 env AGENT_KIT_NO_RULES_SYNC=1 ./scripts/init-template.sh Demo main ${extra[@]+"${extra[@]}"} --no-flow-line
-    popd >/dev/null
+    popd >/dev/null || exit 1
     [ ! -e "$TMP/nuevo-$modo/.barrilete/memory.lock" ]; tap_check $? "443 el init no deja el memory.lock del kit" "$modo"
     [ "$modo" != chico ] || [ ! -e "$TMP/nuevo-$modo/scripts/agents/memory-index" ]; tap_check $? "443 el init --small borra memory-index con los instaladores" "$modo"
   done

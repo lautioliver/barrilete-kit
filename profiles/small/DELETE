@@ -22,6 +22,8 @@ scripts/agents/test-classes.sh
 .claude/skills/encargado
 .claude/skills/coordinador
 .claude/skills/rotate-room-chat
+scripts/agents/memory-index
+scripts/agents/memory-fixture.sh
 scripts/agents/install-encargado.sh
 scripts/agents/test-install-encargado.sh
 scripts/agents/install-coordinador.sh

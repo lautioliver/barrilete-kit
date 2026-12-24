@@ -143,6 +143,8 @@ rm -f .claude/skills/implement-issue/test-red.sh
 V=$(cat VERSION 2>/dev/null || true)
 export V
 rm -f VERSION CHANGELOG.md
+# memory.lock pins the shared memory of the kit's own bots (a private repo): a project writes its own (kit/ADR-012 D8).
+rm -f .barrilete/memory.lock
 # The "init" check of the map runs that test: without it, it is a dead rule. Same for the kit-only entries.
 # --small: its map has only `red` (ADR-002 D2), there is nothing of the full map to adjust.
 if [ -z "$CHICO" ] && [ -f docs/agents-map.json ]; then

@@ -1,0 +1,5 @@
+# kit/ADR-012 D7, D8 (#443): la versión de la memoria compartida que reciben los bots de este proyecto, y su carpeta.
+# La leen los instaladores con `scripts/agents/memory-index`. Se mueve solo por un PR.
+repo=lautioliver/barrilete-memory
+sha=08312fbba73d066d63eb9660652edfba94ac49e9
+project=barrilete
