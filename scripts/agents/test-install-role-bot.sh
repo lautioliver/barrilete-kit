@@ -219,4 +219,43 @@ tap_run out 0 "$INST" --role implementer --home "$C9" --project poncho
 grep -qF "rules.lock" <<<"$out"; tap_check $? "sin rules.lock: avisa que no hay reglas que copiar" "$out"
 tap_run n 0 python3 "$TMP/cuenta.py" "rules:begin" "$C9/SOUL.md"
 [ "$n" = 0 ]; tap_check $? "sin rules.lock: SOUL.md no lleva bloque de reglas"
+
+# --- 443. El índice de la memoria compartida va a SOUL.md y la copia del repo a memory-repo/ (kit/ADR-012 D7, D8).
+# shellcheck source=/dev/null
+. "$RAIZ/scripts/agents/memory-fixture.sh"
+crear_memoria "$TMP/memoria"
+cp "$RAIZ/scripts/agents/memory-index" "$CON/scripts/agents/memory-index"
+candado "$CON" "$MEM1"
+inst443() { tap_run out "$1" "$INSTR" --role implementer --home "$2" --project poncho --rules-url "$TMP/reglas" --memory-url "$TMP/memoria" "${@:3}"; }
+C51="$TMP/casa-memoria"; nueva_casa "$C51"
+inst443 0 "$C51"
+[ "$TAP_RC" = 0 ]; tap_check $? "443 rol: instala con memory.lock y termina con 0" "status $TAP_RC: $out"
+grep -qxF -- '- `uno` (decision): Primera línea de uno.' "$C51/SOUL.md"; tap_check $? "443 rol: SOUL.md trae el índice"
+grep -qF "$C51/memory-repo/barrilete/<id>.md" "$C51/SOUL.md"; tap_check $? "443 rol: SOUL.md dice dónde está la copia"
+[ "$(head_de "$C51/memory-repo")" = "$MEM1" ]; tap_check $? "443 rol: deja la copia en el SHA del lock"
+cp "$C51/SOUL.md" "$TMP/soul-antes"
+inst443 0 "$C51"
+cmp -s "$C51/SOUL.md" "$TMP/soul-antes"; tap_check $? "443 rol: correrlo dos veces no cambia SOUL.md"
+# Un paso posterior que falla: vuelve la copia anterior.
+candado "$CON" "$MEM2"
+tap_run out 73 env PYTHONPATH="$TMP/falla-soul" "$INSTR" --role implementer --home "$C51" --project poncho --rules-url "$TMP/reglas" --memory-url "$TMP/memoria"
+[ "$TAP_RC" = 73 ]; tap_check $? "443 rol: falla un paso posterior, termina con 73" "status $TAP_RC: $out"
+[ "$(head_de "$C51/memory-repo")" = "$MEM1" ]; tap_check $? "443 rol: falla un paso posterior, vuelve la copia anterior"
+inst443 0 "$C51"
+grep -qF -- '- `tres` (convention): Primera línea de tres.' "$C51/SOUL.md"; tap_check $? "443 rol: mover el lock actualiza el índice"
+candado "$CON" 0000000000000000000000000000000000000000
+cp "$C51/SOUL.md" "$TMP/soul-antes"
+inst443 67 "$C51"
+[ "$TAP_RC" = 67 ]; tap_check $? "443 rol: un memory.lock que no se puede leer termina con 67" "status $TAP_RC: $out"
+cmp -s "$C51/SOUL.md" "$TMP/soul-antes"; tap_check $? "443 rol: un memory.lock que no se puede leer no cambia SOUL.md"
+candado "$CON" "$MEM1"
+C52="$TMP/casa-memoria-dry"; nueva_casa "$C52"
+inst443 0 "$C52" --dry-run
+grep -qF "(o/memoria@$MEM1)" <<<"$out"; tap_check $? "443 rol: dry-run nombra la versión de la memoria" "$out"
+[ ! -e "$C52/memory-repo" ]; tap_check $? "443 rol: dry-run no copia el repo"
+rm "$CON/.barrilete/memory.lock"
+inst443 0 "$C51"
+grep -qF 'memory.lock' <<<"$out"; tap_check $? "443 rol sin memory.lock: avisa" "$out"
+tap_run n 0 python3 "$TMP/cuenta.py" 'memory:begin' "$C51/SOUL.md"
+[ "$n" = 0 ]; tap_check $? "443 rol sin memory.lock: la sección va sin índice"
 tap_done

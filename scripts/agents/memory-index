@@ -1,0 +1,2 @@
+#!/usr/bin/env python3
+"""memory-index: the index of a project's shared facts at the SHA of .barrilete/memory.lock (stub)."""
