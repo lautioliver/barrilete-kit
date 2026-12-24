@@ -219,4 +219,77 @@ tap_run out 0 "$INST" --role implementer --home "$C9" --project poncho
 grep -qF "rules.lock" <<<"$out"; tap_check $? "sin rules.lock: avisa que no hay reglas que copiar" "$out"
 tap_run n 0 python3 "$TMP/cuenta.py" "rules:begin" "$C9/SOUL.md"
 [ "$n" = 0 ]; tap_check $? "sin rules.lock: SOUL.md no lleva bloque de reglas"
+# --- #428: the branch of a room worker. Orca names the branch of a worktree it creates (<user>/claude-36-…); the first step that the
+# implementer's section puts in every worker spec has to leave it on claude/<n>-…. The step is read from the installed SOUL.md and run
+# as it is written there, with the real prepare.sh, in a worktree like Orca's. Local bare remote and a fake gh: no network, no GitHub.
+cat >"$TMP/first_step.py" <<'PY'
+# first_step.py <SOUL.md> <n>: the prepare.sh command line (a code block line) of the implementer section, with <n> filled in; "" if none.
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+section = text.partition("<!-- implementer:begin -->")[2].partition("<!-- implementer:end -->")[0]
+found = re.findall(r"^ {4}(\S*prepare\.sh .*)$", section, re.M)
+print(found[0].replace("<n>", sys.argv[2]) if found else "")
+PY
+mkdir -p "$TMP/bin" "$TMP/issues"
+export GH_LOG="$TMP/gh.log" GH_ISSUES="$TMP/issues"
+cat >"$TMP/bin/gh" <<'SH'
+#!/usr/bin/env bash
+echo "$*" >>"$GH_LOG"
+case "$*" in
+  "repo view"*) echo o/r ;;
+  "api user"*) echo yo ;;
+  api\ repos/o/r/issues/*/dependencies/*) echo '[]' ;;
+  api\ repos/o/r/issues/*/parent*) echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
+  api\ repos/o/r/issues/*/comments*) ;;
+  api\ repos/o/r/issues/*) cat "$GH_ISSUES/${2##*/}.json" ;;
+  "issue edit"*|"pr list"*) ;;
+  *) echo "fake gh: $*" >&2; exit 1 ;;
+esac
+SH
+chmod +x "$TMP/bin/gh"
+printf '{"state":"open","title":"Do the thing","labels":[],"assignees":[],"html_url":"u","body":"b"}\n' >"$TMP/issues/36.json"
+printf '{"state":"open","title":"A new title","labels":[],"assignees":[],"html_url":"u","body":"b"}\n' >"$TMP/issues/37.json"
+unset BK_HUMAN AGENT_BRANCH_TYPE
+export BASE=main
+PATH_BEFORE=$PATH
+PATH="$TMP/bin:$PATH"
+ROOM="$TMP/room"
+tap_run out 0 git init -q --bare -b main "$TMP/room.git"
+tap_run out 0 git init -q -b main "$ROOM"
+mkdir -p "$ROOM/.claude/skills/implement-issue"
+cp "$RAIZ/.claude/skills/implement-issue/prepare.sh" "$ROOM/.claude/skills/implement-issue/prepare.sh"
+tap_run out 0 git -C "$ROOM" remote add origin "$TMP/room.git"
+tap_run out 0 git -C "$ROOM" add -A
+tap_run out 0 git -C "$ROOM" commit -qm base
+tap_run out 0 git -C "$ROOM" push -q origin main main:refs/heads/claude/37-old-title
+CASA="$TMP/casa-implementer"
+WT36="$TMP/orca/trumpetfish"; WT37="$TMP/orca/koi"
+tap_run out 0 git -C "$ROOM" worktree add -q -b someone/claude-36-implement-issue "$WT36" main
+tap_run out 0 git -C "$ROOM" worktree add -q -b someone/claude-37-implement-issue "$WT37" main
+
+first_step() { # first_step <n>: leaves in STEP the command of the section; without one, a no-op (the branch stays as Orca named it)
+  tap_run cmd 0 python3 "$TMP/first_step.py" "$CASA/SOUL.md" "$1"
+  STEP=(true); [ -z "$cmd" ] || read -r -a STEP <<<"$cmd"
+}
+first_step 36
+[ "$cmd" = ".claude/skills/implement-issue/prepare.sh 36" ]; tap_check $? "room branch: the implementer section gives the first step of a worker spec" "step: $cmd"
+cd "$WT36" || exit 1
+tap_run out 0 "${STEP[@]}"
+tap_run branch 0 git -C "$WT36" branch --show-current
+[[ "$branch" =~ ^claude/36-[a-z0-9-]+$ ]]; tap_check $? "room branch: a worktree that Orca named ends on claude/<n>-<description>" "branch: $branch; $out"
+first_step 37
+cd "$WT37" || exit 1
+tap_run out 0 "${STEP[@]}"
+tap_run branch 0 git -C "$WT37" branch --show-current
+[ "$branch" = claude/37-old-title ]; tap_check $? "room branch: an issue that already has its branch on origin resumes that one" "branch: $branch; $out"
+cd "$RAIZ" || exit 1
+PATH=$PATH_BEFORE
+unset BASE
+grep -qF "git branch --show-current" "$CASA/SOUL.md"; tap_check $? "room branch: the section has the worker check the branch before the PR"
+grep -qF "the branch it printed" "$CASA/SOUL.md"; tap_check $? "room branch: the worker compares with the branch prepare.sh printed (claude/<type>/<n>-… is valid too)"
+grep -qF "switches to that PR's branch first" "$CASA/SOUL.md"; tap_check $? "room branch: a worker that continues an open PR works on the branch of that PR"
+grep -qF -- "--hotfix" "$CASA/SOUL.md"; tap_check $? "room branch: the section says how the step starts a hotfix"
+grep -qF -- "--name <desc>" "$CASA/SOUL.md"; tap_check $? "room branch: the section says how the step starts a second PR"
+tap_run n 0 python3 "$TMP/cuenta.py" "prepare.sh" "$TMP/casa-reviewer/SOUL.md"
+[ "$n" = 0 ]; tap_check $? "room branch: the reviewer section does not carry the step" "lines: $n"
 tap_done
