@@ -46,6 +46,12 @@ Usage:
                                          # cell says "small sample" and gives no verdict. Table on stdout; --html also
                                          # writes a page; --by role adds the role of the implementer to the cell. Writes no event.
                                          # See scripts/agents/learning_report.py
+  learning.py propose [--out <dir>]      # the draft rule of each class that repeats (3 distinct units in 14 days, a unit being a PR or, with no PR, a task_id; kit/ADR-012
+                                         # D10): printed on stdout, or written as <dir>/<class>-observed.md with --out. It writes
+                                         # nothing into the checkout and no event, and skips a rule already in .barrilete/rules
+                                         # (it is reported as already there). The alert when the project has commits in the last
+                                         # 3 days and no event in that span. The PR is the weekly automation's job (ADR-012 D10).
+                                         # See scripts/agents/learning_propose.py
   learning.py rules-ref [role]           # prints the rules_ref of that role (1 without rules.lock)
 Exit status: 0 ok; 1 nothing to print (rules-ref without lock) or a git failure in push; 3 an invalid event or
 learning.json; 64 invalid usage.
@@ -581,6 +587,54 @@ def informe(args):
     return 0
 
 
+
+# --- propose: the rules a class that repeats proposes, and the silent-stream alert (kit/ADR-012 D10, learning_propose.py) ---
+
+def propuesta(args):
+    import learning_propose as lp
+    import learning_report as lr
+    out = None
+    if len(args) == 2 and args[0] == "--out":
+        out = args[1]
+    elif args:
+        raise UsoError("usage: learning.py propose [--out <dir>]")
+    store()   # an invalid learning.json is 3, like in emit
+    principal = raiz_principal()
+    eventos = lr.leer_eventos(eventos_del_store(), problemas)
+    mapeo = lr._mapeo_desvios(os.path.join(principal, "docs", "agents", "classes.yml"))
+    ahora = lp.ahora_utc()
+    r = _git("log", f"--since={lp.inicio_silencio(ahora)}", "--format=%H", cwd=principal)
+    commits = len(r.stdout.split()) if r.returncode == 0 else 0   # a repo without commits has none
+    try:
+        validas = clases()
+    except (OSError, ValueError) as e:
+        raise UsoError(f"cannot read docs/agents/classes.yml: {e.__class__.__name__}")
+    existentes = os.path.join(principal, ".barrilete", "rules")
+    if out:
+        os.makedirs(out, exist_ok=True)
+    repiten = lp.propuestas(eventos, mapeo, ahora, validas)
+    for rid, texto in repiten:
+        if os.path.exists(os.path.join(existentes, rid + ".md")):
+            print(f"already there: {os.path.relpath(os.path.join(existentes, rid + '.md'), principal)}")
+        elif out:
+            dest = os.path.join(out, rid + ".md")
+            try:
+                with open(dest, "x", encoding="utf-8") as fh:
+                    fh.write(texto)
+                print(f"proposed: {dest}")
+            except FileExistsError:
+                print(f"already there: {dest}")
+        else:
+            print(f"--- {rid}.md (proposed)")
+            print(texto, end="")
+    if not repiten:
+        print(f"no class repeats ({lp.UMBRAL} times in {lp.VENTANA_DIAS} days)")
+    alerta = lp.silencio(eventos, commits, ahora)
+    if alerta:
+        print(alerta)
+    return 0
+
+
 # --- CLI ---
 
 def _valor(campo, texto):
@@ -640,6 +694,8 @@ def main(argv):
             return 0
         if cmd == "report":
             return informe(args)
+        if cmd == "propose":
+            return propuesta(args)
         if cmd == "rules-ref" and len(args) <= 1:
             ref = rules_ref(args[0] if args else None)
             if not ref:
