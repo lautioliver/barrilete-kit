@@ -328,7 +328,7 @@
         "scripts/agents/check-docs.py",
         "scripts/agents/agents_map.py",
         "scripts/agents/test-i18n.sh",
-        "scripts/init-template.sh",
+        "?scripts/init-template.sh",
         ".claude/agents/**",
         ".claude/skills/*/SKILL.md",
         ".github/workflows/docs.yml",
@@ -419,7 +419,7 @@
       "when": [
         "scripts/agents/memory-index",
         "scripts/agents/memory-fixture.sh",
-        ".barrilete/memory.lock",
+        "?.barrilete/memory.lock",
         "scripts/init-template.sh",
         "scripts/agents/install-encargado.sh",
         "scripts/agents/test-install-encargado.sh",

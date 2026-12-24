@@ -2,6 +2,7 @@
 """memory-index: the index of a project's shared facts at a pinned version (kit/ADR-012 D4, D7, D8, #443).
 
 Usage: scripts/agents/memory-index --root DIR --dest DIR [--shown-path PATH] [--url GIT_URL]
+       scripts/agents/memory-index --check DIR
 
 Reads <root>/.barrilete/memory.lock (`repo=<owner>/<name>`, `sha=<40 hex>`, `project=<folder>`), clones the memory repo into
 --dest (which must not exist) at that exact SHA and prints, between `<!-- memory:begin ... -->` and `<!-- memory:end -->`, one
@@ -11,11 +12,14 @@ SOUL.md.
 
 The default URL is https://github.com/<repo>.git, cloned with the machine's own git credentials: there is no token in the lock
 or in this script, git never prompts, and the clone keeps no `origin` (a URL given with --url could carry credentials).
+The clone records its own content in .git/barrilete-manifest; --check DIR exits 0 if DIR is still that clone, with no file or ref
+changed, added or removed, and 3 if not: the installers only replace a copy that has no local work.
 A fact that is not a regular file with a valid `id`, `type` and text fails everything: what it prints goes into a bot's context.
 
 Exit status: 0 ok; 3 a problem (bad lock or fact, git failure); 64 invalid usage.
 (1 and 2 are left for a crash, a Python traceback, so that a test can tell it from an expected failure.)
 """
+import hashlib
 import os
 import re
 import subprocess
@@ -26,7 +30,9 @@ SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 SHA = re.compile(r"[0-9a-f]{40}")
 TYPES = ("decision", "convention", "lesson")
-USAGE = "Usage: scripts/agents/memory-index --root DIR --dest DIR [--shown-path PATH] [--url GIT_URL]"
+USAGE = ("Usage: scripts/agents/memory-index --root DIR --dest DIR [--shown-path PATH] [--url GIT_URL]\n"
+         "       scripts/agents/memory-index --check DIR")
+MANIFEST = os.path.join(".git", "barrilete-manifest")
 
 
 class Problem(Exception):
@@ -89,6 +95,39 @@ def fetch(url, sha, dest):
         fail("could not remove `origin` from the clone")
 
 
+def fingerprint(dest):
+    """sha256 of every file of the clone and of its HEAD and refs, so local edits and commits show up. Runs no git."""
+    paths = []
+    for base, dirs, files in os.walk(dest):
+        rel = os.path.relpath(base, dest)
+        if rel == ".git":
+            dirs[:] = [d for d in dirs if d == "refs"]
+            files = [n for n in files if n in ("HEAD", "packed-refs")]
+        links = [d for d in dirs if os.path.islink(os.path.join(base, d))]
+        paths += [os.path.join(base, n) for n in files + links if n != ".DS_Store"]
+    total = hashlib.sha256()
+    for path in sorted(paths):
+        if os.path.islink(path):
+            data = os.fsencode(os.readlink(path))
+        else:
+            with open(path, "rb") as fh:
+                data = fh.read()
+        total.update(os.fsencode(os.path.relpath(path, dest)) + b"\0" + hashlib.sha256(data).digest())
+    return total.hexdigest()
+
+
+def check(dest):
+    manifest = os.path.join(dest, MANIFEST)
+    if os.path.islink(dest) or os.path.islink(manifest) or not os.path.isfile(manifest):
+        fail(f"{dest} is not a clone made by memory-index")
+    try:
+        same = read_text(manifest, manifest).strip() == fingerprint(dest)
+    except OSError as e:
+        fail(f"{dest} cannot be read ({type(e).__name__})")
+    if not same:
+        fail(f"{dest} has local changes or commits")
+
+
 def parse_fact(path, name):
     """(id, type, first line of the fact) of a <id>.md file."""
     if os.path.islink(path) or not os.path.isfile(path):
@@ -138,6 +177,13 @@ def block(lock, found, shown):
 def main(argv):
     opts = {"--root": None, "--dest": None, "--shown-path": None, "--url": None}
     args = list(argv[1:])
+    if args[:1] == ["--check"] and len(args) == 2 and args[1]:
+        try:
+            check(os.path.abspath(args[1]))
+            return 0
+        except Problem as e:
+            print(f"memory-index: {e}", file=sys.stderr)
+            return 3
     while args:
         a = args.pop(0)
         if a not in opts or not args or not args[0]:
@@ -151,7 +197,10 @@ def main(argv):
         lock = read_lock(os.path.abspath(opts["--root"]))
         dest = os.path.abspath(opts["--dest"])
         fetch(opts["--url"] or f"https://github.com/{lock['repo']}.git", lock["sha"], dest)
-        sys.stdout.write(block(lock, facts(dest, lock["project"]), opts["--shown-path"] or dest))
+        out = block(lock, facts(dest, lock["project"]), opts["--shown-path"] or dest)
+        with open(os.path.join(dest, MANIFEST), "w", encoding="utf-8") as fh:
+            fh.write(fingerprint(dest) + "\n")
+        sys.stdout.write(out)
         return 0
     except Problem as e:
         print(f"memory-index: {e}", file=sys.stderr)

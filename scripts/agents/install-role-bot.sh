@@ -28,11 +28,12 @@
 #
 # Shared memory (kit/ADR-012 D7, D8, #443): with a .barrilete/memory.lock in the kit checkout, `scripts/agents/memory-index` clones the memory repo
 # at that SHA, with this machine's git credentials, and the section also gets the index of the project's facts (id, type and first
-# line). The clone is left in the home's memory-repo/, where the bot reads a whole fact; each run replaces it (do not write in it).
+# line). The clone is left in the home's memory-repo/, where the bot reads a whole fact; each run replaces it, unless it has local
+# changes or commits (then it stops).
 # Run it again after each PR that moves the lock (it needs the network or a --memory-url, also on --dry-run). Without memory.lock
 # the section has no index (and a warning), and a memory-repo/ left by an earlier run is not touched.
 # Exits: 66 memory.lock with no scripts/agents/memory-index, 67 memory-index could not give the index (nothing is written), 65 a
-# memory-repo/ in the home that is not a clone (move it by hand).
+# memory-repo/ in the home with local work, or that memory-index did not clone (move it by hand).
 set -uo pipefail
 
 usage() { echo "install-role-bot.sh: $1" >&2; sed -n '4p' "$0" | sed 's/^# //' >&2; exit 64; }
@@ -47,7 +48,7 @@ while [ $# -gt 0 ]; do
     --rules-url) need $# "$1" "${2:-}"; rules_url=$2; shift 2 ;;
     --memory-url) need $# "$1" "${2:-}"; memory_url=$2; shift 2 ;;
     --dry-run) dry=yes; shift ;;
-    -h|--help) sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) usage "unknown argument $1" ;;
   esac
 done
@@ -94,7 +95,14 @@ if [ -e "$kit/.barrilete/memory.lock" ] || [ -L "$kit/.barrilete/memory.lock" ];
   if [ ! -f "$kit/scripts/agents/memory-index" ]; then
     echo "install-role-bot.sh: $kit has .barrilete/memory.lock and no scripts/agents/memory-index: the shared memory cannot be read." >&2; exit 66
   fi
+  # A memory-repo/ with local work, or that memory-index did not clone, is never replaced.
+  if [ -e "$home_abs/memory-repo" ] || [ -L "$home_abs/memory-repo" ]; then
+    python3 "$kit/scripts/agents/memory-index" --check "$home_abs/memory-repo" || {
+      echo "install-role-bot.sh: $home_abs/memory-repo is not replaced: move it by hand (keep what you need) and run this again. Nothing was written." >&2; exit 65; }
+  fi
   MEMORY_TMP=$(mktemp -d "${TMPDIR:-/tmp}/bot-memory-XXXXXX") || { echo "install-role-bot.sh: could not create a temporary folder: nothing was written." >&2; exit 73; }
+  # exec (below) drops these traps: from there on the Python step removes the folder.
+  trap 'rm -rf "$MEMORY_TMP"' EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
   memory_args=(--root "$kit" --dest "$MEMORY_TMP/memory-repo" --shown-path "$home_abs/memory-repo")
   [ -z "$memory_url" ] || memory_args+=(--url "$memory_url")
   MEMORY_BLOCK=$(python3 "$kit/scripts/agents/memory-index" "${memory_args[@]}") || {
@@ -158,9 +166,6 @@ if update:
     soul_text = old[:b] + section + old[e + len(END):]
 else:
     soul_text = old.rstrip("\n") + ("\n\n" if old.strip() else "") + section + "\n"
-
-if memory_block and os.path.lexists(memory_dst) and (os.path.islink(memory_dst) or not os.path.isdir(os.path.join(memory_dst, ".git"))):
-    fail(65, f"{memory_dst} is not a clone of the memory repo; move it by hand, nothing was written")
 
 if dry:
     print(f"Would copy {rotate_src} to {rotate_dst}")
