@@ -328,7 +328,7 @@
         "scripts/agents/check-docs.py",
         "scripts/agents/agents_map.py",
         "scripts/agents/test-i18n.sh",
-        "?scripts/init-template.sh",
+        "scripts/init-template.sh",
         ".claude/agents/**",
         ".claude/skills/*/SKILL.md",
         ".github/workflows/docs.yml",
@@ -420,7 +420,7 @@
         "scripts/agents/memory-index",
         "scripts/agents/memory-fixture.sh",
         "?.barrilete/memory.lock",
-        "scripts/init-template.sh",
+        "?scripts/init-template.sh",
         "scripts/agents/install-encargado.sh",
         "scripts/agents/test-install-encargado.sh",
         ".claude/skills/rotate-room-chat/**"
@@ -451,7 +451,7 @@
       "name": "init",
       "when": [
         "scripts/agents/git-quiet.sh",
-        "?scripts/init-template.sh",
+        "scripts/init-template.sh",
         "?scripts/test-init.sh"
       ],
       "run": "bash scripts/test-init.sh"
