@@ -673,4 +673,9 @@ tap_run n 0 python3 "$TMP/cuenta.py" 'memory:begin' "$CASA51/SOUL.md"
 grep -qF '> "$(git rev-parse --absolute-git-dir)/barrilete-task-id"' "$RAIZ/.claude/skills/encargado/SKILL.md"
 tap_check $? "455 skill encargado: el spec escribe barrilete-task-id"
 
+# 443. --help prints the whole header: every comment line from line 2 up to the first line of code, and nothing else.
+header=$(awk 'NR==1{next} !/^#/{exit} {sub(/^# ?/, ""); print}' "$INST")
+tap_run out 0 "$INST" --help
+[ "$out" = "$header" ]; tap_check $? "443 encargado: --help prints the whole header" "last line: ${out##*$'\n'}"
+
 tap_done

@@ -338,4 +338,9 @@ grep -qF -- "--hotfix" "$CASA/SOUL.md"; tap_check $? "room branch: the section s
 grep -qF -- "--name <desc>" "$CASA/SOUL.md"; tap_check $? "room branch: the section says how the step starts a second PR"
 tap_run n 0 python3 "$TMP/cuenta.py" "prepare.sh" "$TMP/casa-reviewer/SOUL.md"
 [ "$n" = 0 ]; tap_check $? "room branch: the reviewer section does not carry the step" "lines: $n"
+# 443. --help prints the whole header: every comment line from line 2 up to the first line of code, and nothing else.
+header=$(awk 'NR==1{next} !/^#/{exit} {sub(/^# ?/, ""); print}' "$INST")
+tap_run out 0 "$INST" --help
+[ "$out" = "$header" ]; tap_check $? "443 rol: --help prints the whole header" "last line: ${out##*$'\n'}"
+
 tap_done

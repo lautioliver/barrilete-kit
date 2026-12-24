@@ -536,6 +536,11 @@ grep -qF 'memory.lock' <<<"$out"; tap_check $? "443 coordinador sin memory.lock:
 tap_run n 0 python3 "$TMP/cuenta.py" 'memory:begin' "$CASA51/SOUL.md"
 [ "$n" = 0 ]; tap_check $? "443 coordinador sin memory.lock: la sección va sin índice"
 
+# 443. --help prints the whole header: every comment line from line 2 up to the first line of code, and nothing else.
+header=$(awk 'NR==1{next} !/^#/{exit} {sub(/^# ?/, ""); print}' "$INST")
+tap_run out 0 "$INST" --help
+[ "$out" = "$header" ]; tap_check $? "443 coordinador: --help prints the whole header" "last line: ${out##*$'\n'}"
+
 tap_done
 
 tap_done
