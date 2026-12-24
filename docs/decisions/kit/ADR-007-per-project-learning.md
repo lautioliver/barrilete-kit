@@ -150,6 +150,7 @@ By lautioliver/barrilete-kit#433, **proposed**: it takes effect when @lautiolive
 
 - **D3.** Two more kinds, `ab_run` (one per run of the A/B of a rule, outcome `pass` or `fail`) and `ab_test` (one per test that concludes, outcome `signal` or `no-signal`), and three fields that only `ab_run` carries: `arm` (`with` or `without`), `tokens_in` and `tokens_out`. Only metadata, as before.
 - **D5.** The `check_run` events of the runs of an A/B do not count in the per-cell report.
+- **D4.** The `finding` and `deviation` events of the runs of an A/B do not count towards a proposal: they are experiments. Decided by the person on 2026-12-23, relayed by the coordinator.
 - **Limit of the A/B:** on a machine where the person's `~/.claude/CLAUDE.md` still imports `~/.claude/barrilete-lessons.md`, the arm without the rule gets most of the rules anyway.
 
 Details in the learning event page (docs/agents).
