@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Installs the coordinador in the home of an Orca bot and keeps its list of encargados (kit/ADR-010 D3, D6, #417).
 #
-# Usage: install-coordinador.sh --home <bot home> [--project <name>] [--repo <owner/name> --checkout <main checkout> --encargado <bot name>]... [--rules-url <git url>] [--dry-run]
+# Usage: install-coordinador.sh --home <bot home> [--project <name>] [--repo <owner/name> --checkout <main checkout> --encargado <bot name>]... [--rules-url <git url>] [--memory-url <git url>] [--dry-run]
 #   --home       the bot's home, ~/.orca/bots/<name>/ (it has a bot.json)
 #   --project    the project or organization the coordinador covers (needed the first time; later runs keep it)
 #   --repo       a repo of the project, as owner/name; each one takes its own --checkout and --encargado
 #   --checkout   the main checkout of that repo (not a worktree): the coordinador reads it, never changes it
 #   --encargado  the name of the Orca bot that is the encargado of that repo (what `orca bot list` prints)
 #   --rules-url  where `sync-rules` clones barrilete-rules from (default: https://github.com/<repo of rules.lock>.git); for tests and offline use
+#   --memory-url  where `memory-index` clones the memory repo from (default: https://github.com/<repo of memory.lock>.git)
 #   --dry-run    says what it would write and writes nothing
 # The kit it installs from is the checkout this script lives in (it has to be a main checkout, not a worktree).
 # Run it again for each repo you add: a repo that is already in the list is replaced, not repeated.
@@ -28,6 +29,7 @@
 #                          lives in (the `*` rules, those of the role and the checkout's own). What was there is kept; the section is
 #                          replaced, not repeated, so running it again after a PR that moves the lock updates the block. Without
 #                          .barrilete/rules.lock in the kit the section is written with no rules block (and a warning).
+#   memory-repo/           only with a memory.lock: the clone of the memory repo (see Shared memory below).
 # It never touches AGENTS.md, CLAUDE.md or bot.json: Orca rewrites them.
 #
 # Everything is validated and prepared in temporary files first and then put in place, settings.json first: if
@@ -41,11 +43,20 @@
 # scripts/agents/sync-rules, 67 sync-rules could not give the rules (bad lock, no network, a bad rule): nothing is written (it fails
 # closed), 73 something in the home could not be written (what was there is put back).
 # (With a rules.lock, sync-rules clones barrilete-rules, also on --dry-run: it needs the network or a --rules-url.)
+#
+# Shared memory (kit/ADR-012 D7, D8, #443): with a .barrilete/memory.lock in the kit checkout, `scripts/agents/memory-index` clones the memory repo
+# at that SHA, with this machine's git credentials, and the section also gets the index of the project's facts (id, type and first
+# line). The clone is left in the home's memory-repo/, where the bot reads a whole fact; each run replaces it, unless it has local
+# changes or commits (then it stops).
+# Run it again after each PR that moves the lock (it needs the network or a --memory-url, also on --dry-run). Without memory.lock
+# the section has no index (and a warning), and a memory-repo/ left by an earlier run is not touched.
+# Exits: 66 memory.lock with no scripts/agents/memory-index, 67 memory-index could not give the index (nothing is written), 65 a
+# memory-repo/ in the home with local work, or that memory-index did not clone (move it by hand).
 set -uo pipefail
 
 usage() { echo "install-coordinador.sh: $1" >&2; sed -n '4p' "$0" | sed 's/^# //' >&2; exit 64; }
 
-home="" project="" dry=no rules_url=""
+home="" project="" dry=no rules_url="" memory_url=""
 repos=()   # one line per repo: repo<TAB>checkout<TAB>encargado (a tab or a newline cannot be in a value)
 cur_repo="" cur_checkout="" cur_enc=""
 flush() {
@@ -66,8 +77,9 @@ while [ $# -gt 0 ]; do
     --checkout) need $# "$1" "${2:-}"; [ -z "$cur_checkout" ] || usage "--checkout twice for the same --repo"; cur_checkout=$2; shift 2 ;;
     --encargado) need $# "$1" "${2:-}"; [ -z "$cur_enc" ] || usage "--encargado twice for the same --repo"; cur_enc=$2; shift 2 ;;
     --rules-url) need $# "$1" "${2:-}"; rules_url=$2; shift 2 ;;
+    --memory-url) need $# "$1" "${2:-}"; memory_url=$2; shift 2 ;;
     --dry-run) dry=yes; shift ;;
-    -h|--help) sed -n '2,43p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,54p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) usage "unknown argument $1" ;;
   esac
 done
@@ -128,12 +140,42 @@ else
   echo "install-coordinador.sh: warning: $kit has no .barrilete/rules.lock: the section is written with no rules block." >&2
 fi
 
+# The index of the project's shared memory (kit/ADR-012 D7, D8): memory-index clones the memory repo at the SHA of
+# memory.lock into a temporary folder and prints the index; that clone is what ends up in the home's memory-repo/.
+# Without memory.lock there is no index. With it, any failure stops before anything is written.
+export MEMORY_BLOCK="" MEMORY_TMP=""
+if [ -e "$kit/.barrilete/memory.lock" ] || [ -L "$kit/.barrilete/memory.lock" ]; then
+  if [ ! -f "$kit/scripts/agents/memory-index" ]; then
+    echo "install-coordinador.sh: $kit has .barrilete/memory.lock and no scripts/agents/memory-index: the shared memory cannot be read." >&2; exit 66
+  fi
+  # A memory-repo/ with local work, or that memory-index did not clone, is never replaced.
+  if [ -e "$home_abs/memory-repo" ] || [ -L "$home_abs/memory-repo" ]; then
+    python3 "$kit/scripts/agents/memory-index" --check "$home_abs/memory-repo" || {
+      echo "install-coordinador.sh: $home_abs/memory-repo is not replaced: move it by hand (keep what you need) and run this again. Nothing was written." >&2; exit 65; }
+  fi
+  MEMORY_TMP=$(mktemp -d "${TMPDIR:-/tmp}/bot-memory-XXXXXX") || { echo "install-coordinador.sh: could not create a temporary folder: nothing was written." >&2; exit 73; }
+  # exec (below) drops these traps: from there on the Python step removes the folder.
+  trap 'rm -rf "$MEMORY_TMP"' EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
+  memory_args=(--root "$kit" --dest "$MEMORY_TMP/memory-repo" --shown-path "$home_abs/memory-repo")
+  [ -z "$memory_url" ] || memory_args+=(--url "$memory_url")
+  MEMORY_BLOCK=$(python3 "$kit/scripts/agents/memory-index" "${memory_args[@]}") || {
+    rm -rf "$MEMORY_TMP"
+    echo "install-coordinador.sh: memory-index could not give the index of the shared memory (see above): nothing was written." >&2; exit 67; }
+else
+  echo "install-coordinador.sh: warning: $kit has no .barrilete/memory.lock: the section is written with no memory index." >&2
+fi
+
 exec python3 - "$home_abs" "$kit" "$project" "$dry" ${entries[@]+"${entries[@]}"} <<'PY'
-import json, os, shutil, sys, tempfile
+import atexit, json, os, shutil, sys, tempfile
 
 home, kit, project, dry = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "yes"
 new_repos = [tuple(a.split("\t")) for a in sys.argv[5:]]
 rules_block = os.environ.get("RULES_BLOCK", "").rstrip("\n")   # the role's rules (kit/ADR-012 D7), or "" with no rules.lock
+memory_block = os.environ.get("MEMORY_BLOCK", "").rstrip("\n")   # the index of the shared memory, or "" with no memory.lock
+memory_tmp = os.environ.get("MEMORY_TMP", "")   # where memory-index cloned the memory repo
+memory_dst = os.path.join(home, "memory-repo")
+if memory_tmp:
+    atexit.register(shutil.rmtree, memory_tmp, ignore_errors=True)
 MARK = "(kit/ADR-010 D6)"
 BEGIN, END = "<!-- coordinador:begin -->", "<!-- coordinador:end -->"
 settings = os.path.join(home, ".claude", "settings.json")
@@ -235,6 +277,7 @@ section = "\n".join([
     "repo's encargado with a handoff, and I never launch workers, touch worktrees, merge, approve or publish on a PR. The",
     "decisions are the person's. This section is written by `scripts/agents/install-coordinador.sh`: run it again instead of editing it.",
     *(["", rules_block] if rules_block else []),
+    *(["", memory_block] if memory_block else []),
     END,
 ])
 old = ""
@@ -267,6 +310,8 @@ if dry:
     print(f"Would {'update' if update else 'add'} the coordinador section of {soul}" + (", with the rules block" if rules_block else ""))
     if rules_block:
         print(f"Would write the rules block ({rules_block.splitlines()[0].split()[2]}) inside it")
+    if memory_block:
+        print(f"Would clone the memory repo to {memory_dst} and write its index ({memory_block.splitlines()[0].split()[2]}) in the section")
     print("Dry run: nothing was written.")
     sys.exit(0)
 
@@ -327,6 +372,10 @@ try:
     rotate_tmp = tempfile.mkdtemp(prefix=".coordinador-", dir=os.path.dirname(rotate_dst))
     made.append(rotate_tmp)
     shutil.copytree(rotate_src, os.path.join(rotate_tmp, "rotate-room-chat"), symlinks=True)
+    if memory_block:
+        memory_new = tempfile.mkdtemp(prefix=".coordinador-", dir=home)
+        made.append(memory_new)
+        shutil.copytree(os.path.join(memory_tmp, "memory-repo"), os.path.join(memory_new, "memory-repo"), symlinks=True)
     soul_tmp = temp_file(soul, soul_text)
     # Then put in place, in that order; each step leaves how to undo it.
     put(settings, settings_tmp)
@@ -343,6 +392,13 @@ try:
         undo.append(lambda: os.rename(old_rotate, rotate_dst))
     os.rename(os.path.join(rotate_tmp, "rotate-room-chat"), rotate_dst)
     undo.append(lambda: shutil.rmtree(rotate_dst))
+    if memory_block:
+        if os.path.lexists(memory_dst):
+            old_memory = os.path.join(memory_new, "old")
+            os.rename(memory_dst, old_memory)
+            undo.append(lambda: os.rename(old_memory, memory_dst))
+        os.rename(os.path.join(memory_new, "memory-repo"), memory_dst)
+        undo.append(lambda: shutil.rmtree(memory_dst))
     put(soul, soul_tmp)
 except OSError as e:
     rollback()
@@ -356,4 +412,6 @@ print(f"  {listfile}: {len(lst['repos'])} repo(s)")
 print(f"  {skill_dst}")
 print(f"  {rotate_dst}")
 print(f"  {soul}: coordinador section" + (", with the rules block" if rules_block else ""))
+if memory_block:
+    print(f"  {memory_dst}: the shared memory, at the SHA of memory.lock")
 PY

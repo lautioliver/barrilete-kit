@@ -138,3 +138,12 @@ By lautioliver/barrilete-kit#442, **proposed**: it takes effect when @lautiolive
 - **D4.** The format check's code, its tests and its CI live in that repo, as `validate.py` lives in `barrilete-rules`, not in the kit.
 
 This settles the name that Status and D8 above leave undecided, and closes the part of the Consequences follow-up "D8 and D9" about the private memory repo and its format check (lautioliver/barrilete-memory#1). Moving the bots' shared facts there, in PRs per batch, stays open. The text above is kept as history.
+
+## Amendment (proposed) 2026-12-23 (#443)
+
+By lautioliver/barrilete-kit#443, **proposed**: it takes effect when @lautioliver accepts it by merging its PR. Decided by the person on 2026-12-23 ([on #443](https://github.com/lautioliver/barrilete-kit/issues/443#issuecomment-8015035021)).
+
+- **D7, D8. The lock and the checkout.** `.barrilete/memory.lock` holds `repo=<owner>/<name>`, `sha=<40 hex>` and `project=<folder of the memory repo>`; `init` does not carry it to a new project. The installers run `scripts/agents/memory-index`, which clones the repo at that SHA into the bot's home, `memory-repo/`, with the machine's git credentials and no token. Without the lock the section has no index and the installer warns; with a lock or a fact that cannot be read, nothing is written. A `memory-repo/` with local changes or commits is not replaced.
+- **D4. The index.** One line per fact of the project's folder: its id, its type and the first line of the fact. The bot reads the whole fact in `memory-repo/`.
+
+This settles the "Which file and how the checkout is obtained" that Consequences leaves to a follow-up issue. The text above is kept as history.

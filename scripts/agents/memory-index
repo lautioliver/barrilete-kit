@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""memory-index: the index of a project's shared facts at a pinned version (kit/ADR-012 D4, D7, D8, #443).
+
+Usage: scripts/agents/memory-index --root DIR --dest DIR [--shown-path PATH] [--url GIT_URL]
+       scripts/agents/memory-index --check DIR
+
+Reads <root>/.barrilete/memory.lock (`repo=<owner>/<name>`, `sha=<40 hex>`, `project=<folder>`), clones the memory repo into
+--dest (which must not exist) at that exact SHA and prints, between `<!-- memory:begin ... -->` and `<!-- memory:end -->`, one
+line per fact of <project>/: its id, its type and the first line of the fact. The block tells the bot to read the whole fact in
+--shown-path (default: --dest), where the caller keeps the clone. The installers of the Orca bots copy the block into their
+SOUL.md.
+
+The default URL is https://github.com/<repo>.git, cloned with the machine's own git credentials: there is no token in the lock
+or in this script, git never prompts, and the clone keeps no `origin` (a URL given with --url could carry credentials).
+The clone records its own content in .git/barrilete-manifest; --check DIR exits 0 if DIR is still that clone, with no file or ref
+changed, added or removed, and 3 if not: the installers only replace a copy that has no local work.
+A fact that is not a regular file with a valid `id`, `type` and text fails everything: what it prints goes into a bot's context.
+
+Exit status: 0 ok; 3 a problem (bad lock or fact, git failure); 64 invalid usage.
+(1 and 2 are left for a crash, a Python traceback, so that a test can tell it from an expected failure.)
+"""
+import hashlib
+import os
+import re
+import subprocess
+import sys
+import unicodedata
+
+SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+SHA = re.compile(r"[0-9a-f]{40}")
+TYPES = ("decision", "convention", "lesson")
+USAGE = ("Usage: scripts/agents/memory-index --root DIR --dest DIR [--shown-path PATH] [--url GIT_URL]\n"
+         "       scripts/agents/memory-index --check DIR")
+MANIFEST = os.path.join(".git", "barrilete-manifest")
+
+
+class Problem(Exception):
+    pass
+
+
+def fail(msg):
+    raise Problem(msg)
+
+
+def read_text(path, what):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return fh.read()
+    except (OSError, UnicodeDecodeError) as e:
+        fail(f"{what}: it cannot be read ({type(e).__name__})")
+
+
+def read_lock(root):
+    path = os.path.join(root, ".barrilete", "memory.lock")
+    if not os.path.isfile(path):
+        fail(f"{path}: there is no memory.lock file (it holds `repo=`, `sha=` and `project=`)")
+    lock = {}
+    for raw in read_text(path, path).split("\n"):
+        raw = raw.strip()
+        if not raw or raw.startswith("#"):
+            continue
+        key, sep, value = raw.partition("=")
+        key = key.strip()
+        if not sep or key not in ("repo", "sha", "project") or key in lock:
+            fail("memory.lock: each line is one of `repo=`, `sha=` or `project=`, once")
+        lock[key] = value.strip()
+    if not REPO.fullmatch(lock.get("repo", "")):
+        fail("memory.lock: repo is not <owner>/<name>")
+    if not SHA.fullmatch(lock.get("sha", "")):
+        fail("memory.lock: sha is not a full SHA (40 hexadecimal characters)")
+    if not SLUG.fullmatch(lock.get("project", "")):
+        fail("memory.lock: project is not a folder name (lowercase, numbers and hyphens)")
+    return lock
+
+
+def no_credentials(text):
+    return re.sub(r"//[^/\s'\"]*@", "//", text)
+
+
+def git(args):
+    return subprocess.run(["git", *args], capture_output=True, text=True, errors="replace",
+                          env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
+
+
+def fetch(url, sha, dest):
+    r = git(["clone", "--quiet", "--no-checkout", "--", url, dest])
+    if r.returncode != 0:
+        detail = (r.stderr.strip().split("\n") or [""])[-1]
+        fail(no_credentials(f"could not clone {url}: {detail}"))
+    r = git(["-c", "advice.detachedHead=false", "-C", dest, "checkout", "--quiet", "--detach", sha])
+    if r.returncode != 0:
+        fail(f"the memory repo has no commit {sha} (memory.lock): update the lock")
+    if git(["-C", dest, "remote", "remove", "origin"]).returncode != 0:
+        fail("could not remove `origin` from the clone")
+
+
+def fingerprint(dest):
+    """sha256 of every file of the clone and of its HEAD and refs, so local edits and commits show up. Runs no git."""
+    paths = []
+    for base, dirs, files in os.walk(dest):
+        rel = os.path.relpath(base, dest)
+        if rel == ".git":
+            dirs[:] = [d for d in dirs if d == "refs"]
+            files = [n for n in files if n in ("HEAD", "packed-refs")]
+        links = [d for d in dirs if os.path.islink(os.path.join(base, d))]
+        paths += [os.path.join(base, n) for n in files + links if n != ".DS_Store"]
+    total = hashlib.sha256()
+    for path in sorted(paths):
+        if os.path.islink(path):
+            data = os.fsencode(os.readlink(path))
+        else:
+            with open(path, "rb") as fh:
+                data = fh.read()
+        total.update(os.fsencode(os.path.relpath(path, dest)) + b"\0" + hashlib.sha256(data).digest())
+    return total.hexdigest()
+
+
+def check(dest):
+    manifest = os.path.join(dest, MANIFEST)
+    if os.path.islink(dest) or os.path.islink(manifest) or not os.path.isfile(manifest):
+        fail(f"{dest} is not a clone made by memory-index")
+    try:
+        same = read_text(manifest, manifest).strip() == fingerprint(dest)
+    except OSError as e:
+        fail(f"{dest} cannot be read ({type(e).__name__})")
+    if not same:
+        fail(f"{dest} has local changes or commits")
+
+
+def parse_fact(path, name):
+    """(id, type, first line of the fact) of a <id>.md file."""
+    if os.path.islink(path) or not os.path.isfile(path):
+        fail(f"{name}: not a regular file")
+    lines = read_text(path, name).split("\n")
+    lines = [line.rstrip("\r") for line in lines]
+    if lines[0] != "---" or "---" not in lines[1:]:
+        fail(f"{name}: no frontmatter between --- lines")
+    end = lines.index("---", 1)
+    fields = {}
+    for line in lines[1:end]:
+        key, sep, value = line.partition(":")
+        if sep:
+            fields[key.strip()] = value.strip()
+    stem = os.path.basename(path)[:-len(".md")]
+    if not SLUG.fullmatch(stem) or fields.get("id") != stem:
+        fail(f"{name}: id has to be a slug, the same as the file name")
+    if fields.get("type") not in TYPES:
+        fail(f"{name}: type has to be one of: {', '.join(TYPES)}")
+    text = next((line.strip() for line in lines[end + 1:] if line.strip()), "")
+    if not text:
+        fail(f"{name}: there is no fact below the frontmatter")
+    # The line goes into a bot's SOUL.md: it cannot close the section it is in, nor hide characters.
+    if "<!--" in text or any(unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in text):
+        fail(f"{name}: the fact has an HTML comment or a control character")
+    return stem, fields["type"], text
+
+
+def facts(dest, project):
+    folder = os.path.join(dest, project)
+    if os.path.islink(folder) or not os.path.isdir(folder):
+        fail(f"the memory repo has no folder {project}/ at the SHA of memory.lock")
+    return [parse_fact(os.path.join(folder, n), f"{project}/{n!r}") for n in sorted(os.listdir(folder)) if n.endswith(".md")]
+
+
+def block(lock, found, shown):
+    where = os.path.join(shown, lock["project"], "<id>.md")
+    out = [f"<!-- memory:begin {lock['repo']}@{lock['sha']} (generated by scripts/agents/memory-index; do not edit: change the fact in "
+           "that repo) -->",
+           "## Shared memory", "",
+           f"Facts shared by the bots of this project. This is only the index: read the whole fact in `{where}`.", ""]
+    out += [f"- `{fid}` ({kind}): {text}" for fid, kind, text in found] or ["No facts yet."]
+    out.append("<!-- memory:end -->")
+    return "\n".join(out) + "\n"
+
+
+def main(argv):
+    opts = {"--root": None, "--dest": None, "--shown-path": None, "--url": None}
+    args = list(argv[1:])
+    if args[:1] == ["--check"] and len(args) == 2 and args[1]:
+        try:
+            check(os.path.abspath(args[1]))
+            return 0
+        except Problem as e:
+            print(f"memory-index: {e}", file=sys.stderr)
+            return 3
+    while args:
+        a = args.pop(0)
+        if a not in opts or not args or not args[0]:
+            print(USAGE, file=sys.stderr)
+            return 64
+        opts[a] = args.pop(0)
+    if not opts["--root"] or not opts["--dest"] or os.path.lexists(opts["--dest"]):
+        print(f"memory-index: --root and --dest are needed, and --dest must not exist\n{USAGE}", file=sys.stderr)
+        return 64
+    try:
+        lock = read_lock(os.path.abspath(opts["--root"]))
+        dest = os.path.abspath(opts["--dest"])
+        fetch(opts["--url"] or f"https://github.com/{lock['repo']}.git", lock["sha"], dest)
+        out = block(lock, facts(dest, lock["project"]), opts["--shown-path"] or dest)
+        with open(os.path.join(dest, MANIFEST), "w", encoding="utf-8") as fh:
+            fh.write(fingerprint(dest) + "\n")
+        sys.stdout.write(out)
+        return 0
+    except Problem as e:
+        print(f"memory-index: {e}", file=sys.stderr)
+        return 3
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

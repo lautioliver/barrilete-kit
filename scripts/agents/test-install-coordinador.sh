@@ -493,6 +493,54 @@ grep -qF "rules.lock" <<<"$out"; tap_check $? "441 sin rules.lock: avisa que no 
 tap_run n 0 python3 "$TMP/cuenta.py" 'rules:begin' "$CASA43/SOUL.md"
 [ "$n" = 0 ]; tap_check $? "441 sin rules.lock: SOUL.md no lleva bloque de reglas"
 
+# 443. El índice de la memoria compartida va a SOUL.md y la copia del repo a memory-repo/ (kit/ADR-012 D7, D8).
+# shellcheck source=/dev/null
+. "$RAIZ/scripts/agents/memory-fixture.sh"
+crear_memoria "$TMP/memoria"
+cp "$RAIZ/scripts/agents/memory-index" "$CON/scripts/agents/memory-index"
+printf 'repo=o/reglas\nsha=%s\n' "$SHA1" >"$CON/.barrilete/rules.lock"
+candado "$CON" "$MEM1"
+CASA51="$TMP/casa-memoria"; nueva_casa "$CASA51"
+inst443() { tap_run out "$1" "$INST41" --home "$2" --project poncho --rules-url "$TMP/reglas" --memory-url "$TMP/memoria" "${@:3}"; }
+inst443 0 "$CASA51"
+[ "$TAP_RC" = 0 ]; tap_check $? "443 coordinador: instala con memory.lock y termina con 0" "status $TAP_RC: $out"
+grep -qxF -- '- `uno` (decision): Primera línea de uno.' "$CASA51/SOUL.md"; tap_check $? "443 coordinador: SOUL.md trae el índice"
+grep -qF "$CASA51/memory-repo/barrilete/<id>.md" "$CASA51/SOUL.md"; tap_check $? "443 coordinador: SOUL.md dice dónde está la copia"
+[ "$(head_de "$CASA51/memory-repo")" = "$MEM1" ]; tap_check $? "443 coordinador: deja la copia en el SHA del lock"
+cp "$CASA51/SOUL.md" "$TMP/soul-antes"
+inst443 0 "$CASA51"
+cmp -s "$CASA51/SOUL.md" "$TMP/soul-antes"; tap_check $? "443 coordinador: correrlo dos veces no cambia SOUL.md"
+candado "$CON" "$MEM2"
+inst443 0 "$CASA51"
+grep -qF -- '- `tres` (convention): Primera línea de tres.' "$CASA51/SOUL.md"; tap_check $? "443 coordinador: mover el lock actualiza el índice"
+candado "$CON" 0000000000000000000000000000000000000000
+cp "$CASA51/SOUL.md" "$TMP/soul-antes"
+inst443 67 "$CASA51"
+[ "$TAP_RC" = 67 ]; tap_check $? "443 coordinador: un memory.lock que no se puede leer termina con 67" "status $TAP_RC: $out"
+cmp -s "$CASA51/SOUL.md" "$TMP/soul-antes"; tap_check $? "443 coordinador: un memory.lock que no se puede leer no cambia SOUL.md"
+candado "$CON" "$MEM1"
+CASA52="$TMP/casa-memoria-dry"; nueva_casa "$CASA52"
+inst443 0 "$CASA52" --dry-run
+grep -qF "(o/memoria@$MEM1)" <<<"$out"; tap_check $? "443 coordinador: dry-run nombra la versión de la memoria" "$out"
+[ ! -e "$CASA52/memory-repo" ]; tap_check $? "443 coordinador: dry-run no copia el repo"
+# Trabajo local en memory-repo/: el instalador no lo borra.
+CL="$TMP/casa-local"; nueva_casa "$CL"
+inst443 0 "$CL"
+printf 'mío\n' >"$CL/memory-repo/barrilete/nota.md"
+inst443 65 "$CL"
+[ "$TAP_RC" = 65 ]; tap_check $? "443 coordinador: una copia con trabajo local no se reemplaza" "status $TAP_RC: $out"
+[ -f "$CL/memory-repo/barrilete/nota.md" ]; tap_check $? "443 coordinador: el archivo local sigue ahí"
+rm "$CON/.barrilete/memory.lock"
+inst443 0 "$CASA51"
+grep -qF 'memory.lock' <<<"$out"; tap_check $? "443 coordinador sin memory.lock: avisa" "$out"
+tap_run n 0 python3 "$TMP/cuenta.py" 'memory:begin' "$CASA51/SOUL.md"
+[ "$n" = 0 ]; tap_check $? "443 coordinador sin memory.lock: la sección va sin índice"
+
+# 443. --help prints the whole header: every comment line from line 2 up to the first line of code, and nothing else.
+header=$(awk 'NR==1{next} !/^#/{exit} {sub(/^# ?/, ""); print}' "$INST")
+tap_run out 0 "$INST" --help
+[ "$out" = "$header" ]; tap_check $? "443 coordinador: --help prints the whole header" "last line: ${out##*$'\n'}"
+
 tap_done
 
 tap_done

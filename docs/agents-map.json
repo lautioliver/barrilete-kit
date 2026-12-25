@@ -392,6 +392,8 @@
     {
       "name": "install-coordinador",
       "when": [
+        "scripts/agents/memory-index",
+        "scripts/agents/memory-fixture.sh",
         "scripts/agents/install-coordinador.sh",
         "scripts/agents/test-install-coordinador.sh",
         ".claude/skills/coordinador/**",
@@ -403,6 +405,8 @@
     {
       "name": "install-role-bot",
       "when": [
+        "scripts/agents/memory-index",
+        "scripts/agents/memory-fixture.sh",
         "scripts/agents/install-role-bot.sh",
         "scripts/agents/test-install-role-bot.sh",
         "scripts/agents/sync-rules",
@@ -414,6 +418,10 @@
     {
       "name": "install-encargado",
       "when": [
+        "scripts/agents/memory-index",
+        "scripts/agents/memory-fixture.sh",
+        "?.barrilete/memory.lock",
+        "?scripts/init-template.sh",
         "scripts/agents/install-encargado.sh",
         "scripts/agents/test-install-encargado.sh",
         ".claude/skills/rotate-room-chat/**"

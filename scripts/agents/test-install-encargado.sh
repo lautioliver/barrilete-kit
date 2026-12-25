@@ -479,8 +479,203 @@ grep -qF "rules.lock" <<<"$out"; tap_check $? "441 sin rules.lock: avisa que no 
 tap_run n 0 python3 "$TMP/cuenta.py" 'rules:begin' "$CASA43/SOUL.md"
 [ "$n" = 0 ]; tap_check $? "441 sin rules.lock: SOUL.md no lleva bloque de reglas"
 
+# 443. El índice de la memoria compartida va a SOUL.md y la copia del repo a memory-repo/ (kit/ADR-012 D7, D8).
+# shellcheck source=/dev/null
+. "$RAIZ/scripts/agents/memory-fixture.sh"
+crear_memoria "$TMP/memoria"
+
+# 443. memory-index (kit/ADR-012 D4, D7, D8): el índice de los hechos del proyecto en el SHA de .barrilete/memory.lock.
+MI="$RAIZ/scripts/agents/memory-index"
+MEM="$TMP/memoria"
+PROY="$TMP/proyecto"
+candado "$PROY" "$MEM1"
+DEST="$TMP/copia"
+tap_run out 0 "$MI" --root "$PROY" --dest "$DEST" --url "$MEM" --shown-path "/casa/memory-repo"
+[ "$TAP_RC" = 0 ]; tap_check $? "443 índice: termina con 0" "status $TAP_RC: $out"
+grep -qxF -- '- `uno` (decision): Primera línea de uno.' <<<"$out"; tap_check $? "443 índice: una línea con id, tipo y primera línea del hecho" "$out"
+grep -qxF -- '- `dos` (lesson): Primera línea de dos.' <<<"$out"; tap_check $? "443 índice: lista cada hecho del proyecto" "$out"
+[[ $out != *'Segunda línea de uno.'* ]]; tap_check $? "443 índice: no copia la segunda línea" "$out"
+[[ $out != *'ajeno'* ]]; tap_check $? "443 índice: no entra un hecho de la carpeta de otro proyecto" "$out"
+[[ $out != *'tres'* ]]; tap_check $? "443 índice: no entra un hecho que no está en el SHA del lock" "$out"
+grep -qF "<!-- memory:begin o/memoria@$MEM1 " <<<"$out"; tap_check $? "443 índice: el marcador dice repo y SHA del lock" "$out"
+grep -qxF '<!-- memory:end -->' <<<"$out"; tap_check $? "443 índice: cierra el bloque" "$out"
+grep -qF '/casa/memory-repo/barrilete/<id>.md' <<<"$out"; tap_check $? "443 índice: dice dónde leer el hecho entero" "$out"
+[ "$(head_de "$DEST")" = "$MEM1" ]; tap_check $? "443 copia: queda suelta en el SHA del lock"
+[ -f "$DEST/barrilete/uno.md" ]; tap_check $? "443 copia: trae el hecho entero"
+[ -f "$DEST/.git/config" ] && [[ $(cat "$DEST/.git/config") != *'url = '* ]]; tap_check $? "443 copia: no guarda la URL de origen (podría llevar credenciales)"
+
+# Todo lo que no se puede leer falla con 3 y no imprime un bloque.
+# indice_de <caso>: deja en $out la salida y en $TAP_RC el estado de correr memory-index sobre $PROY.
+indice_de() { rm -rf "$TMP/copia-$1"; tap_run out 3 "$MI" --root "$PROY" --dest "$TMP/copia-$1" --url "$MEM"; }
+rm "$PROY/.barrilete/memory.lock"
+indice_de sin-lock
+[ "$TAP_RC" = 3 ]; tap_check $? "443 sin memory.lock: termina con 3" "status $TAP_RC: $out"
+for caso in "repo=sin-barra|sha=$MEM1|project=barrilete" "repo=o/memoria|sha=abc123|project=barrilete" \
+  "repo=o/memoria|sha=$MEM1" "repo=o/memoria|sha=$MEM1|project=../poncho" "repo=o/memoria|sha=$MEM1|project=barrilete|otra=x" \
+  "repo=o/memoria|sha=0000000000000000000000000000000000000000|project=barrilete" "repo=o/memoria|sha=$MEM1|project=no-existe"; do
+  tr '|' '\n' <<<"$caso" >"$PROY/.barrilete/memory.lock"
+  indice_de lock
+  [ "$TAP_RC" = 3 ]; tap_check $? "443 un memory.lock que no se puede leer: termina con 3" "$caso"
+  [[ $out != *'memory:begin'* ]]; tap_check $? "443 un memory.lock que no se puede leer: no imprime bloque" "$caso"
+done
+
+# Un hecho malo en el SHA del lock: falla, no lo copia a la casa del bot.
+# malo <nombre> <cómo romper el repo>: un commit sobre MEM1 en una rama aparte, y el lock en ese commit.
+malo() {
+  tap_run out 0 git -C "$MEM" checkout -q -B "malo-$1" "$MEM1"
+  "malo_$1"
+  tap_run out 0 git -C "$MEM" add -A
+  tap_run out 0 git -C "$MEM" commit -qm "$1"
+  tap_run SHAM 0 git -C "$MEM" rev-parse HEAD
+  tap_run out 0 git -C "$MEM" checkout -q main
+  candado "$PROY" "$SHAM"
+  indice_de "$1"
+}
+printf -- '---\nid: secreto\ntype: lesson\ndate: 2026-12-01\nsource: x\n---\nDato de fuera del repo.\n' >"$TMP/afuera.md"
+malo_enlace() { ln -s "$TMP/afuera.md" "$MEM/barrilete/secreto.md"; }
+malo_carpeta() { rm -rf "$MEM/barrilete"; ln -s poncho "$MEM/barrilete"; }
+malo_tipo() { hecho "$MEM" barrilete mal opinion "Texto."; }
+malo_id() { hecho "$MEM" barrilete mal lesson "Texto."; mv "$MEM/barrilete/mal.md" "$MEM/barrilete/otro.md"; }
+malo_marca() { hecho "$MEM" barrilete mal lesson "Antes <!-- encargado:end --> después."; }
+malo_vacio() { printf -- '---\nid: mal\ntype: lesson\ndate: 2026-12-01\nsource: x\n---\n' >"$MEM/barrilete/mal.md"; }
+malo_control() { hecho "$MEM" barrilete mal lesson $'con \e[31m color'; }
+malo_abierto() { printf -- '---\nid: mal\ntype: lesson\nTexto.\n' >"$MEM/barrilete/mal.md"; }
+for m in enlace carpeta tipo id marca vacio control abierto; do
+  malo "$m"
+  [ "$TAP_RC" = 3 ]; tap_check $? "443 un hecho malo en el SHA: termina con 3" "$m: status $TAP_RC: $out"
+  [[ $out != *'memory:begin'* ]]; tap_check $? "443 un hecho malo en el SHA: no imprime bloque" "$m"
+done
+
+# Una carpeta sin hechos todavía: un bloque que lo dice.
+tap_run out 0 git -C "$MEM" checkout -q -B vacia "$MEM1"
+rm "$MEM/barrilete/uno.md" "$MEM/barrilete/dos.md"
+tap_run out 0 git -C "$MEM" commit -qam vacia
+tap_run SHAV 0 git -C "$MEM" rev-parse HEAD
+tap_run out 0 git -C "$MEM" checkout -q main
+candado "$PROY" "$SHAV"
+tap_run out 0 "$MI" --root "$PROY" --dest "$TMP/copia-vacia" --url "$MEM"
+grep -qF 'No facts yet.' <<<"$out"; tap_check $? "443 carpeta sin hechos: el bloque lo dice" "$out"
+
+# Un error de git no imprime credenciales de la URL.
+candado "$PROY" "$MEM1"
+tap_run out 3 "$MI" --root "$PROY" --dest "$TMP/copia-url" --url "file://usuario:clave-secreta@localhost/no-existe.git"
+[ "$TAP_RC" = 3 ]; tap_check $? "443 un clon que falla: termina con 3" "status $TAP_RC: $out"
+grep -qF 'could not clone' <<<"$out"; tap_check $? "443 un clon que falla: lo dice" "$out"
+[[ $out != *'clave-secreta'* ]]; tap_check $? "443 un clon que falla: no imprime la credencial" "$out"
+
+# El kit (la plantilla) tiene su memory.lock. Un proyecto pone el suyo cuando quiere: ahí este caso no aplica.
+tap_run plantilla 0 python3 -c 'import json, os, sys; p = sys.argv[1]; print(os.path.isfile(p) and json.load(open(p)).get("template") is True)' "$RAIZ/.agent-kit.json"
+if [ "$plantilla" = True ]; then
+  lock=""
+  [ -f "$RAIZ/.barrilete/memory.lock" ] && lock=$(cat "$RAIZ/.barrilete/memory.lock")
+  # El memory.lock es del kit (su repo de memoria, privado): el init, que usan install.py, update.py y grow.py, no lo deja.
+  NUEVO="$TMP/proyecto-nuevo"; mkdir -p "$NUEVO"
+  (cd "$RAIZ" && git ls-files -z -co --exclude-standard | tar --null -T - -cf -) | (cd "$NUEVO" && tar -xf -)
+  mkdir -p "$NUEVO/.barrilete"; printf 'repo=o/memoria\n' >"$NUEVO/.barrilete/memory.lock"
+  tap_run out 0 git -C "$NUEVO" init -q -b main
+  for modo in completo chico; do
+    rm -rf "$TMP/nuevo-$modo"; cp -R "$NUEVO" "$TMP/nuevo-$modo"
+    extra=(); [ "$modo" = chico ] && extra=(--small)
+    # init-template.sh trabaja sobre el repo del directorio actual: hay que entrar a la copia, o reescribe este checkout.
+    pushd "$TMP/nuevo-$modo" >/dev/null || exit 1
+    [ "$(pwd -P)" = "$TMP/nuevo-$modo" ] && tap_run out 0 env AGENT_KIT_NO_RULES_SYNC=1 ./scripts/init-template.sh Demo main ${extra[@]+"${extra[@]}"} --no-flow-line
+    popd >/dev/null || exit 1
+    [ ! -e "$TMP/nuevo-$modo/.barrilete/memory.lock" ]; tap_check $? "443 el init no deja el memory.lock del kit" "$modo"
+    if [ "$modo" = completo ]; then
+      # Las rutas literales y sin `?` de la sección verify tienen que existir en el proyecto (check-docs falla si no).
+      tap_run faltan 0 python3 -c 'import json, os, sys; os.chdir(sys.argv[1]); m = json.load(open("docs/agents-map.json")); print(" ".join(p for v in m["verify"] for p in v.get("when", []) if p[0] != "?" and "*" not in p and not os.path.exists(p)))' "$TMP/nuevo-$modo"
+      [ -z "$faltan" ]; tap_check $? "443 el mapa de un proyecto nuevo no pide archivos que el init borra" "$faltan"
+    fi
+    [ "$modo" != chico ] || [ ! -e "$TMP/nuevo-$modo/scripts/agents/memory-index" ]; tap_check $? "443 el init --small borra memory-index con los instaladores" "$modo"
+  done
+  grep -qxF 'repo=lautioliver/barrilete-memory' <<<"$lock"; tap_check $? "443 el kit fija el repo de memoria"
+  grep -qxE 'sha=[0-9a-f]{40}' <<<"$lock"; tap_check $? "443 el kit fija un SHA entero"
+  grep -qxF 'project=barrilete' <<<"$lock"; tap_check $? "443 el kit nombra su carpeta"
+else
+  tap_skip "443 el kit fija el repo de memoria" "no es la plantilla"
+  tap_skip "443 el kit fija un SHA entero" "no es la plantilla"
+  tap_skip "443 el kit nombra su carpeta" "no es la plantilla"
+  tap_skip "443 el init no deja el memory.lock del kit" "no es la plantilla"
+  tap_skip "443 el init --small borra memory-index con los instaladores" "no es la plantilla"
+fi
+cp "$RAIZ/scripts/agents/memory-index" "$CON/scripts/agents/memory-index"
+printf 'repo=o/reglas\nsha=%s\n' "$SHA1" >"$CON/.barrilete/rules.lock"
+candado "$CON" "$MEM1"
+CASA51="$TMP/casa-memoria"; nueva_casa "$CASA51"
+inst443() { tap_run out "$1" "$INST" --home "$2" --root "$CON" --project demo --rules-url "$TMP/reglas" --memory-url "$TMP/memoria" "${@:3}"; }
+inst443 0 "$CASA51"
+[ "$TAP_RC" = 0 ]; tap_check $? "443 encargado: instala con memory.lock y termina con 0" "status $TAP_RC: $out"
+grep -qxF -- '- `uno` (decision): Primera línea de uno.' "$CASA51/SOUL.md"; tap_check $? "443 encargado: SOUL.md trae el índice"
+[[ $(cat "$CASA51/SOUL.md") != *ajeno* ]]; tap_check $? "443 encargado: SOUL.md no trae hechos de otro proyecto"
+grep -qF "$CASA51/memory-repo/barrilete/<id>.md" "$CASA51/SOUL.md"; tap_check $? "443 encargado: SOUL.md dice dónde está la copia"
+[ "$(head_de "$CASA51/memory-repo")" = "$MEM1" ]; tap_check $? "443 encargado: deja la copia en el SHA del lock, dentro de la casa"
+grep -qF 'Regla del encargado.' "$CASA51/SOUL.md"; tap_check $? "443 encargado: las reglas siguen en la sección"
+cp "$CASA51/SOUL.md" "$TMP/soul-antes"
+inst443 0 "$CASA51"
+cmp -s "$CASA51/SOUL.md" "$TMP/soul-antes"; tap_check $? "443 encargado: correrlo dos veces no cambia SOUL.md"
+tap_run n 0 find "$CASA51" -name '.encargado-*'
+[ -z "$n" ]; tap_check $? "443 encargado: no deja temporales" "$n"
+candado "$CON" "$MEM2"
+inst443 0 "$CASA51"
+grep -qF -- '- `tres` (convention): Primera línea de tres.' "$CASA51/SOUL.md"; tap_check $? "443 encargado: mover el lock actualiza el índice"
+[ "$(head_de "$CASA51/memory-repo")" = "$MEM2" ]; tap_check $? "443 encargado: mover el lock actualiza la copia"
+tap_run n 0 python3 "$TMP/cuenta.py" 'memory:begin' "$CASA51/SOUL.md"
+[ "$n" = 1 ]; tap_check $? "443 encargado: queda un solo índice" "veces: $n"
+candado "$CON" 0000000000000000000000000000000000000000
+cp "$CASA51/SOUL.md" "$TMP/soul-antes"
+inst443 67 "$CASA51"
+[ "$TAP_RC" = 67 ]; tap_check $? "443 encargado: un memory.lock que no se puede leer termina con 67" "status $TAP_RC: $out"
+cmp -s "$CASA51/SOUL.md" "$TMP/soul-antes"; tap_check $? "443 encargado: un memory.lock que no se puede leer no cambia SOUL.md"
+[ "$(head_de "$CASA51/memory-repo")" = "$MEM2" ]; tap_check $? "443 encargado: un memory.lock que no se puede leer no cambia la copia"
+candado "$CON" "$MEM1"
+CASA52="$TMP/casa-memoria-dry"; nueva_casa "$CASA52"
+inst443 0 "$CASA52" --dry-run
+grep -qF "(o/memoria@$MEM1)" <<<"$out"; tap_check $? "443 encargado: dry-run nombra la versión de la memoria" "$out"
+[ ! -e "$CASA52/memory-repo" ]; tap_check $? "443 encargado: dry-run no copia el repo"
+CASA53="$TMP/casa-memoria-ajena"; nueva_casa "$CASA53"; mkdir "$CASA53/memory-repo"; printf 'mío\n' >"$CASA53/memory-repo/nota"
+inst443 65 "$CASA53"
+[ "$TAP_RC" = 65 ]; tap_check $? "443 encargado: una carpeta memory-repo que no es una copia no se pisa" "status $TAP_RC: $out"
+[ -f "$CASA53/memory-repo/nota" ]; tap_check $? "443 encargado: la carpeta ajena sigue ahí"
+# Trabajo local en memory-repo/: el instalador no lo borra (65) y no escribe nada.
+ajeno443() { # ajeno443 <casa> <cómo ensuciar la copia>
+  nueva_casa "$1"
+  inst443 0 "$1"
+  "$2" "$1/memory-repo"
+  inst443 65 "$1"
+}
+toca_editado() { printf 'mío\n' >>"$1/barrilete/uno.md"; }
+toca_nuevo() { printf 'mío\n' >"$1/barrilete/nota.md"; }
+toca_commit() { tap_run out 0 git -C "$1" commit -q --allow-empty -m mio; }
+toca_rama() { tap_run out 0 git -C "$1" branch mia; }
+for toque in editado nuevo commit rama; do
+  ajeno443 "$TMP/casa-local-$toque" "toca_$toque"
+  [ "$TAP_RC" = 65 ]; tap_check $? "443 encargado: una copia con trabajo local no se reemplaza" "$toque: status $TAP_RC: $out"
+done
+[ -f "$TMP/casa-local-nuevo/memory-repo/barrilete/nota.md" ]; tap_check $? "443 encargado: el archivo local sigue ahí"
+# Un corte durante el clon no deja la copia temporal.
+cp "$CON/scripts/agents/memory-index" "$TMP/memory-index-bueno"
+printf '#!/usr/bin/env python3\nimport os, signal, sys\nif "--dest" in sys.argv:\n    os.makedirs(sys.argv[sys.argv.index("--dest") + 1])\n    os.kill(os.getppid(), signal.SIGTERM)\n' >"$CON/scripts/agents/memory-index"
+CASA55="$TMP/casa-corte"; nueva_casa "$CASA55"; mkdir -p "$TMP/tmp-corte"
+tap_run out 143 env TMPDIR="$TMP/tmp-corte" "$INST" --home "$CASA55" --root "$CON" --project demo --rules-url "$TMP/reglas"
+tap_run n 0 find "$TMP/tmp-corte" -name 'bot-memory-*'
+[ -z "$n" ]; tap_check $? "443 encargado: un corte durante el clon no deja la copia temporal" "status $TAP_RC: $n"
+cp "$TMP/memory-index-bueno" "$CON/scripts/agents/memory-index"
+rm "$CON/scripts/agents/memory-index"
+inst443 66 "$CASA52"
+[ "$TAP_RC" = 66 ]; tap_check $? "443 encargado: memory.lock sin memory-index termina con 66" "status $TAP_RC: $out"
+rm "$CON/.barrilete/memory.lock"
+inst443 0 "$CASA51"
+grep -qF 'memory.lock' <<<"$out"; tap_check $? "443 encargado sin memory.lock: avisa" "$out"
+tap_run n 0 python3 "$TMP/cuenta.py" 'memory:begin' "$CASA51/SOUL.md"
+[ "$n" = 0 ]; tap_check $? "443 encargado sin memory.lock: la sección va sin índice"
+
 # 455: el spec de un worker le hace dejar su task id en el git dir del worktree, como el modelo
 grep -qF '> "$(git rev-parse --absolute-git-dir)/barrilete-task-id"' "$RAIZ/.claude/skills/encargado/SKILL.md"
 tap_check $? "455 skill encargado: el spec escribe barrilete-task-id"
+
+# 443. --help prints the whole header: every comment line from line 2 up to the first line of code, and nothing else.
+header=$(awk 'NR==1{next} !/^#/{exit} {sub(/^# ?/, ""); print}' "$INST")
+tap_run out 0 "$INST" --help
+[ "$out" = "$header" ]; tap_check $? "443 encargado: --help prints the whole header" "last line: ${out##*$'\n'}"
 
 tap_done
