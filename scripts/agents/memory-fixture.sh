@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154,SC2034  # out lo asigna tap_run; MEM1 y MEM2 los lee quien lo incluye
+# shellcheck disable=SC2154,SC2034,SC2016  # out lo asigna tap_run; MEM1 y MEM2 los lee quien lo incluye; el $ de un f-string es texto
 # Se incluye (no se corre) desde los tests de #443: un barrilete-memory falso y local, sin red.
 # crear_memoria <dir>: deja el repo en <dir> con dos commits y sus SHA en MEM1 y MEM2. barrilete/tres.md solo está en MEM2.
 # Necesita tap.sh y la identidad de git por variables de entorno.
@@ -22,8 +22,6 @@ crear_memoria() {
   tap_run out 0 git -C "$1" commit -qm v2
   tap_run MEM2 0 git -C "$1" rev-parse HEAD
 }
-# head_de <checkout>: el contenido de .git/HEAD (un SHA si está suelto), o nada si no hay checkout.
-head_de() { if [ -f "$1/.git/HEAD" ]; then cat "$1/.git/HEAD"; fi; }
 # candado <proyecto> <sha>: escribe el memory.lock del proyecto.
 candado() { mkdir -p "$1/.barrilete"; printf 'repo=o/memoria\nsha=%s\nproject=barrilete\n' "$2" >"$1/.barrilete/memory.lock"; }
 # --- #469: límites del índice, copia con solo la carpeta del proyecto y copia anterior. $TMP es la carpeta del test.

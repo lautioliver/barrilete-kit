@@ -147,3 +147,13 @@ By lautioliver/barrilete-kit#443, **proposed**: it takes effect when @lautiolive
 - **D4. The index.** One line per fact of the project's folder: its id, its type and the first line of the fact. The bot reads the whole fact in `memory-repo/`.
 
 This settles the "Which file and how the checkout is obtained" that Consequences leaves to a follow-up issue. The text above is kept as history.
+
+## Amendment (proposed) 2026-12-24 (#469)
+
+By lautioliver/barrilete-kit#469, **proposed**: it takes effect when @lautioliver accepts it by merging its PR. The three points were decided by the person on 2026-12-24 in Orca (item 62); how the copy is made (the last point) is the agent's proposal.
+
+- **D4. Size limit.** A fact's line of the index has at most 300 characters and the whole block at most 16 KiB (16384 bytes in UTF-8). Over either, `scripts/agents/memory-index` fails (3, so the installers stop with 67), writes nothing and says which fact or total is over; it never truncates. Every line goes into the context of every bot on every turn.
+- **D7.** `scripts/agents/memory-index` is a sensitive path (`infra` in `docs/agents-map.json`), like the installers: it decides what text enters each bot's `SOUL.md`. `.barrilete/memory.lock` is not listed: moving it is the normal update (D9).
+- **D7, D8. Only the project's folder.** `memory-repo/` holds the regular files of the lock's `project=` folder and nothing else: no `.git`, so no facts, names or history of other projects. This replaces the "clones the repo at that SHA into the bot's home" of the #443 amendment: the whole repo is cloned only into a temporary folder that is removed before the installer writes. The copy records its content, so one with local changes is still not replaced, and a copy made before (a clone of the whole repo) is replaced if it has no local work. Rejected: a partial clone (`--filter=blob:none`) with a sparse checkout, which still brings the trees of every folder (the fact ids of other projects) and the commit history, needs the server to support filters and leaves a repo that expects to fetch what is missing.
+
+The text above is kept as history.
