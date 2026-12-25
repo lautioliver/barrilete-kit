@@ -1,19 +1,25 @@
 #!/usr/bin/env python3
-"""memory-index: the index of a project's shared facts at a pinned version (kit/ADR-012 D4, D7, D8, #443).
+"""memory-index: the index of a project's shared facts at a pinned version (kit/ADR-012 D4, D7, D8, #443, #469).
 
 Usage: scripts/agents/memory-index --root DIR --dest DIR [--shown-path PATH] [--url GIT_URL]
        scripts/agents/memory-index --check DIR
 
-Reads <root>/.barrilete/memory.lock (`repo=<owner>/<name>`, `sha=<40 hex>`, `project=<folder>`), clones the memory repo into
---dest (which must not exist) at that exact SHA and prints, between `<!-- memory:begin ... -->` and `<!-- memory:end -->`, one
+Reads <root>/.barrilete/memory.lock (`repo=<owner>/<name>`, `sha=<40 hex>`, `project=<folder>`), reads the memory repo at
+that exact SHA, copies the files of <project>/ into --dest (which must not exist) and prints, between `<!-- memory:begin ... -->` and `<!-- memory:end -->`, one
 line per fact of <project>/: its id, its type and the first line of the fact. The block tells the bot to read the whole fact in
---shown-path (default: --dest), where the caller keeps the clone. The installers of the Orca bots copy the block into their
+--shown-path (default: --dest), where the caller keeps the copy. The installers of the Orca bots copy the block into their
 SOUL.md.
 
+The index goes into the context of every bot on every turn, so it has a size limit: a fact's line of more than 300 characters, or
+a block of more than 16 KiB (16384 bytes in UTF-8), fails and nothing is written. Nothing is ever truncated.
+
 The default URL is https://github.com/<repo>.git, cloned with the machine's own git credentials: there is no token in the lock
-or in this script, git never prompts, and the clone keeps no `origin` (a URL given with --url could carry credentials).
-The clone records its own content in .git/barrilete-manifest; --check DIR exits 0 if DIR is still that clone, with no file or ref
-changed, added or removed, and 3 if not: the installers only replace a copy that has no local work.
+or in this script and git never prompts. The whole repo is cloned only into a temporary folder next to --dest, removed before
+ending: --dest gets the regular files of <project>/ and no `.git`, so it holds nothing of other projects, not even in its history,
+and not the URL (one given with --url could carry credentials).
+The copy records its own content in .barrilete-manifest; --check DIR exits 0 if DIR is still that copy, with no file changed,
+added or removed, and 3 if not: the installers only replace a copy that has no local work. It also accepts the copy made before
+#469 (a clone of the whole repo, with its manifest in .git/), with no file or ref changed.
 A fact that is not a regular file with a valid `id`, `type` and text fails everything: what it prints goes into a bot's context.
 
 Exit status: 0 ok; 3 a problem (bad lock or fact, git failure); 64 invalid usage.
@@ -22,8 +28,10 @@ Exit status: 0 ok; 3 a problem (bad lock or fact, git failure); 64 invalid usage
 import hashlib
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import unicodedata
 
 SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
@@ -32,7 +40,10 @@ SHA = re.compile(r"[0-9a-f]{40}")
 TYPES = ("decision", "convention", "lesson")
 USAGE = ("Usage: scripts/agents/memory-index --root DIR --dest DIR [--shown-path PATH] [--url GIT_URL]\n"
          "       scripts/agents/memory-index --check DIR")
-MANIFEST = os.path.join(".git", "barrilete-manifest")
+MANIFEST = ".barrilete-manifest"
+CLONE_MANIFEST = os.path.join(".git", "barrilete-manifest")   # of a copy made before #469
+MAX_LINE = 300   # characters of a fact's line of the index
+MAX_BLOCK = 16 * 1024   # bytes of the whole block, in UTF-8
 
 
 class Problem(Exception):
@@ -91,12 +102,22 @@ def fetch(url, sha, dest):
     r = git(["-c", "advice.detachedHead=false", "-C", dest, "checkout", "--quiet", "--detach", sha])
     if r.returncode != 0:
         fail(f"the memory repo has no commit {sha} (memory.lock): update the lock")
-    if git(["-C", dest, "remote", "remove", "origin"]).returncode != 0:
-        fail("could not remove `origin` from the clone")
+
+
+def copy_folder(source, target):
+    """The regular files of source, with their folders, into target. A link is left out: it could point outside the project."""
+    for base, _, files in os.walk(source):
+        folder = os.path.join(target, os.path.relpath(base, source))
+        os.makedirs(folder, exist_ok=True)
+        for name in files:
+            path = os.path.join(base, name)
+            if not os.path.islink(path) and os.path.isfile(path):
+                shutil.copy(path, os.path.join(folder, name))
 
 
 def fingerprint(dest):
-    """sha256 of every file of the clone and of its HEAD and refs, so local edits and commits show up. Runs no git."""
+    """sha256 of every file of the copy but the manifest, so local edits show up; in a `.git` (a copy made before #469, or a
+    `git init` by hand) of its HEAD and refs, so commits show up too. Runs no git."""
     paths = []
     for base, dirs, files in os.walk(dest):
         rel = os.path.relpath(base, dest)
@@ -104,7 +125,7 @@ def fingerprint(dest):
             dirs[:] = [d for d in dirs if d == "refs"]
             files = [n for n in files if n in ("HEAD", "packed-refs")]
         links = [d for d in dirs if os.path.islink(os.path.join(base, d))]
-        paths += [os.path.join(base, n) for n in files + links if n != ".DS_Store"]
+        paths += [os.path.join(base, n) for n in files + links if n != ".DS_Store" and (rel != "." or n != MANIFEST)]
     total = hashlib.sha256()
     for path in sorted(paths):
         if os.path.islink(path):
@@ -117,9 +138,10 @@ def fingerprint(dest):
 
 
 def check(dest):
-    manifest = os.path.join(dest, MANIFEST)
+    # With a `.git`, only the manifest inside it counts: that is a copy made before #469.
+    manifest = os.path.join(dest, CLONE_MANIFEST if os.path.lexists(os.path.join(dest, ".git")) else MANIFEST)
     if os.path.islink(dest) or os.path.islink(manifest) or not os.path.isfile(manifest):
-        fail(f"{dest} is not a clone made by memory-index")
+        fail(f"{dest} is not a copy made by memory-index")
     try:
         same = read_text(manifest, manifest).strip() == fingerprint(dest)
     except OSError as e:
@@ -174,6 +196,34 @@ def block(lock, found, shown):
     return "\n".join(out) + "\n"
 
 
+def within_limits(lock, found, out):
+    """The index goes into the context of every bot on every turn (#469): over a limit it fails, it is never truncated."""
+    for fid, kind, text in found:
+        size = len(f"- `{fid}` ({kind}): {text}")
+        if size > MAX_LINE:
+            fail(f"{lock['project']}/{fid}.md: its line of the index has {size} characters, over {MAX_LINE}: shorten the first "
+                 "line of the fact")
+    size = len(out.encode("utf-8"))
+    if size > MAX_BLOCK:
+        fail(f"the index of {lock['project']}/ has {size} bytes, over {MAX_BLOCK} (16 KiB): shorten or merge facts")
+
+
+def build(lock, url, dest, shown):
+    """Writes dest and returns the block. The whole repo only exists in a temporary folder next to dest."""
+    parent = os.path.dirname(dest)
+    os.makedirs(parent, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".memory-index-", dir=parent) as tmp:
+        clone = os.path.join(tmp, "repo")
+        fetch(url, lock["sha"], clone)
+        found = facts(clone, lock["project"])
+        out = block(lock, found, shown)
+        within_limits(lock, found, out)
+        copy_folder(os.path.join(clone, lock["project"]), os.path.join(dest, lock["project"]))
+    with open(os.path.join(dest, MANIFEST), "w", encoding="utf-8") as fh:
+        fh.write(fingerprint(dest) + "\n")
+    return out
+
+
 def main(argv):
     opts = {"--root": None, "--dest": None, "--shown-path": None, "--url": None}
     args = list(argv[1:])
@@ -196,11 +246,8 @@ def main(argv):
     try:
         lock = read_lock(os.path.abspath(opts["--root"]))
         dest = os.path.abspath(opts["--dest"])
-        fetch(opts["--url"] or f"https://github.com/{lock['repo']}.git", lock["sha"], dest)
-        out = block(lock, facts(dest, lock["project"]), opts["--shown-path"] or dest)
-        with open(os.path.join(dest, MANIFEST), "w", encoding="utf-8") as fh:
-            fh.write(fingerprint(dest) + "\n")
-        sys.stdout.write(out)
+        url = opts["--url"] or f"https://github.com/{lock['repo']}.git"
+        sys.stdout.write(build(lock, url, dest, opts["--shown-path"] or dest))
         return 0
     except Problem as e:
         print(f"memory-index: {e}", file=sys.stderr)
