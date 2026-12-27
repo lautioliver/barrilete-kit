@@ -47,13 +47,39 @@ with open(os.path.join(dest, ".git", "barrilete-manifest"), "w") as fh:
     fh.write(total.hexdigest() + "\n")
 PY
 }
-# cuantos_con <texto> <dir>: deja en $n cuántos archivos (y objetos de git, si hay un .git) de <dir> tienen <texto>.
+# ensucia_vieja <copia> <editado|nuevo|commit|rama>: trabajo local en una copia de antes de #469. deja en $HEAD469 su HEAD.
+ensucia_vieja() {
+  case $2 in
+    editado) printf 'mío\n' >>"$1/barrilete/uno.md" ;;
+    nuevo) printf 'mío\n' >"$1/barrilete/nota.md" ;;
+    commit) tap_run out 0 git -C "$1" commit -q --allow-empty -m mio ;;
+    rama) tap_run out 0 git -C "$1" branch mia ;;
+  esac
+  tap_run HEAD469 0 git -C "$1" rev-parse HEAD
+}
+# queda_vieja <copia> <toque>: 0 si la copia sigue siendo la de antes y conserva ese trabajo local.
+queda_vieja() {
+  [ -e "$1/.git/HEAD" ] && [ "$(cat "$1/.git/HEAD")" = "$HEAD469" ] || return 1
+  case $2 in
+    editado) grep -qx 'mío' "$1/barrilete/uno.md" ;;
+    nuevo) [ -f "$1/barrilete/nota.md" ] ;;
+    commit) [ -f "$1/barrilete/uno.md" ] ;;   # el commit es el HEAD que ya se comparó
+    rama) [ -f "$1/.git/refs/heads/mia" ] ;;
+    *) return 1 ;;
+  esac
+}
+# cuantos_con <texto> <dir>: deja en $n cuántos archivos (y objetos de git, si hay un .git) de <dir> tienen <texto>. Si <dir>
+# no existe o no tiene archivos deja `sin-copia`: un "0" de una copia que no se hizo no prueba nada.
 cuantos_con() {
   cat >"$TMP/busca.py" <<'PY'
 import os, subprocess, sys
 text, root = os.fsencode(sys.argv[1]), sys.argv[2]
 hits = 0
-for base, dirs, files in os.walk(root):
+if not any(files for _, _, files in os.walk(root)):
+    sys.exit(print("sin-copia"))
+def stop(error):
+    raise error
+for base, dirs, files in os.walk(root, onerror=stop):
     for name in files + dirs:
         path = os.path.join(base, name)
         data = os.fsencode(os.path.relpath(path, root))

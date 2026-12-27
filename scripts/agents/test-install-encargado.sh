@@ -500,27 +500,36 @@ grep -qxF -- '- `dos` (lesson): Primera línea de dos.' <<<"$out"; tap_check $? 
 grep -qF "<!-- memory:begin o/memoria@$MEM1 " <<<"$out"; tap_check $? "443 índice: el marcador dice repo y SHA del lock" "$out"
 grep -qxF '<!-- memory:end -->' <<<"$out"; tap_check $? "443 índice: cierra el bloque" "$out"
 grep -qF '/casa/memory-repo/barrilete/<id>.md' <<<"$out"; tap_check $? "443 índice: dice dónde leer el hecho entero" "$out"
-[ ! -e "$DEST/barrilete/tres.md" ]; tap_check $? "469 copia: es la del SHA del lock"
+[ -f "$DEST/barrilete/uno.md" ] && [ ! -e "$DEST/barrilete/tres.md" ]; tap_check $? "469 copia: es la del SHA del lock"
 [ -f "$DEST/barrilete/uno.md" ]; tap_check $? "443 copia: trae el hecho entero"
 cuantos_con "$MEM" "$DEST"
 [ "$n" = 0 ]; tap_check $? "469 copia: no guarda la URL de origen (podría llevar credenciales)" "veces: $n"
-[ ! -e "$DEST/poncho" ]; tap_check $? "469 copia: no trae la carpeta de otro proyecto"
+[ -f "$DEST/barrilete/uno.md" ] && [ ! -e "$DEST/poncho" ]; tap_check $? "469 copia: no trae la carpeta de otro proyecto"
 cuantos_con 'Hecho de otro proyecto.' "$DEST"
 [ "$n" = 0 ]; tap_check $? "469 copia: el texto de otro proyecto no está ni en los archivos ni en objetos de git" "veces: $n"
 cuantos_con 'ajeno' "$DEST"
 [ "$n" = 0 ]; tap_check $? "469 copia: el nombre del hecho de otro proyecto tampoco" "veces: $n"
-[ ! -e "$DEST/.git" ]; tap_check $? "469 copia: no trae la historia del repo de memoria"
+[ -f "$DEST/barrilete/uno.md" ] && [ ! -e "$DEST/.git" ]; tap_check $? "469 copia: no trae la historia del repo de memoria"
 tap_run n 0 find "$TMP" -maxdepth 1 -name '.memory-index-*'
-[ -z "$n" ]; tap_check $? "469 copia: no queda el clon entero al lado" "$n"
+[ -f "$DEST/barrilete/uno.md" ] && [ -z "$n" ]; tap_check $? "469 copia: no queda el clon entero al lado" "$n"
 tap_run out 0 "$MI" --check "$DEST"
 [ "$TAP_RC" = 0 ]; tap_check $? "469 copia: --check acepta la copia recién hecha" "status $TAP_RC: $out"
 
-# 469. Un enlace dentro de la carpeta del proyecto no se copia: podría apuntar afuera de ella.
-rama469 "$MEM" enlace469; ln -s ../poncho/ajeno.md "$MEM/barrilete/enlace"; mkdir "$MEM/barrilete/sub"; printf 'x\n' >"$MEM/barrilete/sub/nota"
+# 469. Un enlace dentro de la carpeta del proyecto no se copia: podría apuntar afuera de ella. Los dos apuntan a algo que
+# existe y se reconoce (el hecho de otro proyecto), así seguirlos lo traería.
+rama469 "$MEM" enlace469; ln -s ../poncho/ajeno.md "$MEM/barrilete/enlace"; ln -s ../poncho "$MEM/barrilete/enlace-carpeta"
+mkdir "$MEM/barrilete/sub"; printf 'x\n' >"$MEM/barrilete/sub/nota"
+grep -qF 'Hecho de otro proyecto.' "$MEM/barrilete/enlace" && grep -qF 'Hecho de otro proyecto.' "$MEM/barrilete/enlace-carpeta/ajeno.md"
+tap_check $? "469 copia: los enlaces de la prueba llegan al hecho de otro proyecto"
 sube469 "$MEM"; candado "$PROY" "$SHA469"
-tap_run out 0 "$MI" --root "$PROY" --dest "$TMP/copia-enlace469" --url "$MEM"
-[ ! -L "$TMP/copia-enlace469/barrilete/enlace" ]; tap_check $? "469 copia: no copia un enlace"
-[ -f "$TMP/copia-enlace469/barrilete/sub/nota" ]; tap_check $? "469 copia: trae las subcarpetas del proyecto"
+CE="$TMP/copia-enlace469"
+tap_run out 0 "$MI" --root "$PROY" --dest "$CE" --url "$MEM"
+[ "$TAP_RC" = 0 ] && [ -f "$CE/barrilete/uno.md" ]; tap_check $? "469 copia: con enlaces en la carpeta la copia se hace" "status $TAP_RC: $out"
+[ -f "$CE/barrilete/uno.md" ] && [ ! -e "$CE/barrilete/enlace" ] && [ ! -L "$CE/barrilete/enlace" ]; tap_check $? "469 copia: no copia un enlace"
+[ -f "$CE/barrilete/uno.md" ] && [ ! -e "$CE/barrilete/enlace-carpeta" ] && [ ! -L "$CE/barrilete/enlace-carpeta" ]; tap_check $? "469 copia: no copia un enlace a una carpeta"
+cuantos_con 'Hecho de otro proyecto.' "$CE"
+[ "$n" = 0 ]; tap_check $? "469 copia: lo que apunta un enlace no está en la copia" "veces: $n"
+[ -f "$CE/barrilete/sub/nota" ]; tap_check $? "469 copia: trae las subcarpetas del proyecto"
 
 # 469. El tamaño del índice: 300 caracteres por línea y 16384 bytes el bloque; pasado eso falla y no recorta.
 limite469() { rm -rf "$TMP/copia-limite"; tap_run out "$1" "$MI" --root "$PROY" --dest "$TMP/copia-limite" --url "$MEM" --shown-path "/casa/memory-repo"; }
@@ -531,9 +540,9 @@ grep -q -- '^- `largo` (lesson): é' <<<"$out"; tap_check $? "469 línea de 300 
 rama469 "$MEM" linea301; hecho_de_linea "$MEM" largo 301; sube469 "$MEM"; candado "$PROY" "$SHA469"
 limite469 3
 [ "$TAP_RC" = 3 ]; tap_check $? "469 línea de 301 caracteres: termina con 3" "status $TAP_RC: $out"
-[[ $out != *'memory:begin'* ]]; tap_check $? "469 línea de 301 caracteres: no imprime bloque"
+[ "$TAP_RC" = 3 ] && [[ $out != *'memory:begin'* ]]; tap_check $? "469 línea de 301 caracteres: no imprime bloque"
 [[ $out == *'barrilete/largo.md'* ]]; tap_check $? "469 línea de 301 caracteres: dice qué hecho es" "$out"
-[ ! -e "$TMP/copia-limite" ]; tap_check $? "469 línea de 301 caracteres: no deja copia"
+[ "$TAP_RC" = 3 ] && [ ! -e "$TMP/copia-limite" ]; tap_check $? "469 línea de 301 caracteres: no deja copia"
 candado "$PROY" "$MEM1"
 limite469 0
 tap_run base 0 python3 -c 'import sys; print(len(sys.argv[1].encode()) + 1)' "$out"
@@ -545,9 +554,9 @@ tap_run bytes 0 python3 -c 'import sys; print(len(sys.argv[1].encode()) + 1)' "$
 rama469 "$MEM" bloque-pasado; rellenar "$MEM" $((16385 - base)); sube469 "$MEM"; candado "$PROY" "$SHA469"
 limite469 3
 [ "$TAP_RC" = 3 ]; tap_check $? "469 bloque de 16385 bytes: termina con 3" "status $TAP_RC"
-[[ $out != *'memory:begin'* ]]; tap_check $? "469 bloque de 16385 bytes: no imprime bloque"
+[ "$TAP_RC" = 3 ] && [[ $out != *'memory:begin'* ]]; tap_check $? "469 bloque de 16385 bytes: no imprime bloque"
 [[ $out == *'16385 bytes'* ]]; tap_check $? "469 bloque de 16385 bytes: dice el total" "${out:0:300}"
-[ ! -e "$TMP/copia-limite" ]; tap_check $? "469 bloque de 16385 bytes: no deja copia"
+[ "$TAP_RC" = 3 ] && [ ! -e "$TMP/copia-limite" ]; tap_check $? "469 bloque de 16385 bytes: no deja copia"
 candado "$PROY" "$MEM1"
 
 # 469. agents_map.py marca memory-index como infra.
@@ -720,8 +729,8 @@ for limite in "$LINEA469" "$BLOQUE469"; do
   candado "$CON" "$limite"
   inst443 67 "$L469"
   [ "$TAP_RC" = 67 ]; tap_check $? "469 encargado: un índice pasado de tamaño termina con 67" "status $TAP_RC"
-  cmp -s "$L469/SOUL.md" "$TMP/soul-limite"; tap_check $? "469 encargado: un índice pasado de tamaño no toca SOUL.md"
-  [ ! -e "$L469/memory-repo" ] && [ ! -e "$L469/skills/rotate-room-chat" ]; tap_check $? "469 encargado: un índice pasado de tamaño no escribe nada más"
+  [ "$TAP_RC" = 67 ] && cmp -s "$L469/SOUL.md" "$TMP/soul-limite"; tap_check $? "469 encargado: un índice pasado de tamaño no toca SOUL.md"
+  [ "$TAP_RC" = 67 ] && [ ! -e "$L469/memory-repo" ] && [ ! -e "$L469/skills/rotate-room-chat" ]; tap_check $? "469 encargado: un índice pasado de tamaño no escribe nada más"
 done
 candado "$CON" "$MEM1"
 V469="$TMP/casa-vieja"; nueva_casa "$V469"
@@ -730,17 +739,13 @@ inst443 0 "$V469"
 [ "$TAP_RC" = 0 ]; tap_check $? "469 encargado: una copia de antes sin trabajo local se reemplaza" "status $TAP_RC: $out"
 [ -f "$V469/memory-repo/barrilete/uno.md" ] && [ ! -e "$V469/memory-repo/poncho" ] && [ ! -e "$V469/memory-repo/.git" ]; tap_check $? "469 encargado: queda solo la carpeta del proyecto"
 cuantos_con 'Hecho de otro proyecto.' "$V469/memory-repo"
-[ "$n" = 0 ]; tap_check $? "469 encargado: la copia nueva no guarda hechos de otro proyecto" "veces: $n"
-for toque in editado commit rama; do
+[ -f "$V469/memory-repo/barrilete/uno.md" ] && [ "$n" = 0 ]; tap_check $? "469 encargado: la copia nueva no guarda hechos de otro proyecto" "veces: $n"
+for toque in editado nuevo commit rama; do
   V469="$TMP/casa-vieja-$toque"; nueva_casa "$V469"
   copia_vieja "$V469/memory-repo" "$TMP/memoria" "$MEM1"
-  case $toque in
-    editado) printf 'mío\n' >>"$V469/memory-repo/barrilete/uno.md" ;;
-    commit) tap_run out 0 git -C "$V469/memory-repo" commit -q --allow-empty -m mio ;;
-    rama) tap_run out 0 git -C "$V469/memory-repo" branch mia ;;
-  esac
+  ensucia_vieja "$V469/memory-repo" "$toque"
   inst443 65 "$V469"
-  [ "$TAP_RC" = 65 ] && [ -e "$V469/memory-repo/.git" ]; tap_check $? "469 encargado: una copia de antes con trabajo local no se reemplaza" "$toque: status $TAP_RC: $out"
+  [ "$TAP_RC" = 65 ] && queda_vieja "$V469/memory-repo" "$toque"; tap_check $? "469 encargado: una copia de antes con trabajo local no se reemplaza" "$toque: status $TAP_RC: $out"
 done
 candado "$CON" "$MEM2"
 # Un corte durante el clon no deja la copia temporal.
