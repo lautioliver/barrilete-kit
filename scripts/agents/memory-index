@@ -240,12 +240,16 @@ def main(argv):
             print(USAGE, file=sys.stderr)
             return 64
         opts[a] = args.pop(0)
-    if not opts["--root"] or not opts["--dest"] or os.path.lexists(opts["--dest"]):
-        print(f"memory-index: --root and --dest are needed, and --dest must not exist\n{USAGE}", file=sys.stderr)
+    if not opts["--root"] or not opts["--dest"]:
+        print(f"memory-index: --root and --dest are needed\n{USAGE}", file=sys.stderr)
+        return 64
+    # The check is on the path that gets written: `missing/..` only exists once it is normalized.
+    dest = os.path.abspath(opts["--dest"])
+    if os.path.lexists(dest):
+        print(f"memory-index: --dest already exists and is not touched: {dest}", file=sys.stderr)
         return 64
     try:
         lock = read_lock(os.path.abspath(opts["--root"]))
-        dest = os.path.abspath(opts["--dest"])
         url = opts["--url"] or f"https://github.com/{lock['repo']}.git"
         sys.stdout.write(build(lock, url, dest, opts["--shown-path"] or dest))
         return 0

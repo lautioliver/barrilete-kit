@@ -539,6 +539,8 @@ for dest in "$YA/carpeta" "$YA/archivo" "$YA/colgado"; do
   tap_run out 64 "$MI" --root "$PROY" --dest "$dest" --url "$MEM"
   [ "$TAP_RC" = 64 ] && [[ $out == *"--dest already exists"*"$dest"* ]]; tap_check $? "469 dest que existe: lo dice y nombra la ruta" "$dest: status $TAP_RC: $out"
 done
+tap_run out 64 "$MI" --root "$PROY" --dest "$YA/archivo/" --url "$MEM"
+[ "$TAP_RC" = 64 ] && [[ $out == *"--dest already exists"*"$YA/archivo"* ]]; tap_check $? "469 dest que existe con barra final: se rechaza" "status $TAP_RC: ${out:0:300}"
 tap_run n 0 find "$YA" -mindepth 1
 [ "$(cat "$YA/carpeta/nota" "$YA/archivo" "$YA/actual/nota")" = "$(printf 'mío\nmío\nmío')" ] && [ -L "$YA/colgado" ] && [ ! -e "$YA/no-hay" ] && [ "$(wc -l <<<"$n" | tr -d ' ')" = 6 ]
 tap_check $? "469 dest que existe: no se toca" "$n"
