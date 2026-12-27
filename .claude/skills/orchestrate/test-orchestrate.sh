@@ -464,6 +464,16 @@ ambos "revisor, review-pr y contrato: los tests del PR corren en el worktree de 
 ambos "revisor, review-pr y contrato: el revisor no corre verify.py (lo cubre el CI)" '(does not run `verify.py`|No corre `verify.py`)' "$R" "$V" "$C"
 ! grep -Eq 'red\.sh.*agents_map\.py.*verify\.py.*retro\.sh' "$R" "$V" "$C" 2>/dev/null; tap_check $? "ningún texto del revisor lista verify.py entre los scripts que corre"
 grep -Eq 'checkout de confianza|trusted checkout' "$C" && grep -Eq 'run \(the reviewer is the exception|se corren \(el revisor es la excepción' "$C"; tap_check $? "contrato (viñeta 1): el revisor es la excepción de cd <worktree> && …"
+# #471: the tests of a PR from a fork do not run in a review without the person's yes; said in the skill and in the reviewer.
+r=0; for f in "$R" "$V"; do grep -Eq -- 'Before running any test of the PR, or installing its test dependencies, check .*gh pr view <(n|pr)> --json isCrossRepository' "$f" || r=1; done; tap_check $r "471: the review checks isCrossRepository before running tests or installing dependencies"
+r=0; for f in "$R" "$V"; do grep -Eq -- '`true`: .*explicit "yes" from the person, given after being told' "$f" || r=1; done; tap_check $r "471: a fork takes an explicit yes, given after being told"
+r=0; for f in "$R" "$V"; do grep -Eq -- 'cannot be read .*treated as a fork' "$f" || r=1; done; tap_check $r "471: an unreadable answer is treated as a fork"
+r=0; for f in "$R" "$V"; do grep -Eq -- 'cannot ask the person.*does? not run them' "$f" || r=1; done; tap_check $r "471: a launched reviewer does not run the tests of a fork"
+r=0; for f in "$R" "$V"; do grep -Eq -- 'tests and the red were not checked.*never report(s)? them as passed' "$f" || r=1; done; tap_check $r "471: tests that did not run are never reported as passed"
+o=$(awk '/--json isCrossRepository/{f=1} /^## 2\./{print (f ? "before" : "missing"); exit}' "$V" 2>/dev/null)
+[ "$o" = before ]; tap_check $? "471: review-pr checks for a fork before its first step that runs tests"
+o=$(awk '/--json isCrossRepository/{f=1} /^1\. Follow/{print (f ? "before" : "missing"); exit}' "$R" 2>/dev/null)
+[ "$o" = before ]; tap_check $? "471: reviewer.md checks for a fork before its first step that runs tests"
 ambos "review-pr (Retro): retro.sh del checkout de confianza por ruta absoluta" '<root>/\.claude/skills/improve-skills/retro\.sh' "$V"
 ambos "implement-issue (paso 3): qué puede tener el commit en rojo" 'fixtures and stubs|fixtures y stubs' "$I"
 # 7. Restos en español en la instalación en inglés.

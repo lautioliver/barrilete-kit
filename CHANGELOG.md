@@ -13,6 +13,7 @@ Cambios de la plantilla por versión. `scripts/update.py` muestra las secciones 
 
 ### Corregido
 
+- **Revisar un PR de un fork ya no corre sus tests sin un «sí»** (#471). `/review-pr` y el subagente `reviewer` leen `isCrossRepository` antes de correr tests o instalar dependencias: con `true`, o si no se puede leer, hace falta un «sí» explícito de la persona, avisada de que es código de un fork con acceso a su máquina. Un revisor lanzado por otro agente no los corre. Sin ellos la revisión sigue y dice que los tests y el rojo no se verificaron.
 - **La rama de un worker de sala es `claude/<n>-…`** (#428). Orca le pone nombre a la rama del workspace que crea, y los PRs de las salas salían de ramas como `usuario/claude-423-…`. `install-role-bot.sh --role implementer` escribe ahora en el `SOUL.md` que toda spec de worker para un issue empieza con `.claude/skills/implement-issue/prepare.sh <n>`; quien continúa un PR abierto trabaja en la rama de ese PR. La skill `implement-issue` dice lo mismo. Qué hacer en un proyecto: si tiene sala de grupo, actualizar y correr de nuevo `install-role-bot.sh --role implementer --home <casa del bot>` por cada bot implementer; si no, nada.
 
 ## [3.0.0] - 2026-12-23
