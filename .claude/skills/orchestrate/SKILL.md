@@ -86,7 +86,7 @@ After the extra round, the PR goes back to the reviewer. If it comes back with b
 
 Only one, when they have all finished:
 
-- **PRs**: link, model that did it, CI status (`gh pr checks <pr>`), the implementer's `self-review` (if `/code-review` did not run, highlight which PRs had none: under `/orchestrate` that is expected, and the person decides whether to run it themselves), the reviewer's verdict and findings in one line each.
+- **PRs**: link, model that did it, CI status (`gh pr checks <pr>`), the implementer's `self-review` (if `/code-review` did not run, highlight which PRs had none: under `/orchestrate` that is expected, and the person decides whether to run it themselves), the reviewer's verdict and findings in one line each. For a PR from a fork reviewed without running them, say "tests and red not checked (fork)".
 - **Pending questions**: all together, with their issue, to answer in one go.
 - **Escalated and relaunched**: which issue, from which model to which and why.
 - **Decisions on blockers**: what you chose and why.

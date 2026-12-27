@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (2026-10-17); amended 2026-11-03/04 (#222); D9 amended by #243
+Accepted (2026-10-17); amended 2026-11-03/04 (#222); D9 amended by #243; D7 amended 2026-12-27 (#473)
 
 Origin: epic lautioliver/barrilete-kit#148 and issue lautioliver/barrilete-kit#149. Decisions D1–D10 approved by @lautioliver in the chat (2026-10-17): D1–D7 and D10 as recommended, D8 option (a) and D9 approved. Amendments of the review of PR lautioliver/barrilete-kit#156, decided by @lautioliver in chat, 2026-10-17: D11 (this ADR lives in `docs/decisions/kit/`), the `--small` profile in D2, the per-case rule of D4 and the trusted `red` section of D7. Where a rule below says "decided by @lautioliver in chat, 2026-10-17", that is the approval.
 
@@ -98,6 +98,7 @@ Amendment of lautioliver/barrilete-kit#222 (epic lautioliver/barrilete-kit#221):
    - **Skipped cases.** `tap_skip` writes a `testcase` with a `skipped` child and the reason; it is not an executed case (D3). `tap_skip_all` writes a closed `testsuite` with `tests="0"` and the reason in its `<system-out>`: it adds no case, and it counts as a script that finished. A `second marker:` case that was skipped makes `red.sh` exit with 2, like one that failed. A script that calls `tap_skip_all` emits no `second marker:` case, so that rule cannot fire for it, and that is accepted: the script does not run the step under test, adds no failing case, and a red still needs a failure from some other case (approved in [a comment on PR #230](https://github.com/lautioliver/barrilete-kit/pull/230#issuecomment-6638211341)).
 
 7. **D7. The reviewer checks it again, with the `red` of the base branch.**
+   - **Amendment (lautioliver/barrilete-kit#473), decided by @lautioliver on 2026-12-27:** for a PR from a fork, or when that cannot be read, `red.sh` runs only with the person's "yes"; without it the red stays unverified.
    - **The block.** The PR carries, in "How to test it", exactly this (the lines are literals, they are not translated; only the title also accepts the Spanish `Rojo antes de implementar`):
 
      ```
