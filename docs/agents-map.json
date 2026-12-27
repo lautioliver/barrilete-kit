@@ -300,6 +300,9 @@
         ".claude/agents/reviewer.md",
         ".claude/skills/review-pr/SKILL.md",
         ".claude/skills/implement-issue/SKILL.md",
+        "docs/agents/subagent-contract.md",
+        "docs/guides/red-per-runner.md",
+        "docs/decisions/kit/ADR-002-structured-red-validation.md",
         ".gitignore",
         ".github/workflows/labels.yml",
         "?profiles/small/DELETE"
