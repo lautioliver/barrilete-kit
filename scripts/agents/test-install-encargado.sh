@@ -503,12 +503,12 @@ grep -qF '/casa/memory-repo/barrilete/<id>.md' <<<"$out"; tap_check $? "443 índ
 [ -f "$DEST/barrilete/uno.md" ] && [ ! -e "$DEST/barrilete/tres.md" ]; tap_check $? "469 copia: es la del SHA del lock"
 [ -f "$DEST/barrilete/uno.md" ]; tap_check $? "443 copia: trae el hecho entero"
 cuantos_con "$MEM" "$DEST"
-[ "$n" = 0 ]; tap_check $? "469 copia: no guarda la URL de origen (podría llevar credenciales)" "veces: $n"
+[ -f "$DEST/barrilete/uno.md" ] && [ "$n" = 0 ]; tap_check $? "469 copia: no guarda la URL de origen (podría llevar credenciales)" "veces: $n"
 [ -f "$DEST/barrilete/uno.md" ] && [ ! -e "$DEST/poncho" ]; tap_check $? "469 copia: no trae la carpeta de otro proyecto"
 cuantos_con 'Hecho de otro proyecto.' "$DEST"
-[ "$n" = 0 ]; tap_check $? "469 copia: el texto de otro proyecto no está ni en los archivos ni en objetos de git" "veces: $n"
+[ -f "$DEST/barrilete/uno.md" ] && [ "$n" = 0 ]; tap_check $? "469 copia: el texto de otro proyecto no está ni en los archivos ni en objetos de git" "veces: $n"
 cuantos_con 'ajeno' "$DEST"
-[ "$n" = 0 ]; tap_check $? "469 copia: el nombre del hecho de otro proyecto tampoco" "veces: $n"
+[ -f "$DEST/barrilete/uno.md" ] && [ "$n" = 0 ]; tap_check $? "469 copia: el nombre del hecho de otro proyecto tampoco" "veces: $n"
 [ -f "$DEST/barrilete/uno.md" ] && [ ! -e "$DEST/.git" ]; tap_check $? "469 copia: no trae la historia del repo de memoria"
 tap_run n 0 find "$TMP" -maxdepth 1 -name '.memory-index-*'
 [ -f "$DEST/barrilete/uno.md" ] && [ -z "$n" ]; tap_check $? "469 copia: no queda el clon entero al lado" "$n"
@@ -528,7 +528,7 @@ tap_run out 0 "$MI" --root "$PROY" --dest "$CE" --url "$MEM"
 [ -f "$CE/barrilete/uno.md" ] && [ ! -e "$CE/barrilete/enlace" ] && [ ! -L "$CE/barrilete/enlace" ]; tap_check $? "469 copia: no copia un enlace"
 [ -f "$CE/barrilete/uno.md" ] && [ ! -e "$CE/barrilete/enlace-carpeta" ] && [ ! -L "$CE/barrilete/enlace-carpeta" ]; tap_check $? "469 copia: no copia un enlace a una carpeta"
 cuantos_con 'Hecho de otro proyecto.' "$CE"
-[ "$n" = 0 ]; tap_check $? "469 copia: lo que apunta un enlace no está en la copia" "veces: $n"
+[ -f "$CE/barrilete/uno.md" ] && [ "$n" = 0 ]; tap_check $? "469 copia: lo que apunta un enlace no está en la copia" "veces: $n"
 [ -f "$CE/barrilete/sub/nota" ]; tap_check $? "469 copia: trae las subcarpetas del proyecto"
 
 # 469. Un --dest que ya existe se rechaza y no se toca. También el que solo existe una vez normalizado (`nada/..` es la
@@ -539,8 +539,6 @@ for dest in "$YA/carpeta" "$YA/archivo" "$YA/colgado"; do
   tap_run out 64 "$MI" --root "$PROY" --dest "$dest" --url "$MEM"
   [ "$TAP_RC" = 64 ] && [[ $out == *"--dest already exists"*"$dest"* ]]; tap_check $? "469 dest que existe: lo dice y nombra la ruta" "$dest: status $TAP_RC: $out"
 done
-tap_run out 64 "$MI" --root "$PROY" --dest "$YA/archivo/" --url "$MEM"
-[ "$TAP_RC" = 64 ] && [[ $out == *"--dest already exists"*"$YA/archivo"* ]]; tap_check $? "469 dest que existe con barra final: se rechaza" "status $TAP_RC: ${out:0:300}"
 tap_run n 0 find "$YA" -mindepth 1
 [ "$(cat "$YA/carpeta/nota" "$YA/archivo" "$YA/actual/nota")" = "$(printf 'mío\nmío\nmío')" ] && [ -L "$YA/colgado" ] && [ ! -e "$YA/no-hay" ] && [ "$(wc -l <<<"$n" | tr -d ' ')" = 6 ]
 tap_check $? "469 dest que existe: no se toca" "$n"
@@ -550,6 +548,8 @@ popd >/dev/null || exit 1
 [ "$TAP_RC" = 64 ] && [[ $out == *"--dest already exists"* ]]; tap_check $? "469 dest nada/..: es la carpeta actual y se rechaza" "status $TAP_RC: ${out:0:200}"
 tap_run n 0 find "$YA/actual" -mindepth 1
 [ "$n" = "$YA/actual/nota" ]; tap_check $? "469 dest nada/..: no escribe en la carpeta actual" "$n"
+tap_run out 64 "$MI" --root "$PROY" --dest "$YA/archivo/" --url "$MEM"
+[ "$TAP_RC" = 64 ] && [[ $out == *"--dest already exists"*"$YA/archivo"* ]]; tap_check $? "469 dest que existe con barra final: se rechaza" "status $TAP_RC: ${out:0:300}"
 
 # 469. El tamaño del índice: 300 caracteres por línea y 16384 bytes el bloque; pasado eso falla y no recorta.
 limite469() { rm -rf "$TMP/copia-limite"; tap_run out "$1" "$MI" --root "$PROY" --dest "$TMP/copia-limite" --url "$MEM" --shown-path "/casa/memory-repo"; }
