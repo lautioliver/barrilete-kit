@@ -496,10 +496,19 @@ read -r B <<'EOF'
 EOF
 r=0; for f in "$R" "$V"; do grep -qxF -- "$B" "$f" || r=1; done; tap_check $r "473: a launched reviewer does not run them and says so in its result"
 read -r B <<'EOF'
-- The rest of the review goes on, and says that the tests and the red were not checked and why: never report them as passed. The TDD check stays unverified for a person to decide, and is not a finding.
+- Without that "yes", the rest of the review goes on, and says that the tests and the red were not checked and why: never report them as passed. The TDD check stays unverified for a person to decide, and is not a finding.
 EOF
-r=0; for f in "$R" "$V"; do grep -qxF -- "$B" "$f" || r=1; done; tap_check $r "473: the TDD check of a fork stays unverified and is not a finding"
-grep -qF -- 'Without a verifiable red and without a justified `no tests:` (or `sin tests: <motivo>`), it is a **to fix** finding, except the red of a fork that was not run: that one is unverified, not a finding.' "$V"; tap_check $? "473: the TDD row leaves the red of an unrun fork unverified"
+r=0; for f in "$R" "$V"; do grep -qxF -- "$B" "$f" || r=1; done; tap_check $r "473: only without the yes is the TDD check of a fork unverified and not a finding"
+grep -qF -- 'it is a **to fix** finding. The red of a fork that was not run is unverified, not a finding; what can be checked by reading still applies to a fork: a missing or malformed red block without a justified `no tests:`, and the forbidden forms in the lines the red commit adds, are findings. |' "$V"; tap_check $? "473: an unrun fork red is unverified, but what is checked by reading is still a finding"
+read -r B <<'EOF'
+- Without a worktree, review the PR's head by name: fetch it (`git -C <root> fetch -q origin "+refs/pull/<n>/head:refs/review/<n>-<suffix>"`, `<suffix>` from `date +%Y%m%d%H%M%S`), stop if `git -C <root> rev-parse refs/review/<n>-<suffix>` is not the `headRefOid` of the PR, and delete the ref when done or when you stop (`git -C <root> update-ref -d refs/review/<n>-<suffix>`).
+EOF
+grep -qxF -- "$B" "$V"; tap_check $? "473: review-pr says how to read a fork's head without a worktree, check its tip and delete the ref"
+read -r B <<'EOF'
+- Without the worktree, check the tip on the ref: stop if `git -C "$root" rev-parse refs/review/<pr>-<suffix>` is not the `headRefOid` of the PR, and delete the ref when done or when you stop (`git -C "$root" update-ref -d refs/review/<pr>-<suffix>`).
+EOF
+grep -qxF -- "$B" "$R"; tap_check $? "473: reviewer.md checks a fork's tip on the ref and deletes it"
+grep -qF -- 'For a PR from a fork reviewed without running them, say "tests and red not checked (fork)".' "$AQUI/SKILL.md"; tap_check $? "473: the orchestrator's summary says which PR was not tested for being a fork"
 o=$(awk '/--json isCrossRepository/{f=1} /worktree add/{print (f ? "before" : "missing"); exit}' "$V" 2>/dev/null)
 [ "$o" = before ]; tap_check $? "473: review-pr checks for a fork before it creates a worktree"
 o=$(awk '/--json isCrossRepository/{f=1} /worktree add/{print (f ? "before" : "missing"); exit}' "$R" 2>/dev/null)
