@@ -298,6 +298,7 @@
         "scripts/agents/git-quiet.sh",
         ".claude/skills/orchestrate/**",
         ".claude/agents/reviewer.md",
+        ".claude/skills/review-pr/SKILL.md",
         ".claude/skills/implement-issue/SKILL.md",
         ".gitignore",
         ".github/workflows/labels.yml",
