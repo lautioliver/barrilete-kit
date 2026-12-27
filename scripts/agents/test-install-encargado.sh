@@ -531,6 +531,24 @@ cuantos_con 'Hecho de otro proyecto.' "$CE"
 [ "$n" = 0 ]; tap_check $? "469 copia: lo que apunta un enlace no está en la copia" "veces: $n"
 [ -f "$CE/barrilete/sub/nota" ]; tap_check $? "469 copia: trae las subcarpetas del proyecto"
 
+# 469. Un --dest que ya existe se rechaza y no se toca. También el que solo existe una vez normalizado (`nada/..` es la
+# carpeta actual).
+YA="$TMP/ya"; mkdir -p "$YA/carpeta" "$YA/actual"; printf 'mío\n' >"$YA/carpeta/nota"; printf 'mío\n' >"$YA/archivo"
+printf 'mío\n' >"$YA/actual/nota"; ln -s "$YA/no-hay" "$YA/colgado"
+for dest in "$YA/carpeta" "$YA/archivo" "$YA/colgado"; do
+  tap_run out 64 "$MI" --root "$PROY" --dest "$dest" --url "$MEM"
+  [ "$TAP_RC" = 64 ] && [[ $out == *"--dest already exists"*"$dest"* ]]; tap_check $? "469 dest que existe: lo dice y nombra la ruta" "$dest: status $TAP_RC: $out"
+done
+tap_run n 0 find "$YA" -mindepth 1
+[ "$(cat "$YA/carpeta/nota" "$YA/archivo" "$YA/actual/nota")" = "$(printf 'mío\nmío\nmío')" ] && [ -L "$YA/colgado" ] && [ ! -e "$YA/no-hay" ] && [ "$(wc -l <<<"$n" | tr -d ' ')" = 6 ]
+tap_check $? "469 dest que existe: no se toca" "$n"
+pushd "$YA/actual" >/dev/null || exit 1
+tap_run out 64 "$MI" --root "$PROY" --dest "nada/.." --url "$MEM"
+popd >/dev/null || exit 1
+[ "$TAP_RC" = 64 ] && [[ $out == *"--dest already exists"* ]]; tap_check $? "469 dest nada/..: es la carpeta actual y se rechaza" "status $TAP_RC: ${out:0:200}"
+tap_run n 0 find "$YA/actual" -mindepth 1
+[ "$n" = "$YA/actual/nota" ]; tap_check $? "469 dest nada/..: no escribe en la carpeta actual" "$n"
+
 # 469. El tamaño del índice: 300 caracteres por línea y 16384 bytes el bloque; pasado eso falla y no recorta.
 limite469() { rm -rf "$TMP/copia-limite"; tap_run out "$1" "$MI" --root "$PROY" --dest "$TMP/copia-limite" --url "$MEM" --shown-path "/casa/memory-repo"; }
 rama469 "$MEM" linea300; hecho_de_linea "$MEM" largo 300; sube469 "$MEM"; candado "$PROY" "$SHA469"
