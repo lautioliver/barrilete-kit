@@ -208,6 +208,10 @@ def within_limits(lock, found, out):
         fail(f"the index of {lock['project']}/ has {size} bytes, over {MAX_BLOCK} (16 KiB): shorten or merge facts")
 
 
+def taken(dest):
+    return f"--dest already exists and is not touched: {dest}"
+
+
 def build(lock, url, dest, shown):
     """Writes dest and returns the block. The whole repo only exists in a temporary folder next to dest."""
     parent = os.path.dirname(dest)
@@ -218,9 +222,19 @@ def build(lock, url, dest, shown):
         found = facts(clone, lock["project"])
         out = block(lock, found, shown)
         within_limits(lock, found, out)
-        copy_folder(os.path.join(clone, lock["project"]), os.path.join(dest, lock["project"]))
-    with open(os.path.join(dest, MANIFEST), "w", encoding="utf-8") as fh:
-        fh.write(fingerprint(dest) + "\n")
+        # The copy is put together here, so the manifest signs only what was cloned.
+        copy = os.path.join(tmp, "copy")
+        copy_folder(os.path.join(clone, lock["project"]), os.path.join(copy, lock["project"]))
+        with open(os.path.join(copy, MANIFEST), "w", encoding="utf-8") as fh:
+            fh.write(fingerprint(copy) + "\n")
+        # --dest may have appeared during the clone. mkdir claims it or fails; renaming the whole copy onto it would replace
+        # an empty folder without a word. The manifest goes last: a copy cut short has none and --check rejects it.
+        try:
+            os.mkdir(dest)
+        except FileExistsError:
+            fail(taken(dest))
+        for name in (lock["project"], MANIFEST):
+            os.rename(os.path.join(copy, name), os.path.join(dest, name))
     return out
 
 
@@ -246,7 +260,7 @@ def main(argv):
     # The check is on the path that gets written: `missing/..` only exists once it is normalized.
     dest = os.path.abspath(opts["--dest"])
     if os.path.lexists(dest):
-        print(f"memory-index: --dest already exists and is not touched: {dest}", file=sys.stderr)
+        print(f"memory-index: {taken(dest)}", file=sys.stderr)
         return 64
     try:
         lock = read_lock(os.path.abspath(opts["--root"]))
