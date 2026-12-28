@@ -569,6 +569,11 @@ chmod +x "$FALSO/git"
 tap_run GIT_REAL 0 command -v git
 carrera469() { tap_run out 3 env PATH="$FALSO:$PATH" GIT_REAL="$GIT_REAL" CARRERA="$1" CARRERA_DEST="$TMP/carrera-$1/copia" \
   "$MI" --root "$PROY" --dest "$TMP/carrera-$1/copia" --url "$MEM"; }
+carrera469 vacio
+CA="$TMP/carrera-vacio/copia"
+RC469=$TAP_RC
+tap_run n 0 find "$CA" -mindepth 1
+[ "$RC469" = 3 ] && [ -d "$CA" ] && [ -z "$n" ]; tap_check $? "469 dest vacío creado al clonar: no escribe adentro" "$n"
 carrera469 lleno
 CA="$TMP/carrera-lleno/copia"
 [ -f "$CA/barrilete/ajeno-local.md" ]; tap_check $? "469 dest creado al clonar: el git falso lo creó" "status $TAP_RC: ${out:0:300}"
@@ -576,11 +581,6 @@ CA="$TMP/carrera-lleno/copia"
 [[ $out != *'memory:begin'* ]]; tap_check $? "469 dest creado al clonar: no imprime bloque"
 [ "$(cat "$CA/barrilete/uno.md")" = editado ]; tap_check $? "469 dest creado al clonar: no pisa el hecho editado"
 [ -f "$CA/barrilete/ajeno-local.md" ] && [ ! -e "$CA/.barrilete-manifest" ]; tap_check $? "469 dest creado al clonar: no firma la mezcla"
-carrera469 vacio
-CA="$TMP/carrera-vacio/copia"
-RC469=$TAP_RC
-tap_run n 0 find "$CA" -mindepth 1
-[ "$RC469" = 3 ] && [ -d "$CA" ] && [ -z "$n" ]; tap_check $? "469 dest vacío creado al clonar: no escribe adentro" "$n"
 tap_run n 0 find "$TMP/carrera-lleno" "$TMP/carrera-vacio" -maxdepth 1 -name '.memory-index-*'
 [ -d "$TMP/carrera-vacio/copia" ] && [ -z "$n" ]; tap_check $? "469 dest creado al clonar: no queda el clon al lado" "$n"
 
