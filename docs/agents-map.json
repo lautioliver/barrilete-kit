@@ -133,6 +133,7 @@
         "scripts/agents/install-encargado.sh",
         "scripts/agents/install-coordinador.sh",
         "scripts/agents/install-role-bot.sh",
+        "scripts/agents/memory-index",
         ".codex/hooks.json",
         ".github/hooks/**",
         ".cursor/hooks.json"

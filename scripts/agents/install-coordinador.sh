@@ -29,7 +29,7 @@
 #                          lives in (the `*` rules, those of the role and the checkout's own). What was there is kept; the section is
 #                          replaced, not repeated, so running it again after a PR that moves the lock updates the block. Without
 #                          .barrilete/rules.lock in the kit the section is written with no rules block (and a warning).
-#   memory-repo/           only with a memory.lock: the clone of the memory repo (see Shared memory below).
+#   memory-repo/           only with a memory.lock: the project's folder of the memory repo (see Shared memory below).
 # It never touches AGENTS.md, CLAUDE.md or bot.json: Orca rewrites them.
 #
 # Everything is validated and prepared in temporary files first and then put in place, settings.json first: if
@@ -44,14 +44,15 @@
 # closed), 73 something in the home could not be written (what was there is put back).
 # (With a rules.lock, sync-rules clones barrilete-rules, also on --dry-run: it needs the network or a --rules-url.)
 #
-# Shared memory (kit/ADR-012 D7, D8, #443): with a .barrilete/memory.lock in the kit checkout, `scripts/agents/memory-index` clones the memory repo
-# at that SHA, with this machine's git credentials, and the section also gets the index of the project's facts (id, type and first
-# line). The clone is left in the home's memory-repo/, where the bot reads a whole fact; each run replaces it, unless it has local
-# changes or commits (then it stops).
+# Shared memory (kit/ADR-012 D7, D8, #443, #469): with a .barrilete/memory.lock in the kit checkout, `scripts/agents/memory-index` reads the
+# memory repo at that SHA, with this machine's git credentials, and the section also gets the index of the project's facts (id,
+# type and first line). Only the project's folder, with no history, is left in the home's memory-repo/, where the bot reads a whole
+# fact; each run replaces it, unless it has local changes or commits (then it stops). A line of the index over 300 characters, or
+# an index over 16 KiB, stops the installer with 67.
 # Run it again after each PR that moves the lock (it needs the network or a --memory-url, also on --dry-run). Without memory.lock
 # the section has no index (and a warning), and a memory-repo/ left by an earlier run is not touched.
 # Exits: 66 memory.lock with no scripts/agents/memory-index, 67 memory-index could not give the index (nothing is written), 65 a
-# memory-repo/ in the home with local work, or that memory-index did not clone (move it by hand).
+# memory-repo/ in the home with local work, or that memory-index did not make (move it by hand).
 set -uo pipefail
 
 usage() { echo "install-coordinador.sh: $1" >&2; sed -n '4p' "$0" | sed 's/^# //' >&2; exit 64; }
@@ -79,7 +80,7 @@ while [ $# -gt 0 ]; do
     --rules-url) need $# "$1" "${2:-}"; rules_url=$2; shift 2 ;;
     --memory-url) need $# "$1" "${2:-}"; memory_url=$2; shift 2 ;;
     --dry-run) dry=yes; shift ;;
-    -h|--help) sed -n '2,54p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,55p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) usage "unknown argument $1" ;;
   esac
 done
@@ -140,15 +141,15 @@ else
   echo "install-coordinador.sh: warning: $kit has no .barrilete/rules.lock: the section is written with no rules block." >&2
 fi
 
-# The index of the project's shared memory (kit/ADR-012 D7, D8): memory-index clones the memory repo at the SHA of
-# memory.lock into a temporary folder and prints the index; that clone is what ends up in the home's memory-repo/.
+# The index of the project's shared memory (kit/ADR-012 D7, D8): memory-index copies the project's folder of the memory repo, at
+# the SHA of memory.lock, into a temporary folder and prints the index; that copy is what ends up in the home's memory-repo/.
 # Without memory.lock there is no index. With it, any failure stops before anything is written.
 export MEMORY_BLOCK="" MEMORY_TMP=""
 if [ -e "$kit/.barrilete/memory.lock" ] || [ -L "$kit/.barrilete/memory.lock" ]; then
   if [ ! -f "$kit/scripts/agents/memory-index" ]; then
     echo "install-coordinador.sh: $kit has .barrilete/memory.lock and no scripts/agents/memory-index: the shared memory cannot be read." >&2; exit 66
   fi
-  # A memory-repo/ with local work, or that memory-index did not clone, is never replaced.
+  # A memory-repo/ with local work, or that memory-index did not make, is never replaced.
   if [ -e "$home_abs/memory-repo" ] || [ -L "$home_abs/memory-repo" ]; then
     python3 "$kit/scripts/agents/memory-index" --check "$home_abs/memory-repo" || {
       echo "install-coordinador.sh: $home_abs/memory-repo is not replaced: move it by hand (keep what you need) and run this again. Nothing was written." >&2; exit 65; }
@@ -172,7 +173,7 @@ home, kit, project, dry = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == 
 new_repos = [tuple(a.split("\t")) for a in sys.argv[5:]]
 rules_block = os.environ.get("RULES_BLOCK", "").rstrip("\n")   # the role's rules (kit/ADR-012 D7), or "" with no rules.lock
 memory_block = os.environ.get("MEMORY_BLOCK", "").rstrip("\n")   # the index of the shared memory, or "" with no memory.lock
-memory_tmp = os.environ.get("MEMORY_TMP", "")   # where memory-index cloned the memory repo
+memory_tmp = os.environ.get("MEMORY_TMP", "")   # where memory-index left the copy of the memory
 memory_dst = os.path.join(home, "memory-repo")
 if memory_tmp:
     atexit.register(shutil.rmtree, memory_tmp, ignore_errors=True)
@@ -311,7 +312,7 @@ if dry:
     if rules_block:
         print(f"Would write the rules block ({rules_block.splitlines()[0].split()[2]}) inside it")
     if memory_block:
-        print(f"Would clone the memory repo to {memory_dst} and write its index ({memory_block.splitlines()[0].split()[2]}) in the section")
+        print(f"Would copy the project's shared memory to {memory_dst} and write its index ({memory_block.splitlines()[0].split()[2]}) in the section")
     print("Dry run: nothing was written.")
     sys.exit(0)
 

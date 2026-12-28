@@ -8,6 +8,8 @@ Cambios de la plantilla por versión. `scripts/update.py` muestra las secciones 
 
 ### Agregado
 
+- **El índice de la memoria tiene un tamaño máximo, `memory-index` es ruta sensible y cada bot recibe solo la carpeta de su proyecto** (#469, ADR-012; decidido por @lautioliver). Una línea de más de 300 caracteres o un bloque de más de 16 KiB detiene los tres instaladores sin escribir nada (no se recorta). `docs/agents-map.json` suma `scripts/agents/memory-index` a `infra`. `memory-repo/` pasa a tener solo los archivos de la carpeta del `project=` del lock, sin `.git`: nada de otros proyectos, ni en la historia.
+  - Qué hacer: volver a correr los instaladores; reemplazan la copia anterior (todo el repo) si no tiene trabajo local.
 - **Los instaladores copian el índice de la memoria compartida al `SOUL.md` de cada bot** (#443, ADR-012 D7 y D8; diseño e índice decididos por @lautioliver). `.barrilete/memory.lock` (`repo=`, `sha=`, `project=`) fija la versión del repo de memoria y la carpeta del proyecto; `scripts/agents/memory-index` lo clona en ese SHA y los tres instaladores escriben una línea por hecho (id, tipo y primera línea) y dejan la copia en `memory-repo/`, dentro de la casa del bot, con las credenciales git de la máquina. Sin lock, la sección va sin índice y avisa; con un lock o un hecho que no se puede leer, no se escribe nada. `init` no deja el lock del kit en el proyecto nuevo, y `--small` borra `memory-index`.
   - Para activarlo en un proyecto: agregar su `.barrilete/memory.lock` por un PR y volver a correr los instaladores.
 
