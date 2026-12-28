@@ -584,6 +584,25 @@ CA="$TMP/carrera-lleno/copia"
 tap_run n 0 find "$TMP/carrera-lleno" "$TMP/carrera-vacio" -maxdepth 1 -name '.memory-index-*'
 [ -d "$TMP/carrera-vacio/copia" ] && [ -z "$n" ]; tap_check $? "469 dest creado al clonar: no queda el clon al lado" "$n"
 
+# 469. El manifiesto firma solo lo clonado: lo que se escribe en --dest entre el mkdir que lo reclama y el traslado de la
+# copia no queda firmado y --check la rechaza. El falso es un sitecustomize en PYTHONPATH que escribe justo después del mkdir.
+mkdir -p "$TMP/falla-firma"
+cat >"$TMP/falla-firma/sitecustomize.py" <<'PY'
+import os
+_mkdir = os.mkdir
+def mkdir(path, *a, **k):
+    _mkdir(path, *a, **k)
+    if str(path) == os.environ["FIRMA_DEST"]:
+        with open(os.path.join(str(path), "colado"), "w") as fh:
+            fh.write("colado\n")
+os.mkdir = mkdir
+PY
+CF="$TMP/copia-firma"
+tap_run out 0 env PYTHONPATH="$TMP/falla-firma" FIRMA_DEST="$CF" "$MI" --root "$PROY" --dest "$CF" --url "$MEM"
+[ "$TAP_RC" = 0 ] && [ -f "$CF/barrilete/uno.md" ] && [ -f "$CF/colado" ]; tap_check $? "469 firma: la copia se hace con un archivo escrito después del mkdir" "status $TAP_RC: ${out:0:300}"
+tap_run out 3 "$MI" --check "$CF"
+[ "$TAP_RC" = 3 ] && [[ $out == *"has local changes or commits"* ]]; tap_check $? "469 firma: --check rechaza lo que no vino del clon" "status $TAP_RC: $out"
+
 # 469. El tamaño del índice: 300 caracteres por línea y 16384 bytes el bloque; pasado eso falla y no recorta.
 limite469() { rm -rf "$TMP/copia-limite"; tap_run out "$1" "$MI" --root "$PROY" --dest "$TMP/copia-limite" --url "$MEM" --shown-path "/casa/memory-repo"; }
 rama469 "$MEM" linea300; hecho_de_linea "$MEM" largo 300; sube469 "$MEM"; candado "$PROY" "$SHA469"
