@@ -551,6 +551,39 @@ tap_run n 0 find "$YA/actual" -mindepth 1
 tap_run out 64 "$MI" --root "$PROY" --dest "$YA/archivo/" --url "$MEM"
 [ "$TAP_RC" = 64 ] && [[ $out == *"--dest already exists"*"$YA/archivo"* ]]; tap_check $? "469 dest que existe con barra final: se rechaza" "status $TAP_RC: ${out:0:300}"
 
+# 469. Un --dest que aparece mientras se clona tampoco se mezcla ni se firma. Un git falso en PATH lo crea justo después del
+# checkout, el último paso del clon: con un archivo ajeno y un hecho editado, o vacío.
+candado "$PROY" "$MEM1"
+FALSO="$TMP/git-falso"; mkdir -p "$FALSO"
+cat >"$FALSO/git" <<'SH'
+#!/usr/bin/env bash
+"$GIT_REAL" "$@" || exit
+case " $* " in *" checkout "*) : ;; *) exit 0 ;; esac
+case $CARRERA in
+  lleno) mkdir -p "$CARRERA_DEST/barrilete"; printf 'ajeno\n' >"$CARRERA_DEST/barrilete/ajeno-local.md"
+         printf 'editado\n' >"$CARRERA_DEST/barrilete/uno.md" ;;
+  vacio) mkdir "$CARRERA_DEST" ;;
+esac
+SH
+chmod +x "$FALSO/git"
+tap_run GIT_REAL 0 command -v git
+carrera469() { tap_run out 3 env PATH="$FALSO:$PATH" GIT_REAL="$GIT_REAL" CARRERA="$1" CARRERA_DEST="$TMP/carrera-$1/copia" \
+  "$MI" --root "$PROY" --dest "$TMP/carrera-$1/copia" --url "$MEM"; }
+carrera469 lleno
+CA="$TMP/carrera-lleno/copia"
+[ -f "$CA/barrilete/ajeno-local.md" ]; tap_check $? "469 dest creado al clonar: el git falso lo creó" "status $TAP_RC: ${out:0:300}"
+[ "$TAP_RC" = 3 ] && [[ $out == *"--dest already exists and is not touched: $CA"* ]]; tap_check $? "469 dest creado al clonar: termina con 3 y lo dice" "status $TAP_RC: ${out:0:300}"
+[[ $out != *'memory:begin'* ]]; tap_check $? "469 dest creado al clonar: no imprime bloque"
+[ "$(cat "$CA/barrilete/uno.md")" = editado ]; tap_check $? "469 dest creado al clonar: no pisa el hecho editado"
+[ -f "$CA/barrilete/ajeno-local.md" ] && [ ! -e "$CA/.barrilete-manifest" ]; tap_check $? "469 dest creado al clonar: no firma la mezcla"
+carrera469 vacio
+CA="$TMP/carrera-vacio/copia"
+RC469=$TAP_RC
+tap_run n 0 find "$CA" -mindepth 1
+[ "$RC469" = 3 ] && [ -d "$CA" ] && [ -z "$n" ]; tap_check $? "469 dest vacío creado al clonar: no escribe adentro" "$n"
+tap_run n 0 find "$TMP/carrera-lleno" "$TMP/carrera-vacio" -maxdepth 1 -name '.memory-index-*'
+[ -d "$TMP/carrera-vacio/copia" ] && [ -z "$n" ]; tap_check $? "469 dest creado al clonar: no queda el clon al lado" "$n"
+
 # 469. El tamaño del índice: 300 caracteres por línea y 16384 bytes el bloque; pasado eso falla y no recorta.
 limite469() { rm -rf "$TMP/copia-limite"; tap_run out "$1" "$MI" --root "$PROY" --dest "$TMP/copia-limite" --url "$MEM" --shown-path "/casa/memory-repo"; }
 rama469 "$MEM" linea300; hecho_de_linea "$MEM" largo 300; sube469 "$MEM"; candado "$PROY" "$SHA469"
