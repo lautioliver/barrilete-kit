@@ -17,6 +17,8 @@ does not count), before and after, cut by the cell of the event itself, which is
 A cell needs 20 rounds (before and after together). With fewer: "small sample", no verdict. With 20 or more: "no baseline" if there
 are no rounds before or none after, "improves" if the findings per round dropped by 10% or more, "no effect" if not.
 
+The `check_run` events of the runs of an A/B (#433: their task_id is in an `ab_run`) do not count.
+
 Deviations (ADR-007 D5, #434): the `deviation` events whose type is mapped in `classes.yml` (its `deviations` lists) to one of the
 rule's `classes`. A deviation counts for the cell of the implementer task whose `task_id` it carries, per task: the rate is the
 deviations per implementer task, before / after `accepted` by the task's day, and it does not change the verdict. Fewer than 20
@@ -145,6 +147,7 @@ def calcular(eventos, medidas, por_rol=False, mapeo=None):
     avisos: {"sin_clase": {deviation type: n} of the types no class maps, "sin_tarea": n mapped deviations that join no
     implementer task of a cell}."""
     mapeo = mapeo or {}
+    ab = {e["task_id"] for e in eventos if e.get("kind") == "ab_run" and "task_id" in e}   # the runs of an A/B (#433)
     prs, fuera = celdas(eventos, por_rol)
     tarea = {}     # task_id of an implementer task -> (cell of its PR, ts); every task_end with a pr of a counted PR is one task
     for ev in eventos:
@@ -168,6 +171,8 @@ def calcular(eventos, medidas, por_rol=False, mapeo=None):
             tareas.setdefault(celda, {"antes": 0, "despues": 0})[_lado({"ts": ts}, regla["accepted"])] += 1
         for ev in eventos:
             kind, pr = ev.get("kind"), ev.get("pr")
+            if kind == "check_run" and ev.get("task_id") in ab:
+                continue
             if kind in ("review", "finding") and pr in prs and (kind == "review" or ev.get("class") in regla["classes"]):
                 d = datos.setdefault(prs[pr], {"rondas": {"antes": 0, "despues": 0}, "hallazgos": {"antes": 0, "despues": 0}})
                 d["rondas" if kind == "review" else "hallazgos"][_lado(ev, regla["accepted"])] += 1

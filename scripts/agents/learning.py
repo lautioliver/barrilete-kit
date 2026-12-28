@@ -52,6 +52,10 @@ Usage:
                                          # (it is reported as already there). The alert when the project has commits in the last
                                          # 3 days and no event in that span. The PR is the weekly automation's job (ADR-012 D10).
                                          # See scripts/agents/learning_propose.py
+  learning.py ab spec|read|discard <rule-id> …
+                                         # the A/B of a rule over tasks from the project's git (#433): `spec` writes one worktree
+                                         # and spec per run (with and without the rule), `read` judges them, writes `ab_run` and
+                                         # `ab_test` events and removes the worktrees. See scripts/agents/learning_ab.py
   learning.py rules-ref [role]           # prints the rules_ref of that role (1 without rules.lock)
 Exit status: 0 ok; 1 nothing to print (rules-ref without lock) or a git failure in push; 3 an invalid event or
 learning.json; 64 invalid usage.
@@ -74,7 +78,8 @@ SLUG = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 ORCA_TASK = r"task_[a-z0-9]{1,40}"
 TOKEN = r"[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,99}"   # a model id (claude-sonnet-5-5, gpt-5.1, openai/gpt-4o): no spaces
 TERMINALES = ("completed", "failed", "incomplete", "cancelled")   # ADR-005 D3
-OUTCOMES = {"check_run": ("pass", "fail", "skipped"), "task_end": TERMINALES, "deviation": (), "finding": (), "review": ()}
+OUTCOMES = {"check_run": ("pass", "fail", "skipped"), "task_end": TERMINALES, "deviation": (), "finding": (), "review": (), "ab_run": ("pass", "fail"),
+            "ab_test": ("signal", "no-signal")}
 
 
 def _entero(x):
@@ -127,6 +132,10 @@ CAMPOS = {
     # A local path, or one of the GitHub URLs of the list in ADR-007 D3 (amended in #348): see evidencia().
     "evidence_ref": lambda x: isinstance(x, str) and evidencia(x),
     "rules_ref": _patron(r"[0-9a-f]{12}\.[0-9a-f]{12}"),
+    # Of an ab_run only (#433): the side of the A/B and what the run spent, from the usage of its transcript.
+    "arm": lambda x: x in ("with", "without"),
+    "tokens_in": lambda x: _entero(x) and x >= 0,
+    "tokens_out": lambda x: _entero(x) and x >= 0,
 }
 OBLIGATORIOS = ("v", "ts", "project", "kind", "model", "harness")
 # What `emit field=value` can set: the event's own fields. The rest says who emits it (contexto()) and is never set by hand.
@@ -149,6 +158,8 @@ def problemas(ev):
     p += [f"missing required field {k!r}" for k in OBLIGATORIOS if k not in ev]
     p += [f"field {k!r} does not have the form of the table" for k in ev if k in CAMPOS and not CAMPOS[k](ev[k])]
     kind = ev.get("kind")
+    if kind != "ab_run":
+        p += [f"field {k!r} goes only in an ab_run" for k in ("arm", "tokens_in", "tokens_out") if k in ev]
     if isinstance(kind, str) and kind in OUTCOMES:
         validos = OUTCOMES[kind]
         if not validos and "outcome" in ev:
@@ -696,6 +707,9 @@ def main(argv):
             return informe(args)
         if cmd == "propose":
             return propuesta(args)
+        if cmd == "ab":
+            import learning_ab
+            return learning_ab.main(sys.modules[__name__], args)
         if cmd == "rules-ref" and len(args) <= 1:
             ref = rules_ref(args[0] if args else None)
             if not ref:

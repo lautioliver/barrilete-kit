@@ -72,3 +72,9 @@ Decided by @lautioliver in the chat, 2026-11-30, in the work on lautioliver/barr
 ## Amendment 2026-12-14
 
 By ADR-009 D11 (lautioliver/barrilete-kit#391, PR #396), accepted by @lautioliver in the chat. **D4 changes only under the encargado:** the encargado creates the reviewer's `<repo>-wt/review-<pr>-<suffix>/` (same name, place and ref `refs/review/<pr>-<suffix>` as `reviewer.md`) before launching it as an Orca worker, because a worker needs its worktree when it starts. The reviewer still removes it, with its ref, when done. Without the encargado, D4 does not change. The accepted text above is not rewritten.
+
+## Amendment (proposed) 2026-12-23 (#433)
+
+By lautioliver/barrilete-kit#433, **proposed**: it takes effect when @lautioliver accepts it by merging its PR. Decided by the person on 2026-12-23 ([on the issue](https://github.com/lautioliver/barrilete-kit/issues/433#issuecomment-7999038210)).
+
+One more kind of worktree, `<repo>-wt/ab-<rule>-<pr>-<with|without>/`, for the runs of the A/B of a rule (`learning.py ab`): a detached HEAD on the parent of the task PR's merge plus a setup commit, created by `ab spec` and removed by `ab read` or `ab discard`. It has no branch and no agent lock. The rule `worktrees-solo-en-el-modelo` of `barrilete-rules` does not list it yet.
